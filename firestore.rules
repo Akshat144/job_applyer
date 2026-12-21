@@ -1,0 +1,332 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isSignedIn()
+        && request.auth.uid == userId
+        && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptionalBool(data, key) {
+      return !(key in data) || (data[key] is bool);
+    }
+
+    function isValidStringList(val, maxItems) {
+      return val is list
+        && val.size() <= maxItems
+        && (val.size() == 0 || (val[0] is string && val[0].size() <= 120));
+    }
+
+    function isValidFormAnswers(val) {
+      return val is list
+        && val.size() <= 20
+        && (
+          val.size() == 0
+          || (
+            val[0] is map
+            && val[0].keys().hasAll(['question', 'answer'])
+            && val[0].keys().hasOnly(['question', 'answer', 'note'])
+            && val[0].question is string && val[0].question.size() <= 500
+            && val[0].answer is string && val[0].answer.size() <= 4000
+          )
+        );
+    }
+
+    // Entity validators (called on both create and update)
+    function isValidUserAccount(data, userId) {
+      return data.keys().hasAll(['ownerId', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'displayName', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == userId
+        && data.displayName is string && data.displayName.size() <= 120
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCandidateProfile(data, userId) {
+      return data.keys().hasAll(['ownerId', 'fullName', 'email', 'masterResumeText', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'fullName', 'email', 'phone', 'location', 'headline',
+          'linkedinUrl', 'githubUrl', 'portfolioUrl', 'workAuthorization',
+          'requiresSponsorship', 'yearsExperience', 'salaryExpectation',
+          'noticePeriod', 'masterResumeText', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId
+        && data.fullName is string && data.fullName.size() <= 120
+        && data.email is string && data.email.size() <= 160
+        && data.masterResumeText is string && data.masterResumeText.size() <= 40000
+        && isOptionalString(data, 'phone', 40)
+        && isOptionalString(data, 'location', 140)
+        && isOptionalString(data, 'headline', 180)
+        && isOptionalString(data, 'linkedinUrl', 300)
+        && isOptionalString(data, 'githubUrl', 300)
+        && isOptionalString(data, 'portfolioUrl', 300)
+        && isOptionalString(data, 'workAuthorization', 120)
+        && isOptionalString(data, 'requiresSponsorship', 40)
+        && isOptionalString(data, 'yearsExperience', 40)
+        && isOptionalString(data, 'salaryExpectation', 100)
+        && isOptionalString(data, 'noticePeriod', 80)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPlatform(data, userId) {
+      return data.keys().hasAll(['ownerId', 'name', 'domain', 'enabled', 'isCustom', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'domain', 'searchUrlTemplate', 'enabled', 'isCustom', 'createdAt'])
+        && data.ownerId is string && data.ownerId == userId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.domain is string && data.domain.size() >= 1 && data.domain.size() <= 160
+        && isOptionalString(data, 'searchUrlTemplate', 400)
+        && data.enabled is bool
+        && data.isCustom is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSearchFilter(data, userId) {
+      return data.keys().hasAll(['ownerId', 'name', 'query', 'workMode', 'createdAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'query', 'location', 'workMode',
+          'experienceLevel', 'minSalary', 'excludeKeywords', 'createdAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.query is string && data.query.size() >= 1 && data.query.size() <= 180
+        && data.workMode in ['any', 'remote', 'hybrid', 'onsite']
+        && isOptionalString(data, 'location', 120)
+        && isOptionalString(data, 'experienceLevel', 60)
+        && isOptionalString(data, 'minSalary', 60)
+        && isOptionalString(data, 'excludeKeywords', 240)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidApplication(data, userId) {
+      return data.keys().hasAll(['ownerId', 'company', 'role', 'platform', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'company', 'role', 'platform', 'location', 'workMode',
+          'salaryRange', 'jobUrl', 'jobDescription', 'status', 'appliedDate',
+          'tailoredResumeText', 'coverNote', 'matchedKeywords', 'missingKeywords',
+          'formAnswers', 'notes', 'lastEmailSubject', 'lastEmailDate',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId
+        && data.company is string && data.company.size() >= 1 && data.company.size() <= 140
+        && data.role is string && data.role.size() >= 1 && data.role.size() <= 180
+        && data.platform is string && data.platform.size() >= 1 && data.platform.size() <= 80
+        && data.status in ['saved', 'tailoring', 'applied', 'assessment', 'interview', 'offer', 'accepted', 'rejected', 'withdrawn']
+        && isOptionalString(data, 'location', 140)
+        && (!('workMode' in data) || data.workMode in ['remote', 'hybrid', 'onsite', 'unspecified'])
+        && isOptionalString(data, 'salaryRange', 100)
+        && isOptionalString(data, 'jobUrl', 600)
+        && isOptionalString(data, 'jobDescription', 25000)
+        && isOptionalString(data, 'appliedDate', 40)
+        && isOptionalString(data, 'tailoredResumeText', 40000)
+        && isOptionalString(data, 'coverNote', 8000)
+        && (!('matchedKeywords' in data) || isValidStringList(data.matchedKeywords, 25))
+        && (!('missingKeywords' in data) || isValidStringList(data.missingKeywords, 25))
+        && (!('formAnswers' in data) || isValidFormAnswers(data.formAnswers))
+        && isOptionalString(data, 'notes', 5000)
+        && isOptionalString(data, 'lastEmailSubject', 240)
+        && isOptionalString(data, 'lastEmailDate', 60)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEmailEvent(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'gmailMessageId', 'sender', 'subject', 'receivedAt',
+          'classification', 'appliedToPipeline', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'gmailMessageId', 'sender', 'subject', 'receivedAt',
+          'snippet', 'classification', 'extractedCompany', 'extractedRole',
+          'summary', 'actionRequired', 'appliedToPipeline', 'matchedAppId', 'createdAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId
+        && isValidId(data.gmailMessageId)
+        && data.sender is string && data.sender.size() <= 200
+        && data.subject is string && data.subject.size() <= 300
+        && data.receivedAt is string && data.receivedAt.size() <= 80
+        && data.classification in ['applied', 'assessment', 'interview', 'offer', 'accepted', 'rejected', 'other']
+        && data.appliedToPipeline is bool
+        && isOptionalString(data, 'snippet', 1200)
+        && isOptionalString(data, 'extractedCompany', 140)
+        && isOptionalString(data, 'extractedRole', 180)
+        && isOptionalString(data, 'summary', 600)
+        && isOptionalBool(data, 'actionRequired')
+        && isOptionalString(data, 'matchedAppId', 128)
+        && data.createdAt is timestamp;
+    }
+
+    // Minimal root owner record (no PII)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isVerifiedOwner(userId)
+        && isValidUserAccount(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isVerifiedOwner(userId)
+        && isValidUserAccount(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']);
+      allow delete: if false;
+
+      // Isolated private PII & master resume
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && isOwner(userId);
+        allow list: if false;
+        allow create: if isValidId(userId)
+          && isValidId(docId)
+          && isVerifiedOwner(userId)
+          && isValidCandidateProfile(incoming(), userId)
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isValidId(docId)
+          && isVerifiedOwner(userId)
+          && isValidCandidateProfile(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'fullName', 'email', 'phone', 'location', 'headline',
+            'linkedinUrl', 'githubUrl', 'portfolioUrl', 'workAuthorization',
+            'requiresSponsorship', 'yearsExperience', 'salaryExpectation',
+            'noticePeriod', 'masterResumeText', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(docId) && isVerifiedOwner(userId);
+      }
+
+      // Configured job platforms (built-in + custom boards)
+      match /platforms/{platformId} {
+        allow get: if isValidId(userId) && isValidId(platformId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(platformId)
+          && isVerifiedOwner(userId)
+          && isValidPlatform(incoming(), userId)
+          && incoming().createdAt == request.time;
+        allow update: if isValidId(userId)
+          && isValidId(platformId)
+          && isVerifiedOwner(userId)
+          && isValidPlatform(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'domain', 'searchUrlTemplate', 'enabled'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(platformId) && isVerifiedOwner(userId);
+      }
+
+      // Saved discovery filter presets
+      match /searchFilters/{filterId} {
+        allow get: if isValidId(userId) && isValidId(filterId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(filterId)
+          && isVerifiedOwner(userId)
+          && isValidSearchFilter(incoming(), userId)
+          && incoming().createdAt == request.time;
+        allow update: if isValidId(userId)
+          && isValidId(filterId)
+          && isVerifiedOwner(userId)
+          && isValidSearchFilter(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'query', 'location', 'workMode',
+            'experienceLevel', 'minSalary', 'excludeKeywords'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(filterId) && isVerifiedOwner(userId);
+      }
+
+      // Tracked job applications
+      match /applications/{appId} {
+        allow get: if isValidId(userId) && isValidId(appId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(appId)
+          && isVerifiedOwner(userId)
+          && isValidApplication(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isValidId(appId)
+          && isVerifiedOwner(userId)
+          && isValidApplication(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            // Action: status transition
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'appliedDate', 'updatedAt'])
+            // Action: email sync update
+            || incoming().diff(existing()).affectedKeys().hasOnly(['status', 'lastEmailSubject', 'lastEmailDate', 'notes', 'updatedAt'])
+            // Action: tailored resume and form autofill update
+            || incoming().diff(existing()).affectedKeys().hasOnly([
+              'tailoredResumeText', 'coverNote', 'matchedKeywords', 'missingKeywords', 'formAnswers', 'status', 'updatedAt'
+            ])
+            // Action: full details edit by owner
+            || incoming().diff(existing()).affectedKeys().hasOnly([
+              'company', 'role', 'platform', 'location', 'workMode', 'salaryRange',
+              'jobUrl', 'jobDescription', 'status', 'appliedDate', 'notes', 'updatedAt'
+            ])
+          );
+        allow delete: if isValidId(userId) && isValidId(appId) && isVerifiedOwner(userId);
+      }
+
+      // Classified Gmail inbox events
+      match /emailEvents/{eventId} {
+        allow get: if isValidId(userId) && isValidId(eventId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(eventId)
+          && isVerifiedOwner(userId)
+          && isValidEmailEvent(incoming(), userId)
+          && incoming().createdAt == request.time;
+        allow update: if isValidId(userId)
+          && isValidId(eventId)
+          && isVerifiedOwner(userId)
+          && isValidEmailEvent(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().gmailMessageId == existing().gmailMessageId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'classification', 'appliedToPipeline', 'matchedAppId'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(eventId) && isVerifiedOwner(userId);
+      }
+    }
+  }
+}

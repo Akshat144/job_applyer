@@ -1,0 +1,444 @@
+import {
+  ApiKeyEntry,
+  AppliedRow,
+  DEFAULT_PLATFORM_LINKS,
+  FeedConfig,
+  GeminiUsageDaily,
+  KeySwitchEvent,
+  NeedsActionRow,
+  PlatformLink,
+  RunLogData,
+  StudentProfile,
+  inferTrack,
+} from '../types';
+
+const KEYS = {
+  profile: 'applydesk_v2_profile',
+  applied: 'applydesk_v2_applied',
+  needsAction: 'applydesk_v2_needs_action',
+  platforms: 'applydesk_v2_platforms',
+  feedConfig: 'applydesk_v2_feed_config',
+  runLog: 'applydesk_v2_run_log',
+  geminiUsage: 'applydesk_v2_gemini_usage',
+  apiKeys: 'applydesk_v2_api_keys',
+  keySwitches: 'applydesk_v2_key_switches',
+};
+
+function readJson<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeJson(key: string, value: unknown): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // ignore quota errors gracefully
+  }
+}
+
+export function todayIso(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+export function makeId(prefix: string): string {
+  return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
+// Profile
+export function loadProfile(): StudentProfile {
+  return readJson<StudentProfile>(KEYS.profile, {
+    fullName: '',
+    email: '',
+    phone: '',
+    college: '',
+    branch: '',
+    graduationYear: '',
+    cgpa: '',
+    skills: '',
+    githubUrl: '',
+    linkedinUrl: '',
+    portfolioUrl: '',
+    location: '',
+    workAuthorization: '',
+    resumeFileName: '',
+    resumeText: '',
+    updatedAt: '',
+  });
+}
+
+export function saveProfile(profile: StudentProfile): StudentProfile {
+  const next = { ...profile, updatedAt: new Date().toISOString() };
+  writeJson(KEYS.profile, next);
+  return next;
+}
+
+// Applied & Status
+export function loadApplied(): AppliedRow[] {
+  return readJson<AppliedRow[]>(KEYS.applied, []);
+}
+
+export function saveApplied(rows: AppliedRow[]): void {
+  writeJson(KEYS.applied, rows);
+}
+
+// Needs Action
+export function loadNeedsAction(): NeedsActionRow[] {
+  return readJson<NeedsActionRow[]>(KEYS.needsAction, []);
+}
+
+export function saveNeedsAction(rows: NeedsActionRow[]): void {
+  writeJson(KEYS.needsAction, rows);
+}
+
+// Platforms
+export function loadPlatforms(): PlatformLink[] {
+  const saved = readJson<PlatformLink[] | null>(KEYS.platforms, null);
+  if (saved && Array.isArray(saved) && saved.length > 0) return saved;
+  writeJson(KEYS.platforms, DEFAULT_PLATFORM_LINKS);
+  return DEFAULT_PLATFORM_LINKS;
+}
+
+export function savePlatforms(list: PlatformLink[]): void {
+  writeJson(KEYS.platforms, list);
+}
+
+// Feed config
+export function loadFeedConfig(): FeedConfig {
+  return readJson<FeedConfig>(KEYS.feedConfig, {
+    feedUrl: '',
+    runLogUrl: '',
+    greenhouseBoards: 'stripe,figma,databricks,vercel,anthropic',
+    leverBoards: 'scaleai,palantir,mistral',
+    lastSyncedAt: '',
+  });
+}
+
+export function saveFeedConfig(cfg: FeedConfig): void {
+  writeJson(KEYS.feedConfig, cfg);
+}
+
+// Run log
+export function loadRunLog(): RunLogData | null {
+  return readJson<RunLogData | null>(KEYS.runLog, null);
+}
+
+export function saveRunLog(log: RunLogData): void {
+  writeJson(KEYS.runLog, log);
+}
+
+// Daily Gemini API counter
+export function loadGeminiUsage(): GeminiUsageDaily {
+  const today = todayIso();
+  const stored = readJson<GeminiUsageDaily | null>(KEYS.geminiUsage, null);
+  if (stored && stored.date === today) return stored;
+  const fresh: GeminiUsageDaily = {
+    date: today,
+    count: 0,
+    gmailCalls: 0,
+    tailorCalls: 0,
+    searchCalls: 0,
+  };
+  writeJson(KEYS.geminiUsage, fresh);
+  return fresh;
+}
+
+export function incrementGeminiUsage(
+  kind: 'gmail' | 'tailor' | 'search',
+  amount = 1
+): GeminiUsageDaily {
+  const cur = loadGeminiUsage();
+  const next: GeminiUsageDaily = {
+    ...cur,
+    count: cur.count + amount,
+    gmailCalls: cur.gmailCalls + (kind === 'gmail' ? amount : 0),
+    tailorCalls: cur.tailorCalls + (kind === 'tailor' ? amount : 0),
+    searchCalls: cur.searchCalls + (kind === 'search' ? amount : 0),
+  };
+  writeJson(KEYS.geminiUsage, next);
+  return next;
+}
+
+export function resetGeminiUsage(): GeminiUsageDaily {
+  const fresh: GeminiUsageDaily = {
+    date: todayIso(),
+    count: 0,
+    gmailCalls: 0,
+    tailorCalls: 0,
+    searchCalls: 0,
+  };
+  writeJson(KEYS.geminiUsage, fresh);
+  return fresh;
+}
+
+// Local-only API Key Pool (never sent to ApplyDesk backend server)
+export function loadApiKeys(): ApiKeyEntry[] {
+  const raw = readJson<ApiKeyEntry[]>(KEYS.apiKeys, []);
+  if (!Array.isArray(raw)) return [];
+  const today = todayIso();
+  const now = Date.now();
+  let mutated = false;
+
+  const normalized = raw.map((item) => {
+    let next = { ...item };
+    if (next.usageDate !== today) {
+      next.usageDate = today;
+      next.requestsToday = 0;
+      mutated = true;
+    }
+    if (next.status === 'cooldown' && next.cooldownUntil && next.cooldownUntil <= now) {
+      next.status = 'active';
+      next.cooldownUntil = null;
+      next.lastError = '';
+      mutated = true;
+    }
+    return next;
+  });
+
+  if (mutated) writeJson(KEYS.apiKeys, normalized);
+  return normalized;
+}
+
+export function saveApiKeys(keys: ApiKeyEntry[]): void {
+  writeJson(KEYS.apiKeys, keys);
+}
+
+// Key rotation / failover switch events
+export function loadKeySwitches(): KeySwitchEvent[] {
+  const raw = readJson<KeySwitchEvent[]>(KEYS.keySwitches, []);
+  return Array.isArray(raw) ? raw : [];
+}
+
+export function saveKeySwitches(events: KeySwitchEvent[]): void {
+  writeJson(KEYS.keySwitches, events.slice(0, 100));
+}
+
+// Normalize imported jobs.json payloads (accepts flexible schema from GitHub Actions scripts)
+export function parseJobsFeedPayload(raw: unknown): {
+  needsAction: NeedsActionRow[];
+  applied: AppliedRow[];
+  runLog: RunLogData | null;
+} {
+  const needsAction: NeedsActionRow[] = [];
+  const applied: AppliedRow[] = [];
+  let runLog: RunLogData | null = null;
+
+  const toTrack = (val: unknown, title: string, summary = '') => {
+    const s = String(val || '').trim().toLowerCase();
+    if (s === 'ai/ml' || s === 'ai' || s === 'ml') return 'AI/ML' as const;
+    if (s === 'sde' || s === 'software' || s === 'eng') return 'SDE' as const;
+    if (s === 'research' || s === 'fellowship' || s === 'lab') return 'Research' as const;
+    if (s === 'other') return 'Other' as const;
+    return inferTrack(title, summary);
+  };
+
+  const toStatus = (val: unknown) => {
+    const s = String(val || '').trim().toLowerCase();
+    if (s === 'assessment') return 'Assessment' as const;
+    if (s === 'interview') return 'Interview' as const;
+    if (s === 'offer' || s === 'accepted') return 'Offer' as const;
+    if (s === 'rejected') return 'Rejected' as const;
+    return 'Applied' as const;
+  };
+
+  const ingestItem = (item: Record<string, unknown>, idx: number) => {
+    const company = String(item.company || item.institute || item.org || '').trim();
+    const role = String(item.role || item.title || item.project || '').trim();
+    if (!company && !role) return;
+    const source = String(item.source || item.platform || 'Feed').trim();
+    const url = String(item.url || item.link || item.apply_url || '').trim();
+    const statusRaw = String(item.status || item.bucket || '').trim().toLowerCase();
+
+    if (
+      statusRaw === 'applied' ||
+      statusRaw === 'auto_applied' ||
+      statusRaw === 'auto-submitted' ||
+      statusRaw === 'submitted' ||
+      statusRaw === 'assessment' ||
+      statusRaw === 'interview' ||
+      statusRaw === 'offer' ||
+      statusRaw === 'rejected'
+    ) {
+      applied.push({
+        id: String(item.id || makeId(`imp_a_${idx}`)),
+        source,
+        company: company || 'Unknown',
+        role: role || 'Role',
+        dateApplied: String(item.dateApplied || item.date_applied || item.date || todayIso()).slice(0, 10),
+        status: toStatus(statusRaw),
+        url,
+        notes: String(item.notes || item.reason || '').slice(0, 300),
+        origin: 'auto',
+      });
+    } else {
+      const summary = String(item.summary || item.description || '').slice(0, 500);
+      needsAction.push({
+        id: String(item.id || makeId(`imp_n_${idx}`)),
+        source,
+        company: company || 'Unknown',
+        role: role || 'Role',
+        track: toTrack(item.track || item.category, role, summary),
+        deadlineOrPosted: String(
+          item.deadlineOrPosted || item.deadline || item.posted || item.date || ''
+        ).slice(0, 40),
+        url,
+        reason: String(item.reason || item.blocker || '').slice(0, 160),
+        summary,
+      });
+    }
+  };
+
+  if (Array.isArray(raw)) {
+    raw.forEach((it, idx) => {
+      if (it && typeof it === 'object') ingestItem(it as Record<string, unknown>, idx);
+    });
+  } else if (raw && typeof raw === 'object') {
+    const obj = raw as Record<string, unknown>;
+    if (Array.isArray(obj.needs_action)) {
+      obj.needs_action.forEach((it, i) => {
+        if (it && typeof it === 'object') ingestItem({ ...(it as Record<string, unknown>), bucket: 'needs_action' }, i);
+      });
+    }
+    if (Array.isArray(obj.needsAction)) {
+      obj.needsAction.forEach((it, i) => {
+        if (it && typeof it === 'object') ingestItem({ ...(it as Record<string, unknown>), bucket: 'needs_action' }, i);
+      });
+    }
+    if (Array.isArray(obj.applied)) {
+      obj.applied.forEach((it, i) => {
+        if (it && typeof it === 'object') ingestItem({ status: 'applied', ...(it as Record<string, unknown>) }, i);
+      });
+    }
+    if (Array.isArray(obj.jobs)) {
+      obj.jobs.forEach((it, i) => {
+        if (it && typeof it === 'object') ingestItem(it as Record<string, unknown>, i);
+      });
+    }
+    if (obj.run_log && typeof obj.run_log === 'object') {
+      runLog = normalizeRunLog(obj.run_log, 'jobs.json feed');
+    } else if (obj.runLog && typeof obj.runLog === 'object') {
+      runLog = normalizeRunLog(obj.runLog, 'jobs.json feed');
+    } else if (Array.isArray(obj.platforms)) {
+      runLog = normalizeRunLog(obj, 'run_log.json');
+    }
+  }
+
+  return { needsAction, applied, runLog };
+}
+
+export function normalizeRunLog(raw: unknown, sourceLabel = 'Imported JSON'): RunLogData {
+  const obj = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const rawPlats = Array.isArray(obj.platforms) ? obj.platforms : [];
+  const rawBlocked = Array.isArray(obj.blockedEvents)
+    ? obj.blockedEvents
+    : Array.isArray(obj.blocked_events)
+      ? obj.blocked_events
+      : Array.isArray(obj.skipped_sites)
+        ? obj.skipped_sites
+        : [];
+
+  return {
+    runDate: String(obj.runDate || obj.run_date || obj.date || todayIso()).slice(0, 32),
+    sourceLabel: String(obj.sourceLabel || sourceLabel),
+    platforms: rawPlats.map((p) => {
+      const rec = p as Record<string, unknown>;
+      return {
+        platform: String(rec.platform || rec.name || 'Unknown'),
+        scanned: Number(rec.scanned || rec.total || 0),
+        autoSubmitted: Number(rec.autoSubmitted || rec.auto_submitted || rec.submitted || 0),
+        needsAction: Number(rec.needsAction || rec.needs_action || 0),
+        skipped: Number(rec.skipped || rec.blocked || 0),
+        notes: String(rec.notes || ''),
+      };
+    }),
+    blockedEvents: rawBlocked.map((b) => {
+      const rec = typeof b === 'string' ? { site: b, reason: 'Blocked / skipped' } : (b as Record<string, unknown>);
+      return {
+        timestamp: String(rec.timestamp || rec.time || obj.runDate || todayIso()),
+        site: String(rec.site || rec.platform || rec.url || 'Unknown'),
+        reason: String(rec.reason || rec.error || 'Skipped'),
+      };
+    }),
+    notes: String(obj.notes || ''),
+  };
+}
+
+// Explicit user-triggered sample dataset so user can preview the exact jobs.json + run_log.json format
+export function buildDemoDataset(): {
+  needsAction: NeedsActionRow[];
+  applied: AppliedRow[];
+  runLog: RunLogData;
+} {
+  const d = todayIso();
+  return {
+    needsAction: [
+      {
+        id: 'demo_n1',
+        source: 'IIT Bombay',
+        company: 'IIT Bombay — CS Department',
+        role: 'Summer Research Internship (AI / NLP)',
+        track: 'Research',
+        deadlineOrPosted: 'Deadline 2027-02-15',
+        url: 'https://www.cse.iitb.ac.in/',
+        reason: 'Custom institute form + SOP upload',
+        summary: 'Sample entry — replace with your live jobs.json feed or Free Public Search.',
+      },
+      {
+        id: 'demo_n2',
+        source: 'Internshala',
+        company: 'Example AI Labs',
+        role: 'ML Engineering Intern',
+        track: 'AI/ML',
+        deadlineOrPosted: `Posted ${d}`,
+        url: 'https://internshala.com/',
+        reason: 'Login wall / CAPTCHA',
+        summary: 'Sample entry demonstrating Needs Action workflow.',
+      },
+      {
+        id: 'demo_n3',
+        source: 'Greenhouse',
+        company: 'Example Systems Inc.',
+        role: 'Software Engineer Intern (Backend)',
+        track: 'SDE',
+        deadlineOrPosted: `Posted ${d}`,
+        url: 'https://boards.greenhouse.io/',
+        reason: 'Custom screening question',
+        summary: 'Sample entry — use Copy Autofill Packet + Extension or Tailor Note.',
+      },
+    ],
+    applied: [
+      {
+        id: 'demo_a1',
+        source: 'Lever',
+        company: 'Sample Cloud Co.',
+        role: 'SDE Intern',
+        dateApplied: d,
+        status: 'Applied',
+        url: 'https://jobs.lever.co/',
+        notes: 'Demo row — remove or replace with your own applications.',
+        origin: 'auto',
+      },
+    ],
+    runLog: {
+      runDate: d,
+      sourceLabel: 'Demo run_log.json',
+      platforms: [
+        { platform: 'Greenhouse', scanned: 24, autoSubmitted: 1, needsAction: 3, skipped: 0, notes: 'Public JSON API' },
+        { platform: 'Lever', scanned: 12, autoSubmitted: 0, needsAction: 2, skipped: 0, notes: 'Public JSON API' },
+        { platform: 'RemoteOK', scanned: 18, autoSubmitted: 0, needsAction: 1, skipped: 0, notes: 'Public JSON API' },
+        { platform: 'Internshala', scanned: 10, autoSubmitted: 0, needsAction: 2, skipped: 4, notes: 'Login required' },
+        { platform: 'LinkedIn', scanned: 0, autoSubmitted: 0, needsAction: 0, skipped: 1, notes: 'Blocked / CAPTCHA' },
+      ],
+      blockedEvents: [
+        { timestamp: `${d} 09:00`, site: 'linkedin.com', reason: 'CAPTCHA / auth wall skipped' },
+        { timestamp: `${d} 09:02`, site: 'internshala.com', reason: 'Session login required for submit' },
+      ],
+      notes: 'Sample run_log.json loaded locally (0 Gemini calls used).',
+    },
+  };
+}

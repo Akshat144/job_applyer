@@ -1,0 +1,881 @@
+import { useState } from 'react';
+import {
+  ApiKeyEntry,
+  ApiProvider,
+  AppStatus,
+  AppliedRow,
+  FeedConfig,
+  GeminiUsageDaily,
+  KeySwitchEvent,
+  NeedsActionRow,
+  PROVIDER_META,
+  PlatformLink,
+  RunLogData,
+  StudentProfile,
+  formatMaskedKeyLabel,
+  sanitizeExternalUrl,
+} from './types';
+import {
+  buildDemoDataset,
+  incrementGeminiUsage,
+  loadApiKeys,
+  loadApplied,
+  loadFeedConfig,
+  loadGeminiUsage,
+  loadKeySwitches,
+  loadNeedsAction,
+  loadPlatforms,
+  loadProfile,
+  loadRunLog,
+  makeId,
+  normalizeRunLog,
+  parseJobsFeedPayload,
+  resetGeminiUsage,
+  saveApiKeys,
+  saveApplied,
+  saveFeedConfig,
+  saveKeySwitches,
+  saveNeedsAction,
+  savePlatforms,
+  saveProfile,
+  saveRunLog,
+  todayIso,
+} from './lib/localStore';
+import { extractJsonObject, runWithKeyPool } from './lib/keyPoolRunner';
+import { connectGmail, disconnectGmail } from './lib/firebase';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { AppliedTab } from './components/AppliedTab';
+import { NeedsActionTab } from './components/NeedsActionTab';
+import { ProfileFeedTab } from './components/ProfileFeedTab';
+import { RunLogTab } from './components/RunLogTab';
+import { ToastItem, ToastStack, ToastTone } from './components/ToastStack';
+
+type TabKey = 'applied' | 'needs' | 'profile' | 'log';
+
+function formatLastSync(iso: string): string {
+  if (!iso) return 'Not synced';
+  const ts = new Date(iso).getTime();
+  if (Number.isNaN(ts)) return 'Not synced';
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (diffSec < 60) return 'Synced just now';
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `Synced ${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `Synced ${diffHr}h ago`;
+  return `Synced ${Math.floor(diffHr / 24)}d ago`;
+}
+
+function parsePlatformFromUrl(raw: string): { ok: true; link: PlatformLink } | { ok: false; error: string } {
+  const clean = sanitizeExternalUrl(raw);
+  if (!clean) {
+    return { ok: false, error: 'Paste a valid URL or domain (e.g. https://internshala.com/internships/).' };
+  }
+  const u = new URL(clean);
+  const host = u.hostname.replace(/^www\./i, '');
+  const segs = host.split('.');
+  const core = segs.length >= 2 ? segs[segs.length - 2] : segs[0];
+  const name = core.charAt(0).toUpperCase() + core.slice(1);
+  return {
+    ok: true,
+    link: {
+      id: makeId('plat'),
+      name,
+      domain: `${host}${u.pathname === '/' ? '' : u.pathname}`.slice(0, 120),
+      urlTemplate: clean,
+      isCustom: true,
+    },
+  };
+}
+
+function CommandCenter() {
+  const [tab, setTab] = useState<TabKey>('applied');
+
+  const [profile, setProfile] = useState<StudentProfile>(() => loadProfile());
+  const [appliedRows, setAppliedRows] = useState<AppliedRow[]>(() => loadApplied());
+  const [needsRows, setNeedsRows] = useState<NeedsActionRow[]>(() => loadNeedsAction());
+  const [platforms, setPlatforms] = useState<PlatformLink[]>(() => loadPlatforms());
+  const [feedConfig, setFeedConfig] = useState<FeedConfig>(() => loadFeedConfig());
+  const [runLog, setRunLog] = useState<RunLogData | null>(() => loadRunLog());
+  const [geminiUsage, setGeminiUsage] = useState<GeminiUsageDaily>(() => loadGeminiUsage());
+  const [apiKeys, setApiKeys] = useState<ApiKeyEntry[]>(() => loadApiKeys());
+  const [keySwitches, setKeySwitches] = useState<KeySwitchEvent[]>(() => loadKeySwitches());
+
+  // Optional in-memory Gmail OAuth state (never persisted to localStorage)
+  const [gmailEmail, setGmailEmail] = useState('');
+  const [gmailToken, setGmailToken] = useState<string | null>(null);
+  const [isSyncingGmail, setIsSyncingGmail] = useState(false);
+  const [gmailMessage, setGmailMessage] = useState<string | null>(null);
+
+  // Manual search & feed sync states
+  const [isSearchingFree, setIsSearchingFree] = useState(false);
+  const [isSearchingGemini, setIsSearchingGemini] = useState(false);
+  const [searchStatus, setSearchStatus] = useState<string | null>(null);
+  const [isSyncingFeed, setIsSyncingFeed] = useState(false);
+  const [feedStatus, setFeedStatus] = useState<string | null>(null);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+
+  const dismissToast = (id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  };
+
+  const notify = (message: string, tone: ToastTone = 'neutral') => {
+    const id = makeId('toast');
+    setToasts((prev) => [...prev.slice(-2), { id, message, tone }]);
+    window.setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 3400);
+  };
+
+  const persistProfile = (next: StudentProfile) => {
+    setProfile(saveProfile(next));
+  };
+
+  const persistApplied = (next: AppliedRow[]) => {
+    setAppliedRows(next);
+    saveApplied(next);
+  };
+
+  const persistNeeds = (next: NeedsActionRow[]) => {
+    setNeedsRows(next);
+    saveNeedsAction(next);
+  };
+
+  const persistPlatforms = (next: PlatformLink[]) => {
+    setPlatforms(next);
+    savePlatforms(next);
+  };
+
+  const persistFeedConfig = (next: FeedConfig) => {
+    setFeedConfig(next);
+    saveFeedConfig(next);
+  };
+
+  const persistRunLog = (next: RunLogData) => {
+    setRunLog(next);
+    saveRunLog(next);
+  };
+
+  const persistApiKeys = (next: ApiKeyEntry[]) => {
+    setApiKeys(next);
+    saveApiKeys(next);
+  };
+
+  const appendSwitches = (events: KeySwitchEvent[]) => {
+    if (!events.length) return;
+    setKeySwitches((prev) => {
+      const merged = [...events, ...prev].slice(0, 100);
+      saveKeySwitches(merged);
+      return merged;
+    });
+  };
+
+  const handleAddKey = (provider: ApiProvider, secret: string, label: string, model: string) => {
+    const cleanSecret = secret.trim();
+    if (!cleanSecret) return;
+    const count = apiKeys.filter((k) => k.provider === provider).length;
+    const entry: ApiKeyEntry = {
+      id: makeId('key'),
+      provider,
+      label: label.trim() || `${PROVIDER_META[provider].label} #${count + 1}`,
+      secret: cleanSecret,
+      model: model.trim(),
+      enabled: true,
+      status: 'active',
+      cooldownUntil: null,
+      lastError: '',
+      requestsToday: 0,
+      usageDate: todayIso(),
+    };
+    persistApiKeys([...apiKeys, entry]);
+    notify(`Added ${entry.label} to local key pool.`, 'success');
+  };
+
+  const handleToggleKey = (id: string) => {
+    const target = apiKeys.find((k) => k.id === id);
+    persistApiKeys(apiKeys.map((k) => (k.id === id ? { ...k, enabled: !k.enabled } : k)));
+    if (target) {
+      notify(`${target.label} ${target.enabled ? 'disabled' : 'enabled'}.`, 'neutral');
+    }
+  };
+
+  const handleResetKey = (id: string) => {
+    const target = apiKeys.find((k) => k.id === id);
+    persistApiKeys(
+      apiKeys.map((k) =>
+        k.id === id ? { ...k, status: 'active', cooldownUntil: null, lastError: '' } : k
+      )
+    );
+    if (target) {
+      notify(`${target.label} reset to Active.`, 'success');
+    }
+  };
+
+  const handleDeleteKey = (id: string) => {
+    const target = apiKeys.find((k) => k.id === id);
+    persistApiKeys(apiKeys.filter((k) => k.id !== id));
+    if (target) {
+      notify(`Removed ${target.label}.`, 'neutral');
+    }
+  };
+
+  const handleExpireCooldowns = () => {
+    const now = Date.now();
+    let changed = false;
+    const next = apiKeys.map((k) => {
+      if (k.status === 'cooldown' && k.cooldownUntil && k.cooldownUntil <= now) {
+        changed = true;
+        return { ...k, status: 'active' as const, cooldownUntil: null, lastError: '' };
+      }
+      return k;
+    });
+    if (changed) persistApiKeys(next);
+  };
+
+  const handleClearSwitches = () => {
+    setKeySwitches([]);
+    saveKeySwitches([]);
+  };
+
+  const dedupeNeeds = (existing: NeedsActionRow[], incoming: NeedsActionRow[]): { merged: NeedsActionRow[]; added: number } => {
+    const seen = new Set(
+      existing.map((r) => `${r.company.toLowerCase()}::${r.role.toLowerCase()}::${r.url.toLowerCase()}`)
+    );
+    const fresh: NeedsActionRow[] = [];
+    for (const item of incoming) {
+      const k = `${item.company.toLowerCase()}::${item.role.toLowerCase()}::${item.url.toLowerCase()}`;
+      if (!seen.has(k)) {
+        seen.add(k);
+        fresh.push(item);
+      }
+    }
+    return { merged: [...fresh, ...existing], added: fresh.length };
+  };
+
+  const dedupeApplied = (existing: AppliedRow[], incoming: AppliedRow[]): { merged: AppliedRow[]; added: number } => {
+    const seen = new Set(existing.map((r) => `${r.company.toLowerCase()}::${r.role.toLowerCase()}`));
+    const fresh: AppliedRow[] = [];
+    for (const item of incoming) {
+      const k = `${item.company.toLowerCase()}::${item.role.toLowerCase()}`;
+      if (!seen.has(k)) {
+        seen.add(k);
+        fresh.push(item);
+      }
+    }
+    return { merged: [...fresh, ...existing], added: fresh.length };
+  };
+
+  // Actions: Applied & Status
+  const handleUpdateAppliedStatus = (id: string, status: AppStatus) => {
+    persistApplied(appliedRows.map((r) => (r.id === id ? { ...r, status } : r)));
+  };
+
+  const handleDeleteApplied = (id: string) => {
+    persistApplied(appliedRows.filter((r) => r.id !== id));
+  };
+
+  const handleAddApplied = (row: Omit<AppliedRow, 'id'>) => {
+    persistApplied([{ ...row, id: makeId('app') }, ...appliedRows]);
+  };
+
+  // Actions: Needs Action -> Mark Applied
+  const handleMarkApplied = (row: NeedsActionRow) => {
+    const moved: AppliedRow = {
+      id: makeId('app'),
+      source: row.source,
+      company: row.company,
+      role: row.role,
+      dateApplied: todayIso(),
+      status: 'Applied',
+      url: row.url,
+      notes: row.tailoredNote || row.reason || '',
+      origin: 'manual',
+    };
+    persistApplied([moved, ...appliedRows]);
+    persistNeeds(needsRows.filter((r) => r.id !== row.id));
+    notify(`Moved ${row.company} to Applied & Status.`, 'success');
+  };
+
+  const handleDeleteNeeds = (id: string) => {
+    persistNeeds(needsRows.filter((r) => r.id !== id));
+  };
+
+  const handleUpdateNeedsNote = (id: string, note: string) => {
+    persistNeeds(needsRows.map((r) => (r.id === id ? { ...r, tailoredNote: note } : r)));
+  };
+
+  // Optional Read-Only Gmail Sync (last 14d, keyword filter in JS, 1 batched call via Browser Key Pool)
+  const handleScanGmail = async () => {
+    setGmailMessage(null);
+    let token = gmailToken;
+    if (!token) {
+      try {
+        const res = await connectGmail();
+        token = res.accessToken;
+        setGmailToken(res.accessToken);
+        setGmailEmail(res.user.email || '');
+      } catch (err) {
+        const code =
+          err && typeof err === 'object' && 'code' in err ? String((err as { code: unknown }).code) : '';
+        if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+          setGmailMessage('Gmail popup closed before connecting.');
+        } else if (code === 'auth/popup-blocked') {
+          setGmailMessage('Popup blocked — allow popups for this site to connect Gmail.');
+        } else {
+          setGmailMessage('Could not connect Gmail.');
+        }
+        return;
+      }
+    }
+
+    setIsSyncingGmail(true);
+    try {
+      const res = await fetch('/api/gmail/sync-batch', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ skipClassify: true }),
+      });
+      const data = await res.json();
+      if (res.status === 401) {
+        setGmailToken(null);
+        setGmailMessage(data.error || 'Gmail session expired — click again to reconnect.');
+        return;
+      }
+      if (!res.ok) throw new Error(data.error || 'Gmail sync failed.');
+
+      const snippets = (Array.isArray(data.snippets) ? data.snippets : []) as Array<{
+        id: string;
+        sender: string;
+        subject: string;
+        date: string;
+        snippet: string;
+      }>;
+
+      if (snippets.length === 0) {
+        setGmailMessage(
+          `Scanned ${data.scannedCount ?? 0} email(s) (14d) · 0 matched keywords · 0 API calls used.`
+        );
+        return;
+      }
+
+      const batchInput = snippets.slice(0, 25).map((m) => ({
+        id: m.id,
+        from: m.sender,
+        subject: m.subject,
+        date: m.date,
+        snippet: m.snippet.slice(0, 200),
+      }));
+
+      const prompt = [
+        'Classify each job/research application email snippet into one status:',
+        '"Applied", "Assessment", "Interview", "Offer", "Rejected", or "Ignore" (for digests, newsletters, promotions, unrelated).',
+        'Return ONLY JSON: {"results": [{"id": string, "status": string, "company": string, "role": string}]}.',
+        JSON.stringify(batchInput),
+      ].join('\n');
+
+      const run = await runWithKeyPool({
+        keys: apiKeys,
+        task: 'Gmail Sync',
+        prompt,
+        jsonMode: true,
+      });
+      persistApiKeys(run.updatedKeys);
+      appendSwitches(run.switches);
+
+      if (!run.ok) {
+        setGmailMessage(run.error || 'All API keys failed while classifying Gmail snippets.');
+        return;
+      }
+
+      const parsed = extractJsonObject<{
+        results?: Array<{ id: string; status: string; company: string; role: string }>;
+      }>(run.text, { results: [] });
+
+      const validStatuses = new Set<AppStatus>(['Applied', 'Assessment', 'Interview', 'Offer', 'Rejected']);
+      const byId = new Map((parsed.results ?? []).map((r) => [r.id, r]));
+
+      let updatedCount = 0;
+      let addedCount = 0;
+      const nextRows = [...appliedRows];
+
+      for (const m of snippets.slice(0, 25)) {
+        const cls = byId.get(m.id);
+        if (!cls || cls.status === 'Ignore' || !validStatuses.has(cls.status as AppStatus)) continue;
+        const status = cls.status as AppStatus;
+        const company = String(cls.company || '').trim();
+        const role = String(cls.role || '').trim();
+        const compKey = company.toLowerCase();
+        const matchIdx = compKey
+          ? nextRows.findIndex(
+              (r) =>
+                r.company.toLowerCase().includes(compKey) ||
+                compKey.includes(r.company.toLowerCase())
+            )
+          : -1;
+        if (matchIdx >= 0) {
+          nextRows[matchIdx] = {
+            ...nextRows[matchIdx],
+            status,
+            lastEmailSubject: m.subject,
+          };
+          updatedCount++;
+        } else {
+          nextRows.unshift({
+            id: `gm_${m.id}`,
+            source: 'Gmail',
+            company: company || m.sender.split('<')[0].trim().slice(0, 60) || 'Unknown',
+            role: role || m.subject.slice(0, 90),
+            dateApplied: m.date || todayIso(),
+            status,
+            url: '',
+            origin: 'gmail',
+            lastEmailSubject: m.subject,
+          });
+          addedCount++;
+        }
+      }
+
+      if (updatedCount > 0 || addedCount > 0) persistApplied(nextRows);
+      const handledBy = run.usedKey ? formatMaskedKeyLabel(run.usedKey) : 'Key Pool';
+      const switchNote = run.switchCount > 0 ? ` after ${run.switchCount} switch(es)` : '';
+      setGmailMessage(
+        `Scanned ${data.scannedCount ?? 0} email(s) (14d) · ${data.filteredCount ?? snippets.length} matched · Updated ${updatedCount}, Added ${addedCount} · Handled by ${handledBy}${switchNote}`
+      );
+    } catch (err) {
+      setGmailMessage(err instanceof Error ? err.message : 'Gmail scan failed.');
+    } finally {
+      setIsSyncingGmail(false);
+    }
+  };
+
+  const handleDisconnectGmail = async () => {
+    await disconnectGmail();
+    setGmailToken(null);
+    setGmailEmail('');
+    setGmailMessage('Gmail disconnected.');
+  };
+
+  // On-demand Tailor Note / Short Answer routed through Browser Key Pool
+  const handleDraftNoteWithPool = async (
+    row: NeedsActionRow,
+    question: string
+  ): Promise<{ ok: boolean; answer?: string; meta?: string; error?: string }> => {
+    const prompt = [
+      'Write a concise, grounded, human-sounding short answer (90-140 words max) for a student job or summer research application form.',
+      'Do NOT invent companies, metrics, grades, or projects not present in the resume/profile. No fluff or placeholders.',
+      `TARGET ROLE: ${row.role} at ${row.company} (${row.track})`,
+      row.summary ? `ROLE CONTEXT: ${row.summary.slice(0, 900)}` : '',
+      `APPLICATION QUESTION: ${question}`,
+      `CANDIDATE: ${profile.fullName || 'Applicant'} | ${profile.college} ${profile.branch} ${profile.graduationYear} | CGPA: ${profile.cgpa}`,
+      `SKILLS: ${profile.skills}`,
+      `LINKS: ${[profile.githubUrl, profile.linkedinUrl, profile.portfolioUrl].filter(Boolean).join(', ')}`,
+      `RESUME EXCERPT:\n${(profile.resumeText || '').slice(0, 4500)}`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const run = await runWithKeyPool({
+      keys: apiKeys,
+      task: 'Tailor Note',
+      prompt,
+      jsonMode: false,
+    });
+    persistApiKeys(run.updatedKeys);
+    appendSwitches(run.switches);
+
+    if (!run.ok) {
+      return { ok: false, error: run.error || 'Could not generate answer with any active key.' };
+    }
+
+    const handledBy = run.usedKey ? formatMaskedKeyLabel(run.usedKey) : 'Key Pool';
+    const switchNote = run.switchCount > 0 ? ` · ${run.switchCount} switch(es)` : '';
+    return {
+      ok: true,
+      answer: run.text,
+      meta: `Handled by ${handledBy}${switchNote}`,
+    };
+  };
+
+  // Free Public JSON API Search (0 Gemini tokens!)
+  const handleRunFreeSearch = async (query: string) => {
+    setIsSearchingFree(true);
+    setSearchStatus(null);
+    try {
+      const res = await fetch('/api/jobs/public-search', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          query,
+          greenhouseBoards: feedConfig.greenhouseBoards,
+          leverBoards: feedConfig.leverBoards,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Public search failed.');
+
+      const incoming = (Array.isArray(data.jobs) ? data.jobs : []) as NeedsActionRow[];
+      const { merged, added } = dedupeNeeds(needsRows, incoming);
+      persistNeeds(merged);
+
+      persistRunLog({
+        runDate: todayIso(),
+        sourceLabel: 'Free Public JSON APIs',
+        platforms: Array.isArray(data.runLogPlatforms) ? data.runLogPlatforms : [],
+        blockedEvents: Array.isArray(data.blockedEvents) ? data.blockedEvents : [],
+        notes: '0 Gemini API calls used.',
+      });
+
+      setSearchStatus(
+        `Found ${incoming.length} roles across RemoteOK, Arbeitnow, Greenhouse, Lever (${added} new added) · 0 Gemini calls`
+      );
+      notify(`Found ${incoming.length} roles (${added} new) · 0 tokens.`, 'success');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Free API search failed.';
+      setSearchStatus(msg);
+      notify(msg, 'error');
+    } finally {
+      setIsSearchingFree(false);
+    }
+  };
+
+  // Explicit Manual Gemini Web Search (1 call)
+  const handleRunGeminiSearch = async (query: string) => {
+    if (!query.trim()) {
+      setSearchStatus('Enter search keywords first.');
+      return;
+    }
+    setIsSearchingGemini(true);
+    setSearchStatus(null);
+    try {
+      const res = await fetch('/api/jobs/gemini-search', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query: query.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Gemini search failed.');
+      if (data.geminiCallsUsed) setGeminiUsage(incrementGeminiUsage('search', Number(data.geminiCallsUsed)));
+
+      const incoming = (Array.isArray(data.jobs) ? data.jobs : []) as NeedsActionRow[];
+      const { merged, added } = dedupeNeeds(needsRows, incoming);
+      persistNeeds(merged);
+      setSearchStatus(`Gemini web search returned ${incoming.length} roles (${added} new added) · 1 Gemini call used.`);
+    } catch (err) {
+      setSearchStatus(err instanceof Error ? err.message : 'Gemini web search failed.');
+    } finally {
+      setIsSearchingGemini(false);
+    }
+  };
+
+  // Background jobs.json / run_log.json Sync (0 Gemini tokens!)
+  const handleSyncFeedNow = async () => {
+    setIsSyncingFeed(true);
+    setFeedStatus(null);
+    try {
+      let addedNeeds = 0;
+      let addedApplied = 0;
+      let importedLog = false;
+
+      if (feedConfig.feedUrl.trim()) {
+        const res = await fetch('/api/jobs/feed-proxy', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url: feedConfig.feedUrl.trim() }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Could not fetch jobs.json feed.');
+        const parsed = parseJobsFeedPayload(data);
+        if (parsed.needsAction.length) {
+          const r = dedupeNeeds(needsRows, parsed.needsAction);
+          persistNeeds(r.merged);
+          addedNeeds = r.added;
+        }
+        if (parsed.applied.length) {
+          const r = dedupeApplied(appliedRows, parsed.applied);
+          persistApplied(r.merged);
+          addedApplied = r.added;
+        }
+        if (parsed.runLog) {
+          persistRunLog(parsed.runLog);
+          importedLog = true;
+        }
+      }
+
+      if (feedConfig.runLogUrl.trim()) {
+        const res = await fetch('/api/jobs/feed-proxy', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url: feedConfig.runLogUrl.trim() }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Could not fetch run_log.json.');
+        persistRunLog(normalizeRunLog(data, 'Remote run_log.json'));
+        importedLog = true;
+      }
+
+      persistFeedConfig({ ...feedConfig, lastSyncedAt: new Date().toISOString() });
+      setFeedStatus(
+        `Feed synced (0 Gemini tokens): +${addedNeeds} Needs Action, +${addedApplied} Applied${importedLog ? ', Run Log updated' : ''}.`
+      );
+      notify(`Feed synced: +${addedNeeds} queued, +${addedApplied} applied.`, 'success');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Feed sync failed.';
+      setFeedStatus(msg);
+      notify(msg, 'error');
+    } finally {
+      setIsSyncingFeed(false);
+    }
+  };
+
+  const handleImportJsonFile = async (file: File) => {
+    setFeedStatus(null);
+    try {
+      const text = await file.text();
+      const raw = JSON.parse(text);
+      const parsed = parseJobsFeedPayload(raw);
+      let addedNeeds = 0;
+      let addedApplied = 0;
+      if (parsed.needsAction.length) {
+        const r = dedupeNeeds(needsRows, parsed.needsAction);
+        persistNeeds(r.merged);
+        addedNeeds = r.added;
+      }
+      if (parsed.applied.length) {
+        const r = dedupeApplied(appliedRows, parsed.applied);
+        persistApplied(r.merged);
+        addedApplied = r.added;
+      }
+      if (parsed.runLog) {
+        persistRunLog({ ...parsed.runLog, sourceLabel: file.name });
+      } else if (parsed.needsAction.length === 0 && parsed.applied.length === 0 && raw && typeof raw === 'object') {
+        persistRunLog(normalizeRunLog(raw, file.name));
+      }
+      setFeedStatus(
+        `Imported ${file.name} (0 Gemini tokens): +${addedNeeds} Needs Action, +${addedApplied} Applied${parsed.runLog ? ', Run Log updated' : ''}.`
+      );
+    } catch {
+      setFeedStatus(`Could not parse ${file.name} as valid JSON.`);
+    }
+  };
+
+  const handleImportRunLogFile = async (file: File) => {
+    try {
+      const raw = JSON.parse(await file.text());
+      persistRunLog(normalizeRunLog(raw, file.name));
+    } catch {
+      // ignore invalid JSON silently
+    }
+  };
+
+  const handleLoadDemo = () => {
+    const demo = buildDemoDataset();
+    const rN = dedupeNeeds(needsRows, demo.needsAction);
+    const rA = dedupeApplied(appliedRows, demo.applied);
+    persistNeeds(rN.merged);
+    persistApplied(rA.merged);
+    persistRunLog(demo.runLog);
+    setFeedStatus('Loaded sample jobs.json + run_log.json (0 Gemini tokens).');
+    notify('Sample dataset loaded locally.', 'success');
+  };
+
+  const tabs: Array<{ key: TabKey; label: string; count?: number }> = [
+    { key: 'applied', label: 'Applied & Status', count: appliedRows.length },
+    { key: 'needs', label: 'Needs Action', count: needsRows.length },
+    { key: 'profile', label: 'Profile & Feed' },
+    { key: 'log', label: 'Run Log' },
+  ];
+
+  const poolCallsToday = apiKeys.reduce((sum, k) => sum + (k.requestsToday || 0), 0);
+  const totalApiCallsToday = poolCallsToday + geminiUsage.searchCalls;
+  const activeKeysCount = apiKeys.filter((k) => k.enabled && k.status === 'active').length;
+  const coolingKeysCount = apiKeys.filter((k) => k.enabled && k.status === 'cooldown').length;
+  const activeInterviewsAssessments = appliedRows.filter(
+    (r) => r.status === 'Interview' || r.status === 'Assessment'
+  ).length;
+  const statusDotClass =
+    activeKeysCount > 0
+      ? 'bg-emerald-400'
+      : coolingKeysCount > 0
+        ? 'bg-amber-400'
+        : 'bg-zinc-500';
+
+  return (
+    <div className="min-h-screen bg-[#0A0A0B] text-[#F4F4F5] flex flex-col">
+      {/* Compact obsidian top navigation bar */}
+      <header className="sticky top-0 z-30 bg-[#121215]/85 backdrop-blur-md border-b border-white/[0.07]">
+        <div className="max-w-[1440px] mx-auto px-3 sm:px-4 h-12 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-4 min-w-0 overflow-x-auto">
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="w-2 h-2 rounded-sm bg-[#10B981]" aria-hidden="true" />
+              <span className="text-[13.5px] font-semibold tracking-tight text-[#F4F4F5] whitespace-nowrap">
+                ApplyDesk
+              </span>
+            </div>
+
+            <nav
+              className="flex items-center gap-0.5 bg-[#0A0A0B] border border-white/[0.07] rounded-md p-0.5"
+              aria-label="Workspace tabs"
+            >
+              {tabs.map((t) => {
+                const active = tab === t.key;
+                return (
+                  <button
+                    key={t.key}
+                    type="button"
+                    onClick={() => setTab(t.key)}
+                    className={`px-2.5 py-1 text-[12px] font-medium rounded-[5px] transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                      active
+                        ? 'bg-[#1A1A1F] text-[#F4F4F5] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)]'
+                        : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
+                    }`}
+                  >
+                    {t.label}
+                    {t.count !== undefined && (
+                      <span
+                        className={`ml-1.5 font-mono text-[10.5px] tabular-nums ${
+                          active ? 'text-[#A1A1AA]' : 'text-[#52525B]'
+                        }`}
+                      >
+                        {t.count}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </nav>
+          </div>
+
+          <div className="hidden md:flex items-center gap-2.5 text-[11px] font-mono whitespace-nowrap shrink-0 tabular-nums">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/[0.03] border border-white/[0.07] text-[#A1A1AA]">
+              <span className={`w-1.5 h-1.5 rounded-full ${statusDotClass}`} aria-hidden="true" />
+              <span className={activeKeysCount > 0 ? 'text-emerald-300' : 'text-zinc-400'}>
+                {activeKeysCount} keys
+              </span>
+              <span className="text-[#52525B]" aria-hidden="true">·</span>
+              <span className="text-[#A1A1AA]">{formatLastSync(feedConfig.lastSyncedAt)}</span>
+            </span>
+            <span className="text-[#52525B]" title="API calls today">
+              <span className={totalApiCallsToday > 0 ? 'text-[#F4F4F5]' : 'text-emerald-400'}>
+                {totalApiCallsToday}
+              </span>{' '}
+              calls today
+            </span>
+          </div>
+        </div>
+      </header>
+
+      <main className="flex-1 max-w-[1440px] w-full mx-auto px-3 sm:px-4 py-3.5">
+        {tab === 'applied' && (
+          <AppliedTab
+            rows={appliedRows}
+            needsActionCount={needsRows.length}
+            activeKeysCount={activeKeysCount}
+            totalKeysCount={apiKeys.length}
+            gmailEmail={gmailEmail}
+            gmailConnected={Boolean(gmailToken)}
+            isSyncingGmail={isSyncingGmail}
+            gmailMessage={gmailMessage}
+            onScanGmail={handleScanGmail}
+            onDisconnectGmail={handleDisconnectGmail}
+            onUpdateStatus={handleUpdateAppliedStatus}
+            onDeleteRow={handleDeleteApplied}
+            onAddRow={handleAddApplied}
+          />
+        )}
+
+        {tab === 'needs' && (
+          <NeedsActionTab
+            rows={needsRows}
+            totalApplied={appliedRows.length}
+            activeInterviewsAssessments={activeInterviewsAssessments}
+            activeKeysCount={activeKeysCount}
+            totalKeysCount={apiKeys.length}
+            profile={profile}
+            platforms={platforms}
+            feedConfig={feedConfig}
+            isSearchingFree={isSearchingFree}
+            isSearchingGemini={isSearchingGemini}
+            searchStatus={searchStatus}
+            onMarkApplied={handleMarkApplied}
+            onDeleteRow={handleDeleteNeeds}
+            onUpdateRowNote={handleUpdateNeedsNote}
+            onRunFreeSearch={handleRunFreeSearch}
+            onRunGeminiSearch={handleRunGeminiSearch}
+            onDraftNoteWithPool={handleDraftNoteWithPool}
+            onNotify={notify}
+          />
+        )}
+
+        {tab === 'profile' && (
+          <ProfileFeedTab
+            profile={profile}
+            platforms={platforms}
+            feedConfig={feedConfig}
+            apiKeys={apiKeys}
+            isSyncingFeed={isSyncingFeed}
+            feedStatus={feedStatus}
+            onSaveProfile={persistProfile}
+            onAddPlatformUrl={(raw) => {
+              const parsed = parsePlatformFromUrl(raw);
+              if (!parsed.ok) return parsed;
+              persistPlatforms([...platforms, parsed.link]);
+              return { ok: true };
+            }}
+            onDeletePlatform={(id) => persistPlatforms(platforms.filter((p) => p.id !== id))}
+            onSaveFeedConfig={persistFeedConfig}
+            onSyncFeedNow={handleSyncFeedNow}
+            onImportJsonFile={handleImportJsonFile}
+            onLoadDemo={handleLoadDemo}
+            onAddKey={handleAddKey}
+            onToggleKey={handleToggleKey}
+            onResetKey={handleResetKey}
+            onDeleteKey={handleDeleteKey}
+            onExpireCooldowns={handleExpireCooldowns}
+            onNotify={notify}
+          />
+        )}
+
+        {tab === 'log' && (
+          <RunLogTab
+            runLog={runLog}
+            geminiUsage={geminiUsage}
+            apiKeys={apiKeys}
+            keySwitches={keySwitches}
+            appliedCount={appliedRows.length}
+            needsActionCount={needsRows.length}
+            onImportRunLogFile={handleImportRunLogFile}
+            onResetGeminiCounter={() => {
+              setGeminiUsage(resetGeminiUsage());
+              persistApiKeys(
+                apiKeys.map((k) => ({ ...k, requestsToday: 0, usageDate: todayIso() }))
+              );
+              notify('Daily API counters reset to 0.', 'neutral');
+            }}
+            onClearSwitches={() => {
+              handleClearSwitches();
+              notify('Switch log cleared.', 'neutral');
+            }}
+            onAddKey={handleAddKey}
+            onToggleKey={handleToggleKey}
+            onResetKey={handleResetKey}
+            onDeleteKey={handleDeleteKey}
+            onExpireCooldowns={handleExpireCooldowns}
+            onNotify={notify}
+          />
+        )}
+      </main>
+
+      <ToastStack toasts={toasts} onDismiss={dismissToast} />
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <CommandCenter />
+    </ErrorBoundary>
+  );
+}

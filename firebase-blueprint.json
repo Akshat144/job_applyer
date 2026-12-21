@@ -1,0 +1,181 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "User Account",
+      "description": "Minimal root owner document for a user workspace.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "displayName", "createdAt", "updatedAt"]
+    },
+    "CandidateProfile": {
+      "title": "Candidate Profile",
+      "description": "Private PII and master resume profile for tailoring resumes and answering extended application forms.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "location": { "type": "string", "maxLength": 140 },
+        "headline": { "type": "string", "maxLength": 180 },
+        "linkedinUrl": { "type": "string", "maxLength": 300 },
+        "githubUrl": { "type": "string", "maxLength": 300 },
+        "portfolioUrl": { "type": "string", "maxLength": 300 },
+        "workAuthorization": { "type": "string", "maxLength": 120 },
+        "requiresSponsorship": { "type": "string", "maxLength": 40 },
+        "yearsExperience": { "type": "string", "maxLength": 40 },
+        "salaryExpectation": { "type": "string", "maxLength": 100 },
+        "noticePeriod": { "type": "string", "maxLength": 80 },
+        "masterResumeText": { "type": "string", "maxLength": 40000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "fullName", "email", "masterResumeText", "updatedAt"]
+    },
+    "JobPlatform": {
+      "title": "Job Platform",
+      "description": "A built-in or user-added job board included in discovery searches.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 80 },
+        "domain": { "type": "string", "maxLength": 160 },
+        "searchUrlTemplate": { "type": "string", "maxLength": 400 },
+        "enabled": { "type": "boolean" },
+        "isCustom": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "domain", "enabled", "isCustom", "createdAt"]
+    },
+    "SearchFilterPreset": {
+      "title": "Search Filter Preset",
+      "description": "Saved search criteria and filtering preferences for multi-platform discovery.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 80 },
+        "query": { "type": "string", "maxLength": 180 },
+        "location": { "type": "string", "maxLength": 120 },
+        "workMode": { "type": "string", "enum": ["any", "remote", "hybrid", "onsite"] },
+        "experienceLevel": { "type": "string", "maxLength": 60 },
+        "minSalary": { "type": "string", "maxLength": 60 },
+        "excludeKeywords": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "query", "workMode", "createdAt"]
+    },
+    "JobApplication": {
+      "title": "Job Application",
+      "description": "Tracked job opportunity with tailored resume, cover note, extended form answers, and outcome status.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "company": { "type": "string", "maxLength": 140 },
+        "role": { "type": "string", "maxLength": 180 },
+        "platform": { "type": "string", "maxLength": 80 },
+        "location": { "type": "string", "maxLength": 140 },
+        "workMode": { "type": "string", "enum": ["remote", "hybrid", "onsite", "unspecified"] },
+        "salaryRange": { "type": "string", "maxLength": 100 },
+        "jobUrl": { "type": "string", "maxLength": 600 },
+        "jobDescription": { "type": "string", "maxLength": 25000 },
+        "status": {
+          "type": "string",
+          "enum": ["saved", "tailoring", "applied", "assessment", "interview", "offer", "accepted", "rejected", "withdrawn"]
+        },
+        "appliedDate": { "type": "string", "maxLength": 40 },
+        "tailoredResumeText": { "type": "string", "maxLength": 40000 },
+        "coverNote": { "type": "string", "maxLength": 8000 },
+        "matchedKeywords": { "type": "array" },
+        "missingKeywords": { "type": "array" },
+        "formAnswers": { "type": "array" },
+        "notes": { "type": "string", "maxLength": 5000 },
+        "lastEmailSubject": { "type": "string", "maxLength": 240 },
+        "lastEmailDate": { "type": "string", "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "company", "role", "platform", "status", "createdAt", "updatedAt"]
+    },
+    "EmailEvent": {
+      "title": "Email Event",
+      "description": "Classified Gmail message related to a job application.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "gmailMessageId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sender": { "type": "string", "maxLength": 200 },
+        "subject": { "type": "string", "maxLength": 300 },
+        "receivedAt": { "type": "string", "maxLength": 80 },
+        "snippet": { "type": "string", "maxLength": 1200 },
+        "classification": {
+          "type": "string",
+          "enum": ["applied", "assessment", "interview", "offer", "accepted", "rejected", "other"]
+        },
+        "extractedCompany": { "type": "string", "maxLength": 140 },
+        "extractedRole": { "type": "string", "maxLength": 180 },
+        "summary": { "type": "string", "maxLength": 600 },
+        "actionRequired": { "type": "boolean" },
+        "appliedToPipeline": { "type": "boolean" },
+        "matchedAppId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "gmailMessageId",
+        "sender",
+        "subject",
+        "receivedAt",
+        "classification",
+        "appliedToPipeline",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Minimal root owner document."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/CandidateProfile" },
+      "description": "Isolated private PII and master resume profile."
+    },
+    "/users/{userId}/platforms/{platformId}": {
+      "schema": { "$ref": "#/entities/JobPlatform" },
+      "description": "Enabled built-in and custom job boards."
+    },
+    "/users/{userId}/searchFilters/{filterId}": {
+      "schema": { "$ref": "#/entities/SearchFilterPreset" },
+      "description": "Saved discovery filter presets."
+    },
+    "/users/{userId}/applications/{appId}": {
+      "schema": { "$ref": "#/entities/JobApplication" },
+      "description": "Tracked job applications with tailored resumes and form answers."
+    },
+    "/users/{userId}/emailEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/EmailEvent" },
+      "description": "Classified Gmail messages synced from the user mailbox."
+    }
+  }
+}

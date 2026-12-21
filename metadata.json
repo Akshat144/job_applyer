@@ -1,0 +1,6 @@
+{
+  "name": "ApplyDesk",
+  "description": "Multi-platform job discovery, tailored resumes, extended form answers, and Gmail-synced application tracking.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
