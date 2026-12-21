@@ -1,0 +1,88 @@
+{
+  "runDate": "2026-12-21 20:49 UTC",
+  "sourceLabel": "GitHub Actions (job_hunter)",
+  "updatedAt": "2026-12-21T20:49:40Z",
+  "newlyAdded": 64,
+  "totalScanned": 3027,
+  "totalStored": 64,
+  "totalSkipped": 58,
+  "aiCallsUsed": 0,
+  "platforms": [
+    {
+      "platform": "LinkedIn",
+      "scanned": 60,
+      "autoSubmitted": 0,
+      "needsAction": 44,
+      "skipped": 16,
+      "notes": "python-jobspy"
+    },
+    {
+      "platform": "Indeed",
+      "scanned": 31,
+      "autoSubmitted": 0,
+      "needsAction": 24,
+      "skipped": 7,
+      "notes": "python-jobspy"
+    },
+    {
+      "platform": "Google Jobs",
+      "scanned": 0,
+      "autoSubmitted": 0,
+      "needsAction": 0,
+      "skipped": 0,
+      "notes": "python-jobspy"
+    },
+    {
+      "platform": "Naukri",
+      "scanned": 49,
+      "autoSubmitted": 0,
+      "needsAction": 19,
+      "skipped": 30,
+      "notes": "python-jobspy"
+    },
+    {
+      "platform": "Greenhouse",
+      "scanned": 2572,
+      "autoSubmitted": 0,
+      "needsAction": 0,
+      "skipped": 3,
+      "notes": "9 public boards; 3 skipped"
+    },
+    {
+      "platform": "Lever",
+      "scanned": 315,
+      "autoSubmitted": 0,
+      "needsAction": 0,
+      "skipped": 2,
+      "notes": "4 public boards; 2 skipped"
+    }
+  ],
+  "blockedEvents": [
+    {
+      "timestamp": "2026-12-21 20:49 UTC",
+      "site": "boards-api.greenhouse.io/huggingface",
+      "reason": "HTTP 404"
+    },
+    {
+      "timestamp": "2026-12-21 20:49 UTC",
+      "site": "boards-api.greenhouse.io/notion",
+      "reason": "HTTP 404"
+    },
+    {
+      "timestamp": "2026-12-21 20:49 UTC",
+      "site": "boards-api.greenhouse.io/razorpay",
+      "reason": "HTTP 404"
+    },
+    {
+      "timestamp": "2026-12-21 20:49 UTC",
+      "site": "api.lever.co/mistral",
+      "reason": "HTTP 404"
+    },
+    {
+      "timestamp": "2026-12-21 20:49 UTC",
+      "site": "api.lever.co/atlassian",
+      "reason": "HTTP 404"
+    }
+  ],
+  "notes": "Newly added: 64 | Total stored: 64 | Skipped/blocked: 58 | AI calls used: 0"
+}
