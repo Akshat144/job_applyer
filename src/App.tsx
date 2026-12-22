@@ -167,8 +167,8 @@ const GMAIL_GENERIC_COMPANIES = new Set([
   'ai',
 ]);
 
-const GMAIL_EXPLICIT_APPLIED_RE =
-  /\b(thank you for applying|thanks for applying|thank you for submitting your application|thanks for submitting your application|we (have )?received your application|received your application|application (has been|was|is) (successfully )?(received|submitted|under review|confirmed)|application confirmation|confirming (receipt of )?your application|successfully applied|you (have )?applied (to|for))\b/i;
+const GMAIL_ALERT_NOISE_RE =
+  /(?:new jobs?\s*:|new internships?\s*:)|\b(job alert|new jobs?\s+for you|\d+\s+new\s+jobs?|\band\s+\d+\s+more\s+jobs?\b|more\s+jobs?\s+like|we\s+found\s+\d+\s+jobs?|daily digest|weekly digest|recommended jobs|similar jobs|newsletter|opportunities for you|matching your profile|based on your profile|apply now|hiring now|hiring alert|open positions?|open roles?|featured jobs?)\b/i;
 
 function normalizeCompanyForMatch(raw: string): string {
   return String(raw || '')
@@ -986,62 +986,59 @@ function CommandCenter() {
 
       const validStatuses = new Set<AppStatus>(['Applied', 'Assessment', 'Interview', 'Offer', 'Rejected']);
       let updatedCount = 0;
-      let addedCount = 0;
       let skippedUnmatched = Number(data.ignoredCount || 0);
       const nextRows = [...appliedRowsRef.current];
-      const existingIds = new Set(nextRows.map((r) => r.id));
 
+      // Strictly update-only: Gmail NEVER adds new rows to Applied & Status.
+      // Only rows you applied to from the Queue (or added manually) can receive status updates.
       for (const ev of events) {
         if (!validStatuses.has(ev.status)) continue;
-        const gmailRowId = `gm_${ev.id}`;
         const company = String(ev.company || '').trim();
+        const subject = String(ev.subject || '').trim();
         const role = String(ev.role || '').trim();
-        const idIdx = nextRows.findIndex((r) => r.id === gmailRowId);
-        const matchIdx = idIdx >= 0 ? idIdx : findStrictCompanyMatch(nextRows, company);
-
-        if (matchIdx >= 0) {
-          const prevRow = nextRows[matchIdx];
-          const nextStatus = shouldAdvanceStatus(prevRow.status, ev.status)
-            ? ev.status
-            : prevRow.status;
-          if (nextStatus !== prevRow.status || prevRow.lastEmailSubject !== ev.subject) {
-            nextRows[matchIdx] = {
-              ...prevRow,
-              status: nextStatus,
-              lastEmailSubject: ev.subject,
-            };
-            updatedCount++;
-          }
-        } else if (
-          ev.status === 'Applied' &&
-          (ev.applicationConfirmed === true || GMAIL_EXPLICIT_APPLIED_RE.test(ev.subject)) &&
-          !existingIds.has(gmailRowId)
-        ) {
-          // Only create a NEW row in Applied & Status when the email explicitly confirms you applied
-          existingIds.add(gmailRowId);
-          nextRows.unshift({
-            id: gmailRowId,
-            source: 'Gmail',
-            company: company || 'Unknown',
-            role: role || ev.subject.slice(0, 90),
-            category: normalizeTrack(undefined, role, ev.subject),
-            dateApplied: ev.date || todayIso(),
-            status: 'Applied',
-            url: `https://mail.google.com/mail/u/0/#inbox/${ev.id}`,
-            origin: 'gmail',
-            lastEmailSubject: ev.subject,
-          });
-          addedCount++;
-        } else {
-          // Never insert unapplied emails/opportunities directly into Applied or Interview
+        if (GMAIL_ALERT_NOISE_RE.test(`${subject} ${role}`)) {
           skippedUnmatched++;
+          continue;
+        }
+        const matchIdx = findStrictCompanyMatch(nextRows, company);
+        if (matchIdx < 0) {
+          skippedUnmatched++;
+          continue;
+        }
+
+        const prevRow = nextRows[matchIdx];
+        // Never treat a legacy unapplied Gmail-created row as a Queue application
+        if (prevRow.origin === 'gmail') {
+          skippedUnmatched++;
+          continue;
+        }
+        const nextStatus = shouldAdvanceStatus(prevRow.status, ev.status)
+          ? ev.status
+          : prevRow.status;
+        if (nextStatus !== prevRow.status || prevRow.lastEmailSubject !== subject) {
+          nextRows[matchIdx] = {
+            ...prevRow,
+            status: nextStatus,
+            lastEmailSubject: subject,
+          };
+          updatedCount++;
         }
       }
 
       const now = new Date();
       const keptRows: AppliedRow[] = [];
       let expiredRemoved = 0;
+      let alertJunkRemoved = 0;
       for (const r of nextRows) {
+        // Remove legacy auto-inserted Gmail job-board / alert digest rows only (never touches Queue/manual rows)
+        const isLegacyAlertJunk =
+          r.origin === 'gmail' &&
+          (GMAIL_GENERIC_COMPANIES.has(normalizeCompanyForMatch(r.company)) ||
+            GMAIL_ALERT_NOISE_RE.test(`${r.role || ''} ${r.lastEmailSubject || ''}`));
+        if (isLegacyAlertJunk) {
+          alertJunkRemoved++;
+          continue;
+        }
         if (getAppliedRowExpiryReason(r, now)) {
           expiredRemoved++;
         } else {
@@ -1049,7 +1046,7 @@ function CommandCenter() {
         }
       }
 
-      if (updatedCount > 0 || addedCount > 0 || expiredRemoved > 0) {
+      if (updatedCount > 0 || expiredRemoved > 0 || alertJunkRemoved > 0) {
         persistApplied(keptRows);
       }
       const scannedIso = new Date().toISOString();
@@ -1061,19 +1058,20 @@ function CommandCenter() {
       }
       const modeSuffix = data.classifierMode === 'rules' ? ' (rule matcher)' : '';
       const skippedText =
-        skippedUnmatched > 0 ? ` · Skipped ${skippedUnmatched} unmatched/opportunity` : '';
-      const expiredText =
-        expiredRemoved > 0 ? ` · Removed ${expiredRemoved} past-dated` : '';
-      const summaryMsg = `Scanned ${data.scannedCount ?? 0} email(s) (14d) · Updated ${updatedCount}, Added ${addedCount} confirmed${expiredText}${skippedText}${modeSuffix}.`;
+        skippedUnmatched > 0 ? ` · Ignored ${skippedUnmatched} unmatched/alert` : '';
+      const cleanedCount = expiredRemoved + alertJunkRemoved;
+      const cleanedText =
+        cleanedCount > 0 ? ` · Removed ${cleanedCount} expired/alert` : '';
+      const summaryMsg = `Scanned ${data.scannedCount ?? 0} email(s) (14d) · Updated ${updatedCount} existing${cleanedText}${skippedText}${modeSuffix}.`;
       setGmailMessage(summaryMsg);
       setGmailMessageTone(data.warning ? 'warning' : 'info');
       if (!silent) {
         notify(
-          `Gmail scanned (${updatedCount} updated, ${addedCount} confirmed added${expiredRemoved > 0 ? `, ${expiredRemoved} past-dated removed` : ''}).`,
+          `Gmail scanned: updated ${updatedCount} existing application(s)${cleanedCount > 0 ? `, removed ${cleanedCount} expired/alert` : ''}.`,
           'success'
         );
       }
-      return { ok: true, added: addedCount, updated: updatedCount };
+      return { ok: true, added: 0, updated: updatedCount };
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Gmail scan failed.';
       setGmailMessage(msg);
@@ -1242,66 +1240,44 @@ function CommandCenter() {
           'Rejected',
         ]);
         const nextRows = [...appliedRowsRef.current];
-        const existingIds = new Set(nextRows.map((r) => r.id));
         let skippedUnmatched = 0;
 
+        // Strictly update-only: Gmail updates only change status of existing Queue/manual rows.
         for (const u of updates) {
           const st = String(u?.status || '') as AppStatus;
           if (!validStatuses.has(st)) continue;
-          const id = String(u?.id || '').trim();
           const comp = String(u?.company || '').trim();
           const role = String(u?.role || '').trim();
           const subj = String(u?.lastEmailSubject || '').trim();
 
-          const byIdIdx = id ? nextRows.findIndex((r) => r.id === id) : -1;
-          const matchIdx = byIdIdx >= 0 ? byIdIdx : findStrictCompanyMatch(nextRows, comp);
-
-          if (matchIdx >= 0) {
-            const prevRow = nextRows[matchIdx];
-            const nextStatus = shouldAdvanceStatus(prevRow.status, st) ? st : prevRow.status;
-            if (
-              nextStatus !== prevRow.status ||
-              (subj && prevRow.lastEmailSubject !== subj)
-            ) {
-              nextRows[matchIdx] = {
-                ...prevRow,
-                status: nextStatus,
-                lastEmailSubject: subj || prevRow.lastEmailSubject,
-              };
-              gmailUpdated++;
-            }
-          } else if (
-            st === 'Applied' &&
-            (u?.applicationConfirmed === true || GMAIL_EXPLICIT_APPLIED_RE.test(subj)) &&
-            (comp || role)
-          ) {
-            const rowId = id || makeId('gm_as');
-            if (existingIds.has(rowId)) continue;
-            existingIds.add(rowId);
-            const msgId = rowId.startsWith('gm_') ? rowId.slice(3) : '';
-            const emailUrl =
-              sanitizeExternalUrl(String(u?.url || '')) ||
-              (/^[a-z0-9]{10,}$/i.test(msgId) && !msgId.startsWith('as_')
-                ? `https://mail.google.com/mail/u/0/#inbox/${msgId}`
-                : `https://mail.google.com/mail/u/0/#search/${encodeURIComponent(subj || comp || role)}`);
-            nextRows.unshift({
-              id: rowId,
-              source: 'Gmail',
-              company: comp || 'Unknown',
-              role: role || subj.slice(0, 90) || 'Application Confirmation',
-              category: normalizeTrack(undefined, role, subj),
-              dateApplied: String(u?.dateApplied || todayIso()).slice(0, 10),
-              status: 'Applied',
-              url: emailUrl,
-              origin: 'gmail',
-              lastEmailSubject: subj,
-            });
-            gmailAdded++;
-          } else {
+          if (GMAIL_ALERT_NOISE_RE.test(`${subj} ${role}`)) {
             skippedUnmatched++;
+            continue;
+          }
+          const matchIdx = findStrictCompanyMatch(nextRows, comp);
+          if (matchIdx < 0) {
+            skippedUnmatched++;
+            continue;
+          }
+          const prevRow = nextRows[matchIdx];
+          if (prevRow.origin === 'gmail') {
+            skippedUnmatched++;
+            continue;
+          }
+          const nextStatus = shouldAdvanceStatus(prevRow.status, st) ? st : prevRow.status;
+          if (
+            nextStatus !== prevRow.status ||
+            (subj && prevRow.lastEmailSubject !== subj)
+          ) {
+            nextRows[matchIdx] = {
+              ...prevRow,
+              status: nextStatus,
+              lastEmailSubject: subj || prevRow.lastEmailSubject,
+            };
+            gmailUpdated++;
           }
         }
-        if (gmailUpdated > 0 || gmailAdded > 0) {
+        if (gmailUpdated > 0) {
           persistApplied(nextRows);
         }
         const rawGDate = gData?.updatedAt ? String(gData.updatedAt).trim() : '';
@@ -1315,10 +1291,10 @@ function CommandCenter() {
         }
         const gDate = rawGDate ? formatLocalDateTime(rawGDate) : '';
         const skippedText =
-          skippedUnmatched > 0 ? ` · Skipped ${skippedUnmatched} unmatched/opportunity` : '';
-        if (gmailUpdated > 0 || gmailAdded > 0 || skippedUnmatched > 0) {
+          skippedUnmatched > 0 ? ` · Ignored ${skippedUnmatched} unmatched/alert` : '';
+        if (gmailUpdated > 0 || skippedUnmatched > 0) {
           setGmailMessage(
-            `Gmail scan${gDate ? ` (${gDate})` : ''}: Updated ${gmailUpdated}, Added ${gmailAdded} confirmed${skippedText}.`
+            `Gmail scan${gDate ? ` (${gDate})` : ''}: Updated ${gmailUpdated} existing${skippedText}.`
           );
         } else if (gDate && !silent) {
           setGmailMessage(
@@ -1902,10 +1878,15 @@ function CommandCenter() {
       }
 
       // Check existing Applied rows for passed interview/assessment/deadline/hackathon final dates
+      // and clean up any legacy auto-inserted Gmail job-alert rows (e.g. "New jobs: ... and 7 more jobs")
       let appliedExpiredRemoved = 0;
       const keptApplied: AppliedRow[] = [];
       for (const r of appliedRowsRef.current) {
-        if (getAppliedRowExpiryReason(r, nowCheck)) {
+        const isLegacyAlertJunk =
+          r.origin === 'gmail' &&
+          (GMAIL_GENERIC_COMPANIES.has(normalizeCompanyForMatch(r.company)) ||
+            GMAIL_ALERT_NOISE_RE.test(`${r.role || ''} ${r.lastEmailSubject || ''}`));
+        if (isLegacyAlertJunk || getAppliedRowExpiryReason(r, nowCheck)) {
           appliedExpiredRemoved++;
         } else {
           keptApplied.push(r);

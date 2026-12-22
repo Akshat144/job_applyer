@@ -1841,7 +1841,7 @@ const GMAIL_KEYWORDS = [
 ];
 
 const GMAIL_DIGEST_RE =
-  /\b(job alert|jobs matching|new jobs for you|daily digest|weekly digest|recommended jobs|similar jobs|career newsletter|newsletter|unsubscribe from job alerts|people also viewed|who viewed your profile|sponsored|promoted|top picks for you|opportunities for you|matching your profile|based on your profile)\b/i;
+  /(?:new jobs?\s*:|new internships?\s*:)|\b(job alert|jobs?\s+matching|new jobs?\s+for you|\d+\s+new\s+jobs?|\band\s+\d+\s+more\s+jobs?\b|more\s+jobs?\s+like|we\s+found\s+\d+\s+jobs?|jobs?\s+for\s+you|jobs?\s+near\s+you|saved\s+search|daily digest|weekly digest|recommended jobs|similar jobs|career newsletter|newsletter|unsubscribe from job alerts|people also viewed|who viewed your profile|sponsored|promoted|top picks for you|opportunities for you|matching your profile|based on your profile)\b/i;
 
 const GMAIL_OPPORTUNITY_OR_NOISE_RE =
   /\b(apply now|don'?t miss out|last chance to apply|registration (is )?open|register now|applications? (are|is) (now )?open|we'?re hiring|we are hiring|is hiring|hiring now|hiring alert|open positions?|open roles?|featured jobs?|exciting opportunity|new opportunity|new opening|refer a friend|campus ambassador|webinar|workshop|bootcamp|masterclass|mock interview|interview prep|interview tips|crack the interview|ace (your|the) interview|prepare for (your|the) interview|interview guide|course|certification|scholarship alert|hackathon alert|credit card|loan offer|cashback|discount|coupon|order received|order confirmation|shipment|delivery|tracking number|one-time password|\botp\b|verification code|security alert|password reset|sign-in attempt|invoice|receipt for your|students who applied|people also applied|you may also like)\b/i;
