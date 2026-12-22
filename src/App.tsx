@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
-import { Compass, Download } from 'lucide-react';
+import { Activity, Briefcase, Compass, Download, Layers, User as UserIcon } from 'lucide-react';
 import {
   AppStatus,
   AppliedRow,
@@ -139,6 +139,13 @@ function CommandCenter() {
   const [gmailToken, setGmailToken] = useState<string | null>(null);
   const [isSyncingGmail, setIsSyncingGmail] = useState(false);
   const [gmailMessage, setGmailMessage] = useState<string | null>(null);
+  const [gmailLastScannedAt, setGmailLastScannedAt] = useState<string>(() => {
+    try {
+      return localStorage.getItem('applydesk_v2_gmail_last_scanned') || '';
+    } catch {
+      return '';
+    }
+  });
 
   // Manual search & feed sync states
   const [isSearchingFree, setIsSearchingFree] = useState(false);
@@ -743,8 +750,8 @@ function CommandCenter() {
         setGmailToken(null);
         setGmailMessage(
           silent
-            ? 'Browser Gmail session expired (background GitHub Actions Gmail sync still runs automatically).'
-            : data.error || 'Gmail session expired — click Manual Gmail Scan again to reconnect.'
+            ? 'Browser Gmail session expired.'
+            : data.error || 'Gmail session expired — please reconnect.'
         );
         return;
       }
@@ -804,6 +811,13 @@ function CommandCenter() {
       }
 
       if (updatedCount > 0 || addedCount > 0) persistApplied(nextRows);
+      const scannedIso = new Date().toISOString();
+      setGmailLastScannedAt(scannedIso);
+      try {
+        localStorage.setItem('applydesk_v2_gmail_last_scanned', scannedIso);
+      } catch {
+        // ignore quota errors
+      }
       setGmailMessage(
         `Scanned ${data.scannedCount ?? 0} email(s) (14d) · ${data.filteredCount ?? events.length} matched · Updated ${updatedCount}, Added ${addedCount}.`
       );
@@ -818,7 +832,7 @@ function CommandCenter() {
     await disconnectGmail();
     setGmailToken(null);
     setGmailEmail('');
-    setGmailMessage('Browser Gmail disconnected (GitHub Actions background sync still runs automatically).');
+    setGmailMessage('Browser Gmail disconnected.');
   };
 
   // On-demand Tailor Note / Short Answer via backend server GEMINI_API_KEY
@@ -848,12 +862,12 @@ function CommandCenter() {
       return {
         ok: true,
         answer: String(data.answer || ''),
-        meta: 'Drafted via server key',
+        meta: 'Draft generated',
       };
     } catch (err) {
       return {
         ok: false,
-        error: err instanceof Error ? err.message : 'Could not reach server to generate draft.',
+        error: err instanceof Error ? err.message : 'Could not generate draft right now.',
       };
     }
   };
@@ -898,12 +912,12 @@ function CommandCenter() {
         platforms: logPlatforms,
         blockedEvents: Array.isArray(data.blockedEvents) ? data.blockedEvents : [],
         skippedOrBlocked: Array.isArray(data.blockedEvents) ? data.blockedEvents : [],
-        notes: `0 AI calls used · ${backendExcluded} blocked on backend by exclude keywords.`,
+        notes: backendExcluded > 0 ? `${backendExcluded} filtered by exclude keywords.` : '',
       });
 
-      const excNote = backendExcluded > 0 ? ` · ${backendExcluded} blocked by exclude keywords` : '';
+      const excNote = backendExcluded > 0 ? ` · ${backendExcluded} filtered by exclude keywords` : '';
       setSearchStatus(
-        `Found ${incoming.length} roles across RemoteOK, Arbeitnow, Greenhouse, Lever (${added} new)${excNote} · 0 tokens`
+        `Found ${incoming.length} roles across RemoteOK, Arbeitnow, Greenhouse, Lever (${added} new)${excNote}`
       );
       notify(`Found ${incoming.length} roles (${added} new)${excNote}.`, 'success');
     } catch (err) {
@@ -934,7 +948,7 @@ function CommandCenter() {
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Gemini search failed.');
+      if (!res.ok) throw new Error(data.error || 'Web search failed.');
       if (data.geminiCallsUsed) {
         persistUsage(incrementGeminiUsage('search', Number(data.geminiCallsUsed)));
       }
@@ -943,10 +957,10 @@ function CommandCenter() {
       const backendExcluded = Number(data.excludedCount || 0);
       const { merged, added } = dedupeNeeds(needsRows, incoming);
       persistNeeds(merged);
-      const excNote = backendExcluded > 0 ? ` · ${backendExcluded} blocked by exclude keywords` : '';
-      setSearchStatus(`Web search returned ${incoming.length} roles (${added} new)${excNote} · 1 call used.`);
+      const excNote = backendExcluded > 0 ? ` · ${backendExcluded} filtered by exclude keywords` : '';
+      setSearchStatus(`Web search returned ${incoming.length} roles (${added} new)${excNote}.`);
     } catch (err) {
-      setSearchStatus(err instanceof Error ? err.message : 'Gemini web search failed.');
+      setSearchStatus(err instanceof Error ? err.message : 'Web search failed.');
     } finally {
       setIsSearchingGemini(false);
     }
@@ -1027,14 +1041,23 @@ function CommandCenter() {
           persistApplied(nextRows);
         }
       }
-      const gDate = gData?.updatedAt ? formatLocalDateTime(String(gData.updatedAt)) : '';
+      const rawGDate = gData?.updatedAt ? String(gData.updatedAt).trim() : '';
+      if (rawGDate) {
+        setGmailLastScannedAt(rawGDate);
+        try {
+          localStorage.setItem('applydesk_v2_gmail_last_scanned', rawGDate);
+        } catch {
+          // ignore quota errors
+        }
+      }
+      const gDate = rawGDate ? formatLocalDateTime(rawGDate) : '';
       if (gmailUpdated > 0 || gmailAdded > 0) {
         setGmailMessage(
-          `Background Gmail sync${gDate ? ` (${gDate})` : ''}: Updated ${gmailUpdated}, Added ${gmailAdded}.`
+          `Gmail scan${gDate ? ` (${gDate})` : ''}: Updated ${gmailUpdated}, Added ${gmailAdded}.`
         );
       } else if (gDate && !silent) {
         setGmailMessage(
-          `Background Gmail sync (${gDate}): Up to date (no new email updates).`
+          `Gmail scanned (${gDate}): Up to date (no new email updates).`
         );
       }
       return { gmailUpdated, gmailAdded };
@@ -1054,9 +1077,9 @@ function CommandCenter() {
         active: true,
         step: hasConfiguredFeed
           ? feedConfig.feedUrl.trim()
-            ? 'Fetching jobs.json feed...'
-            : 'Checking run_log.json...'
-          : 'Loading shared GitHub feed...',
+            ? 'Loading latest opportunities...'
+            : 'Updating run log...'
+          : 'Loading latest opportunities...',
         current: 1,
         total: 4,
       });
@@ -1096,14 +1119,22 @@ function CommandCenter() {
         if (!silent) {
           setScanProgress({
             active: true,
-            step: 'Updating run_log.json...',
+            step: 'Updating run log...',
             current: 2,
             total: 4,
           });
         }
         if (data.runLog) {
-          persistRunLog(normalizeRunLog(data.runLog, data.source === 'github' ? 'GitHub Actions (job_hunter)' : 'Shared repo run_log.json'));
-          importedLog = true;
+          const incomingLog = normalizeRunLog(
+            data.runLog,
+            data.source === 'github' ? 'Scheduled Scan' : 'Auto Scan'
+          );
+          const curTs = runLogRef.current?.updatedAt ? Date.parse(runLogRef.current.updatedAt) : 0;
+          const incTs = incomingLog.updatedAt ? Date.parse(incomingLog.updatedAt) : 0;
+          if (!curTs || (incTs && incTs >= curTs)) {
+            persistRunLog(incomingLog);
+            importedLog = true;
+          }
         }
 
         if (!silent) {
@@ -1128,7 +1159,7 @@ function CommandCenter() {
             body: JSON.stringify({ url: feedConfig.feedUrl.trim(), bustCache: true }),
           });
           const data = await res.json();
-          if (!res.ok) throw new Error(data.error || 'Could not fetch jobs.json feed.');
+          if (!res.ok) throw new Error(data.error || 'Could not load opportunity feed.');
           const parsed = parseJobsFeedPayload(data);
           let nextApplied = appliedRowsRef.current;
           if (parsed.applied.length) {
@@ -1161,7 +1192,7 @@ function CommandCenter() {
           setScanProgress({
             active: true,
             step: targetRunLogUrl
-              ? 'Updating run_log.json...'
+              ? 'Updating run log...'
               : 'Preparing scan summary...',
             current: 2,
             total: 4,
@@ -1176,11 +1207,16 @@ function CommandCenter() {
           });
           if (res.ok) {
             const data = await res.json();
-            persistRunLog(normalizeRunLog(data, 'Remote run_log.json'));
-            importedLog = true;
+            const incomingLog = normalizeRunLog(data, 'Scheduled Scan');
+            const curTs = runLogRef.current?.updatedAt ? Date.parse(runLogRef.current.updatedAt) : 0;
+            const incTs = incomingLog.updatedAt ? Date.parse(incomingLog.updatedAt) : 0;
+            if (!curTs || (incTs && incTs >= curTs)) {
+              persistRunLog(incomingLog);
+              importedLog = true;
+            }
           } else if (explicitRunLogUrl) {
             const data = await res.json().catch(() => ({}));
-            throw new Error(data.error || 'Could not fetch run_log.json.');
+            throw new Error(data.error || 'Could not load run log.');
           }
         }
 
@@ -1219,13 +1255,22 @@ function CommandCenter() {
       }
 
       const completedIso = new Date().toISOString();
-      persistFeedConfig({ ...feedConfig, lastSyncedAt: completedIso });
+      const nextCfg = { ...feedConfigRef.current, lastSyncedAt: completedIso };
+      const hasChanges =
+        addedNeeds > 0 || addedApplied > 0 || importedLog || gmailUpdated > 0 || gmailAdded > 0;
+      if (!silent || hasChanges || !feedConfigRef.current.lastSyncedAt) {
+        persistFeedConfig(nextCfg);
+      } else {
+        feedConfigRef.current = nextCfg;
+        saveFeedConfig(nextCfg);
+        setFeedConfig(nextCfg);
+      }
       const gmailNote =
         gmailUpdated > 0 || gmailAdded > 0
           ? `, Gmail +${gmailAdded} / ${gmailUpdated} updated`
           : '';
       setFeedStatus(
-        `Feed synced (0 Gemini tokens): +${addedNeeds} Needs Action, +${addedApplied} Applied${importedLog ? ', Run Log updated' : ''}${gmailNote}.`
+        `Feed synced: +${addedNeeds} Needs Action, +${addedApplied} Applied${importedLog ? ', Run Log updated' : ''}${gmailNote}.`
       );
 
       if (gmailToken && !isSyncingGmail) {
@@ -1275,26 +1320,43 @@ function CommandCenter() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [feedConfig, gmailToken, isSyncingGmail, applyGmailUpdatesPayload]);
 
-  // Automatic feed sync on load (always loads shared GitHub/repo feed if queue is empty or stale > 5 min) and every 4 hours while open
+  // Automatic background sync (no manual pull button needed):
+  // Immediately pulls on load, every 60s while tab is visible, and when returning to the tab.
   useEffect(() => {
-    const lastMs = feedConfig.lastSyncedAt ? new Date(feedConfig.lastSyncedAt).getTime() : 0;
-    const isStale =
-      needsRows.length === 0 ||
-      !lastMs ||
-      Number.isNaN(lastMs) ||
-      Date.now() - lastMs > 5 * 60 * 1000;
-
-    if (!autoSyncedOnMountRef.current && isStale) {
-      autoSyncedOnMountRef.current = true;
+    let lastAutoPullMs = 0;
+    const runSilentAutoPull = (force = false) => {
+      if (isSyncingFeed) return;
+      const now = Date.now();
+      if (!force && now - lastAutoPullMs < 30_000) return;
+      lastAutoPullMs = now;
       void handleSyncFeedNow({ silent: true });
+    };
+
+    if (!autoSyncedOnMountRef.current) {
+      autoSyncedOnMountRef.current = true;
+      runSilentAutoPull(true);
     }
 
-    const FOUR_HOURS_MS = 4 * 60 * 60 * 1000;
     const interval = window.setInterval(() => {
-      void handleSyncFeedNow({ silent: true });
-    }, FOUR_HOURS_MS);
-    return () => window.clearInterval(interval);
-  }, [feedConfig.feedUrl, feedConfig.runLogUrl, feedConfig.lastSyncedAt, needsRows.length, handleSyncFeedNow]);
+      if (document.visibilityState === 'visible') {
+        runSilentAutoPull(false);
+      }
+    }, 60_000);
+
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === 'visible') {
+        runSilentAutoPull(false);
+      }
+    };
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
+    };
+  }, [handleSyncFeedNow, isSyncingFeed]);
 
   const handleImportJsonFile = async (file: File) => {
     setFeedStatus(null);
@@ -1322,7 +1384,7 @@ function CommandCenter() {
         persistRunLog(normalizeRunLog(raw, file.name));
       }
       setFeedStatus(
-        `Imported ${file.name} (0 Gemini tokens): +${addedNeeds} Needs Action, +${addedApplied} Applied${parsed.runLog ? ', Run Log updated' : ''}.`
+        `Imported ${file.name}: +${addedNeeds} Needs Action, +${addedApplied} Applied${parsed.runLog ? ', Run Log updated' : ''}.`
       );
     } catch {
       setFeedStatus(`Could not parse ${file.name} as valid JSON.`);
@@ -1345,12 +1407,161 @@ function CommandCenter() {
     persistNeeds(rN.merged);
     persistApplied(rA.merged);
     persistRunLog(demo.runLog);
-    setFeedStatus('Loaded sample jobs.json + run_log.json (0 Gemini tokens).');
+    setFeedStatus('Loaded sample opportunities and run log.');
     notify('Sample dataset loaded locally.', 'success');
   };
 
+  // Live Scan button: actually scrapes all direct web sources right now and streams
+  // real-time progress + fresh results directly to the frontend queue & Run Log.
   const handleFullScan = async () => {
-    await handleSyncFeedNow({ silent: false });
+    if (isSyncingFeed) return;
+    setIsSyncingFeed(true);
+    setFeedStatus(null);
+    setScanSummary(null);
+    setScanProgress({
+      active: true,
+      step: 'Starting live multi-source web scan...',
+      current: 0,
+      total: 7,
+    });
+
+    try {
+      const response = await fetch('/api/scan/live', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          greenhouseBoards: feedConfig.greenhouseBoards,
+          leverBoards: feedConfig.leverBoards,
+          includeKeywords: keywordRules.include,
+          excludeKeywords: keywordRules.exclude,
+        }),
+      });
+
+      if (!response.ok) {
+        const errPayload = await response.json().catch(() => ({}));
+        throw new Error(errPayload.error || `Live scan failed (HTTP ${response.status}).`);
+      }
+      if (!response.body) {
+        throw new Error('Streaming response not supported by this browser.');
+      }
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let donePayload: any = null;
+      let streamError = '';
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || '';
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed) continue;
+          try {
+            const evt = JSON.parse(trimmed);
+            if (evt.type === 'progress') {
+              setScanProgress({
+                active: true,
+                step: String(evt.step || 'Scanning...'),
+                current: Number(evt.current || 1),
+                total: Number(evt.total || 7),
+              });
+            } else if (evt.type === 'done') {
+              donePayload = evt;
+            } else if (evt.type === 'error') {
+              streamError = String(evt.error || 'Live scan failed.');
+            }
+          } catch {
+            // ignore malformed chunk line
+          }
+        }
+      }
+      if (buffer.trim()) {
+        try {
+          const evt = JSON.parse(buffer.trim());
+          if (evt.type === 'done') donePayload = evt;
+          if (evt.type === 'error') streamError = String(evt.error || 'Live scan failed.');
+        } catch {
+          // ignore
+        }
+      }
+
+      if (streamError) throw new Error(streamError);
+      if (!donePayload) throw new Error('Live scan ended without returning results.');
+
+      const incomingRaw = Array.isArray(donePayload.jobs) ? donePayload.jobs : [];
+      const parsed = parseJobsFeedPayload(incomingRaw);
+      const { merged, added, skippedProtected } = dedupeNeeds(
+        needsRowsRef.current,
+        parsed.needsAction,
+        appliedRowsRef.current,
+        dismissedStoreRef.current
+      );
+      persistNeeds(merged);
+
+      let gmailAdded = 0;
+      let gmailUpdated = 0;
+      if (donePayload.gmailUpdates) {
+        const gRes = applyGmailUpdatesPayload(donePayload.gmailUpdates, true);
+        gmailAdded = gRes.gmailAdded;
+        gmailUpdated = gRes.gmailUpdated;
+      }
+
+      const completedIso = String(donePayload.updatedAt || new Date().toISOString());
+      if (donePayload.runLog) {
+        const normLog = normalizeRunLog(
+          {
+            ...donePayload.runLog,
+            newlyAdded: added,
+            deduplicatedCount:
+              Number(donePayload.runLog.deduplicatedCount || 0) + skippedProtected,
+          },
+          String(donePayload.runLog.sourceLabel || 'Live Scan')
+        );
+        persistRunLog(normLog);
+      }
+      persistFeedConfig({ ...feedConfigRef.current, lastSyncedAt: completedIso });
+
+      if (gmailToken && !isSyncingGmail) {
+        void handleScanGmail({ silent: true });
+      }
+
+      const sourceCount = Number(donePayload.sourceCount || 0);
+      const totalScanned = Number(donePayload.totalScanned || 0);
+      setFeedStatus(
+        `Live scan complete: scraped ${totalScanned} listings across ${sourceCount} sources · +${added} new queued.`
+      );
+      setScanSummary({
+        ok: true,
+        completedAt: formatLocalDateTime(completedIso),
+        addedNeeds: added,
+        addedApplied: gmailAdded,
+        gmailAdded,
+        gmailUpdated,
+        updatedRunLog: true,
+        sourceCount,
+        totalScanned,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Live scan failed.';
+      setFeedStatus(msg);
+      setScanSummary({
+        ok: false,
+        completedAt: formatLocalDateTime(new Date().toISOString()),
+        addedNeeds: 0,
+        addedApplied: 0,
+        gmailAdded: 0,
+        gmailUpdated: 0,
+        updatedRunLog: false,
+        error: msg,
+      });
+    } finally {
+      setIsSyncingFeed(false);
+      setScanProgress({ active: false, step: '', current: 0, total: 7 });
+    }
   };
 
   const handleDownloadExtension = async () => {
@@ -1370,6 +1581,18 @@ function CommandCenter() {
     { key: 'log', label: 'Run Log' },
   ];
 
+  const mobileTabs: Array<{
+    key: TabKey;
+    label: string;
+    icon: typeof Briefcase;
+    count?: number;
+  }> = [
+    { key: 'applied', label: 'Applied', icon: Briefcase, count: appliedRows.length },
+    { key: 'needs', label: 'Queue', icon: Layers, count: needsRows.length },
+    { key: 'profile', label: 'Profile', icon: UserIcon },
+    { key: 'log', label: 'Run Log', icon: Activity },
+  ];
+
   const activeInterviewsAssessments = appliedRows.filter(
     (r) => r.status === 'Interview' || r.status === 'Assessment'
   ).length;
@@ -1378,10 +1601,10 @@ function CommandCenter() {
   return (
     <MotionConfig reducedMotion="user">
       <div className="min-h-screen text-[#0F172A] flex flex-col">
-        {/* Crisp production top navigation bar — strictly 4 tabs */}
-        <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-[#E2E8F0] shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-          <div className="w-full px-3 sm:px-5 h-14 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-5 min-w-0 overflow-x-auto">
+        {/* Responsive top navigation bar — compact on mobile, full segmented tabs on md+ */}
+        <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#E2E8F0] shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+          <div className="w-full px-3 sm:px-5 h-13 md:h-14 flex items-center justify-between gap-3 md:gap-4">
+            <div className="flex items-center gap-4 lg:gap-5 min-w-0">
               <div className="flex items-center gap-2 shrink-0">
                 <span
                   className="w-7 h-7 rounded-lg bg-[#2563EB] text-white flex items-center justify-center shadow-[0_2px_6px_rgba(37,99,235,0.32)]"
@@ -1395,7 +1618,7 @@ function CommandCenter() {
               </div>
 
               <nav
-                className="flex items-center gap-1 bg-[#F1F5F9] border border-[#E2E8F0] rounded-xl p-1"
+                className="hidden md:flex items-center gap-1 bg-[#F1F5F9] border border-[#E2E8F0] rounded-xl p-1"
                 aria-label="Workspace tabs"
               >
                 {tabs.map((t) => {
@@ -1405,7 +1628,7 @@ function CommandCenter() {
                       key={t.key}
                       type="button"
                       onClick={() => setTab(t.key)}
-                      className={`relative h-8 px-3.5 text-[12.5px] font-semibold rounded-lg transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer active:scale-[0.98] ${
+                      className={`relative h-8 px-3 lg:px-3.5 text-[12.5px] font-semibold rounded-lg transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer active:scale-[0.98] ${
                         active ? 'text-[#1D4ED8]' : 'text-[#475569] hover:text-[#0F172A]'
                       }`}
                     >
@@ -1443,7 +1666,8 @@ function CommandCenter() {
                 disabled={downloadingExt}
                 onClick={() => void handleDownloadExtension()}
                 title="Download Chrome Autofill Extension (.zip)"
-                className="h-8 inline-flex items-center gap-1.5 px-2.5 text-[12px] font-medium text-[#334155] bg-white border border-[#CBD5E1] rounded-lg hover:bg-[#F8FAFC] hover:border-[#94A3B8] disabled:opacity-60 active:scale-[0.98] transition-all duration-150 cursor-pointer whitespace-nowrap"
+                aria-label="Download Chrome Autofill Extension"
+                className="h-9 md:h-8 min-w-[36px] inline-flex items-center justify-center gap-1.5 px-2.5 text-[12px] font-medium text-[#334155] bg-white border border-[#CBD5E1] rounded-lg hover:bg-[#F8FAFC] hover:border-[#94A3B8] disabled:opacity-60 active:scale-[0.98] transition-all duration-150 cursor-pointer whitespace-nowrap"
               >
                 <Download className="w-3.5 h-3.5 text-[#64748B]" />
                 <span className="hidden sm:inline">Extension (.zip)</span>
@@ -1464,7 +1688,7 @@ function CommandCenter() {
           </div>
         </header>
 
-        <main className="flex-1 w-full px-3 sm:px-5 pt-4 pb-0">
+        <main className="flex-1 w-full px-3 sm:px-5 pt-3.5 sm:pt-4 pb-[calc(4.75rem+env(safe-area-inset-bottom))] md:pb-6">
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
               key={tab}
@@ -1508,8 +1732,6 @@ function CommandCenter() {
                   platforms={platforms}
                   feedConfig={feedConfig}
                   keywordRules={keywordRules}
-                  isSyncingFeed={isSyncingFeed}
-                  feedStatus={feedStatus}
                   onSaveProfile={persistProfile}
                   onSaveKeywordRules={persistKeywordRules}
                   onAddPlatformUrl={(raw) => {
@@ -1520,9 +1742,6 @@ function CommandCenter() {
                   }}
                   onDeletePlatform={(id) => persistPlatforms(platforms.filter((p) => p.id !== id))}
                   onSaveFeedConfig={persistFeedConfig}
-                  onSyncFeedNow={handleSyncFeedNow}
-                  onImportJsonFile={handleImportJsonFile}
-                  onLoadDemo={handleLoadDemo}
                   onNotify={notify}
                 />
               )}
@@ -1535,6 +1754,7 @@ function CommandCenter() {
                   needsActionCount={needsRows.length}
                   lastFeedSyncText={lastFeedSyncText}
                   lastSyncedAt={feedConfig.lastSyncedAt}
+                  gmailLastScannedAt={gmailLastScannedAt}
                   gmailEmail={gmailEmail}
                   gmailConnected={Boolean(gmailToken)}
                   isSyncingGmail={isSyncingGmail}
@@ -1555,6 +1775,54 @@ function CommandCenter() {
             </motion.div>
           </AnimatePresence>
         </main>
+
+        {/* Thumb-friendly fixed bottom tab bar on mobile (< md) */}
+        <nav
+          aria-label="Mobile workspace navigation"
+          className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#E2E8F0] shadow-[0_-4px_16px_rgba(15,23,42,0.06)] pb-[env(safe-area-inset-bottom)]"
+        >
+          <div className="grid grid-cols-4 h-[58px]">
+            {mobileTabs.map((t) => {
+              const Icon = t.icon;
+              const active = tab === t.key;
+              return (
+                <button
+                  key={t.key}
+                  type="button"
+                  onClick={() => setTab(t.key)}
+                  aria-current={active ? 'page' : undefined}
+                  className={`relative flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer active:scale-[0.97] ${
+                    active ? 'text-[#2563EB]' : 'text-[#64748B] hover:text-[#0F172A]'
+                  }`}
+                >
+                  {active && (
+                    <span
+                      className="absolute top-0 inset-x-4 h-0.5 rounded-full bg-[#2563EB]"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span className="relative inline-flex items-center justify-center">
+                    <Icon className="w-[19px] h-[19px] stroke-[2]" />
+                    {typeof t.count === 'number' && t.count > 0 && (
+                      <span
+                        className={`absolute -top-1.5 -right-3.5 min-w-[16px] h-4 px-1 rounded-full font-mono text-[9.5px] font-bold leading-none inline-flex items-center justify-center tabular-nums ${
+                          active
+                            ? 'bg-[#2563EB] text-white'
+                            : 'bg-[#E2E8F0] text-[#334155]'
+                        }`}
+                      >
+                        {t.count > 999 ? '999+' : t.count}
+                      </span>
+                    )}
+                  </span>
+                  <span className={`text-[10.5px] leading-tight tracking-tight ${active ? 'font-bold' : 'font-medium'}`}>
+                    {t.label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </nav>
 
         <ScanProgressOverlay
           progress={scanProgress}

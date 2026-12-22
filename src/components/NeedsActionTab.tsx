@@ -37,6 +37,7 @@ import {
 import { buildStudentAutofillPacket } from '../lib/autofillExtension';
 import { DarkDropdown, DropdownOption } from './DarkDropdown';
 import { KpiStrip } from './KpiStrip';
+import { PAGE_SIZE, PaginationBar } from './PaginationBar';
 
 interface NeedsActionTabProps {
   rows: NeedsActionRow[];
@@ -119,10 +120,12 @@ export function NeedsActionTab({
   const [filterText, setFilterText] = useState('');
   const [sortKey, setSortKey] = useState<SortKey>('default');
   const [sortDir, setSortDir] = useState<SortDir>('desc');
+  const [currentPage, setCurrentPage] = useState(1);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [menuOpenUp, setMenuOpenUp] = useState(false);
   const menuContainerRef = useRef<HTMLDivElement | null>(null);
+  const tableWrapperRef = useRef<HTMLDivElement | null>(null);
 
   // Optional Tailor Note / Short Answer drawer
   const [drawerRow, setDrawerRow] = useState<NeedsActionRow | null>(null);
@@ -136,7 +139,8 @@ export function NeedsActionTab({
   useEffect(() => {
     if (!openMenuId) return;
     const onDown = (e: MouseEvent) => {
-      if (menuContainerRef.current && !menuContainerRef.current.contains(e.target as Node)) {
+      const target = e.target as HTMLElement | null;
+      if (target && !target.closest('[data-action-menu="true"]')) {
         setOpenMenuId(null);
       }
     };
@@ -301,6 +305,30 @@ export function NeedsActionTab({
     });
   }, [visibleAfterExclude, trackFilter, includeOnly, keywordRules.include.length, filterText, sortKey, sortDir]);
 
+  const totalPages = Math.max(1, Math.ceil(filteredRows.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedRows = useMemo(() => {
+    const start = (safePage - 1) * PAGE_SIZE;
+    return filteredRows.slice(start, start + PAGE_SIZE);
+  }, [filteredRows, safePage]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [trackFilter, includeOnly, filterText, sortKey, sortDir]);
+
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
+
+  const handlePageChange = (page: number) => {
+    const clamped = Math.min(Math.max(1, page), totalPages);
+    setOpenMenuId(null);
+    setCurrentPage(clamped);
+    tableWrapperRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
   const handleCopyPacket = async (row: NeedsActionRow) => {
     const packet = buildStudentAutofillPacket(profile, row);
     await navigator.clipboard.writeText(JSON.stringify(packet, null, 2));
@@ -360,23 +388,79 @@ export function NeedsActionTab({
       />
 
       {/* Production Toolbar: Track Tabs + Include Filter + Sort + Search + Scan */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 bg-white border border-[#E2E8F0] rounded-xl px-4 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-        <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
-          <div className="sm:hidden">
-            <DarkDropdown
-              value={trackFilter}
-              options={trackFilterOptions}
-              onChange={setTrackFilter}
-              align="left"
-              ariaLabel="Filter queue by track"
-              popoverWidthClass="min-w-[184px]"
-            />
-          </div>
+      <div className="flex flex-col lg:flex-row lg:flex-wrap lg:items-center lg:justify-between gap-2.5 bg-white border border-[#E2E8F0] rounded-xl p-3 sm:px-4 sm:py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+        {/* Search first on mobile for fast thumb access */}
+        <div className="relative w-full sm:hidden">
+          <Search className="w-4 h-4 text-[#94A3B8] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="text"
+            value={filterText}
+            onChange={(e) => setFilterText(e.target.value)}
+            placeholder="Search role, company..."
+            className="h-10 pl-9 pr-3 w-full text-[13px] bg-[#F8FAFC] border border-[#CBD5E1] rounded-lg text-[#0F172A] placeholder-[#94A3B8] transition-all duration-150 focus:outline-none focus:bg-white focus:border-[#2563EB] focus:ring-3 focus:ring-[#2563EB]/15"
+          />
+        </div>
 
+        {/* Mobile filter/sort/scan row */}
+        <div className="grid grid-cols-2 gap-2 sm:hidden">
+          <DarkDropdown
+            value={trackFilter}
+            options={trackFilterOptions}
+            onChange={setTrackFilter}
+            fullWidth
+            align="left"
+            ariaLabel="Filter queue by track"
+            popoverWidthClass="min-w-[184px]"
+          />
+          <DarkDropdown
+            value={currentSortValue}
+            options={sortOptions}
+            onChange={handleSortDropdown}
+            fullWidth
+            align="right"
+            ariaLabel="Sort opportunities"
+            popoverWidthClass="min-w-[180px]"
+          />
+        </div>
+
+        <div className="flex items-center gap-2 sm:hidden">
+          {keywordRules.include.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setIncludeOnly((v) => !v)}
+              className={`h-10 flex-1 inline-flex items-center justify-center gap-1.5 px-3 rounded-lg border text-[12.5px] font-semibold transition-all duration-150 cursor-pointer active:scale-[0.98] whitespace-nowrap ${
+                includeOnly
+                  ? 'bg-[#059669] border-[#059669] text-white shadow-[0_1px_2px_rgba(5,150,105,0.28)]'
+                  : 'bg-[#ECFDF5] border-[#A7F3D0] text-[#047857]'
+              }`}
+            >
+              <span>Include match</span>
+              <span className="font-mono text-[11px] tabular-nums">{includeMatchCount}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={isScanning}
+            onClick={() => void onScanNow()}
+            className="h-10 flex-1 inline-flex items-center justify-center gap-1.5 px-3.5 text-[13px] font-semibold text-white bg-[#2563EB] rounded-lg shadow-[0_1px_3px_rgba(37,99,235,0.3)] hover:bg-[#1D4ED8] disabled:opacity-60 active:scale-[0.98] transition-all duration-150 cursor-pointer whitespace-nowrap"
+          >
+            <Compass className={`w-4 h-4 stroke-[2.2] ${isScanning ? 'animate-spin' : ''}`} />
+            {isScanning ? 'Scanning...' : 'Scan'}
+          </button>
+        </div>
+
+        {hiddenByExclude > 0 && (
+          <div className="text-[11.5px] font-mono text-[#64748B] tabular-nums sm:hidden text-center">
+            {hiddenByExclude} hidden by exclude keywords
+          </div>
+        )}
+
+        {/* Tablet & Desktop Toolbar */}
+        <div className="hidden sm:flex flex-wrap items-center gap-2 text-[12.5px]">
           <div
             role="tablist"
             aria-label="Filter queue by track"
-            className="hidden sm:inline-flex items-center gap-0.5 bg-[#F1F5F9] border border-[#E2E8F0] rounded-lg p-0.5"
+            className="inline-flex items-center gap-0.5 bg-[#F1F5F9] border border-[#E2E8F0] rounded-lg p-0.5"
           >
             {(['All', ...TRACK_TYPES] as Array<'All' | TrackType>).map((t) => {
               const active = trackFilter === t;
@@ -446,7 +530,7 @@ export function NeedsActionTab({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 ml-auto">
+        <div className="hidden sm:flex flex-wrap items-center gap-2 lg:ml-auto">
           <DarkDropdown
             value={currentSortValue}
             options={sortOptions}
@@ -473,8 +557,8 @@ export function NeedsActionTab({
             onClick={() => void onScanNow()}
             title={
               hasFeedUrl
-                ? 'Pull latest jobs, hackathons, run log & Gmail updates from GitHub'
-                : 'Pull latest shared jobs & hackathons feed'
+                ? 'Live-scrape jobs, internships, hackathons & portals directly to this page'
+                : 'Live-scrape jobs, internships & hackathons directly to this page'
             }
             className="h-9 inline-flex items-center gap-1.5 px-3.5 text-[12.5px] font-semibold text-white bg-[#2563EB] rounded-lg shadow-[0_1px_3px_rgba(37,99,235,0.3)] hover:bg-[#1D4ED8] disabled:opacity-60 active:scale-[0.98] transition-all duration-150 cursor-pointer whitespace-nowrap"
           >
@@ -484,9 +568,225 @@ export function NeedsActionTab({
         </div>
       </div>
 
-      {/* Production Job Queue Table — aligned stacked actions, sortable columns */}
-      <div className="bg-white border-y border-[#E2E8F0] -mx-3 sm:-mx-5">
-        <div className="overflow-x-auto md:overflow-visible">
+      {/* Responsive Opportunities List: native cards on mobile, full sortable table on md+ */}
+      <div ref={tableWrapperRef} className="bg-white border border-[#E2E8F0] rounded-xl md:rounded-none md:border-x-0 md:-mx-5 scroll-mt-16 overflow-visible">
+        {/* Mobile Card Feed (< md) */}
+        <div className="md:hidden divide-y divide-[#EEF2F6]">
+          {filteredRows.length === 0 ? (
+            <div className="py-12 px-4 text-center">
+              <div className="inline-flex flex-col items-center gap-2.5">
+                <div className="w-10 h-10 rounded-xl bg-[#FFFBEB] border border-[#FDE68A] flex items-center justify-center text-[#D97706]">
+                  <Layers className="w-5 h-5 stroke-[1.7]" />
+                </div>
+                <p className="text-[13px] font-medium text-[#475569]">
+                  {rows.length === 0
+                    ? 'Queue is empty. Run a scan to load the latest opportunities.'
+                    : 'No opportunities match your current filters.'}
+                </p>
+                {rows.length === 0 ? (
+                  <button
+                    type="button"
+                    disabled={isScanning}
+                    onClick={() => void onScanNow()}
+                    className="mt-1 h-10 inline-flex items-center gap-1.5 px-4 text-[13px] font-semibold text-white bg-[#2563EB] rounded-lg shadow-[0_1px_3px_rgba(37,99,235,0.3)] hover:bg-[#1D4ED8] disabled:opacity-60 active:scale-[0.98] transition-all cursor-pointer"
+                  >
+                    <Compass className={`w-4 h-4 stroke-[2.2] ${isScanning ? 'animate-spin' : ''}`} />
+                    {isScanning ? 'Scanning...' : 'Scan'}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTrackFilter('All');
+                      setIncludeOnly(false);
+                      setFilterText('');
+                      setSortKey('default');
+                    }}
+                    className="mt-1 h-9 px-3.5 text-[12.5px] font-medium text-[#334155] bg-white border border-[#CBD5E1] rounded-lg hover:bg-[#F8FAFC] cursor-pointer"
+                  >
+                    Reset filters
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : (
+            paginatedRows.map((row) => {
+              const links = resolveRowLinks(row);
+              const isCopied = copiedId === row.id;
+              const badge = TRACK_BADGE_STYLES[row.normalizedTrack];
+              const subMeta = getCleanSubMeta(row.reason || '', row.loc.fullLabel, row.loc.label);
+              const openText = getShortOpenLabel(links.primaryLabel, links.isDirectCareerOnly);
+              const isMenuOpen = openMenuId === row.id;
+              const dateLabel = formatDateDMY(row.deadlineOrPosted);
+
+              return (
+                <article key={row.id} className="p-3.5 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-semibold text-[#0F172A] text-[13.5px] leading-snug truncate">
+                        {row.displayCompany}
+                      </div>
+                      <div className="text-[11.5px] font-medium text-[#64748B] truncate">
+                        {row.source}
+                      </div>
+                    </div>
+                    <span
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[11px] font-semibold shrink-0 ${badge.wrap} ${badge.text}`}
+                    >
+                      <span className={`w-1.5 h-1.5 rounded-full ${badge.dot}`} aria-hidden="true" />
+                      {row.normalizedTrack}
+                    </span>
+                  </div>
+
+                  <div className="space-y-1">
+                    <h3 className="font-medium text-[#1E293B] text-[13.5px] leading-snug line-clamp-2">
+                      {row.role}
+                    </h3>
+                    {subMeta && (
+                      <p className="text-[11.5px] text-[#64748B] line-clamp-1">{subMeta}</p>
+                    )}
+                  </div>
+
+                  {(row.loc.label || dateLabel) && (
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11.5px] text-[#475569]">
+                      {row.loc.label && (
+                        row.loc.isRemote ? (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#ECFDF5] border border-[#A7F3D0] text-[11px] font-semibold text-[#047857]">
+                            {row.loc.label}
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 min-w-0 max-w-full">
+                            <MapPin className="w-3 h-3 text-[#94A3B8] shrink-0" />
+                            <span className="truncate">{row.loc.label}</span>
+                          </span>
+                        )
+                      )}
+                      {dateLabel && (
+                        <span className="font-mono text-[11px] text-[#64748B] tabular-nums">
+                          {dateLabel}
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  <div data-action-menu="true" className="relative pt-0.5 grid grid-cols-[1fr_1fr_auto] gap-1.5">
+                    {links.primaryUrl ? (
+                      <a
+                        href={links.primaryUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={`h-9 inline-flex items-center justify-center gap-1 px-2.5 text-[12px] font-semibold border rounded-lg transition-colors active:scale-[0.98] min-w-0 ${
+                          links.isDirectCareerOnly
+                            ? 'text-[#334155] bg-[#F8FAFC] border-[#CBD5E1]'
+                            : 'text-[#1D4ED8] bg-[#EFF6FF] border-[#BFDBFE]'
+                        }`}
+                      >
+                        <span className="truncate">{openText}</span>
+                        <ExternalLink className="w-3 h-3 shrink-0" />
+                      </a>
+                    ) : (
+                      <span className="h-9 inline-flex items-center justify-center px-2.5 text-[11.5px] font-mono text-[#94A3B8] bg-[#F1F5F9] border border-[#E2E8F0] rounded-lg">
+                        No link
+                      </span>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => onMarkApplied(row)}
+                      className="h-9 inline-flex items-center justify-center gap-1 px-2.5 text-[12px] font-semibold text-white bg-[#059669] rounded-lg shadow-[0_1px_2px_rgba(5,150,105,0.22)] active:scale-[0.98] transition-colors cursor-pointer"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>Applied</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setOpenMenuId(isMenuOpen ? null : row.id)}
+                      aria-expanded={isMenuOpen}
+                      aria-haspopup="menu"
+                      aria-label="More actions"
+                      className={`h-9 px-2.5 inline-flex items-center justify-center gap-1 text-[12px] font-medium border rounded-lg transition-colors cursor-pointer ${
+                        isMenuOpen
+                          ? 'bg-[#0F172A] text-white border-[#0F172A]'
+                          : row.tailoredNote
+                            ? 'text-[#6D28D9] bg-[#F5F3FF] border-[#DDD6FE]'
+                            : 'text-[#475569] bg-white border-[#CBD5E1]'
+                      }`}
+                    >
+                      <span>{isCopied ? 'Copied' : 'More'}</span>
+                      <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isMenuOpen ? 'rotate-180' : ''}`} />
+                    </button>
+
+                    <AnimatePresence>
+                      {isMenuOpen && (
+                        <motion.div
+                          role="menu"
+                          initial={{ opacity: 0, y: -4, scale: 0.98 }}
+                          animate={{ opacity: 1, y: 0, scale: 1 }}
+                          exit={{ opacity: 0, y: -4, scale: 0.98 }}
+                          transition={{ duration: 0.12 }}
+                          className="absolute right-0 top-full mt-1.5 z-30 w-48 rounded-xl bg-white border border-[#E2E8F0] shadow-[0_12px_32px_rgba(15,23,42,0.16)] py-1 flex flex-col"
+                        >
+                          {links.secondaryUrl && (
+                            <a
+                              role="menuitem"
+                              href={links.secondaryUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={() => setOpenMenuId(null)}
+                              className="px-3.5 py-2.5 text-[12.5px] font-medium text-[#334155] hover:bg-[#F8FAFC] flex items-center gap-2"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5 text-[#64748B]" />
+                              <span className="truncate">{links.secondaryLabel || 'Career Site'}</span>
+                            </a>
+                          )}
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => void handleCopyPacket(row)}
+                            className="px-3.5 py-2.5 text-left text-[12.5px] font-medium text-[#334155] hover:bg-[#F8FAFC] flex items-center gap-2 cursor-pointer"
+                          >
+                            {isCopied ? (
+                              <Check className="w-3.5 h-3.5 text-[#059669]" />
+                            ) : (
+                              <Copy className="w-3.5 h-3.5 text-[#64748B]" />
+                            )}
+                            <span>{isCopied ? 'Copied Packet' : 'Copy Packet'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => openTailorDrawer(row)}
+                            className="px-3.5 py-2.5 text-left text-[12.5px] font-medium text-[#334155] hover:bg-[#F8FAFC] flex items-center gap-2 cursor-pointer"
+                          >
+                            <PenLine className={`w-3.5 h-3.5 ${row.tailoredNote ? 'text-[#7C3AED]' : 'text-[#64748B]'}`} />
+                            <span>{row.tailoredNote ? 'Edit Tailor Note' : 'Tailor Note'}</span>
+                          </button>
+                          <div className="my-1 border-t border-[#F1F5F9]" />
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setOpenMenuId(null);
+                              onDeleteRow(row.id);
+                            }}
+                            className="px-3.5 py-2.5 text-left text-[12.5px] font-medium text-[#BE123C] hover:bg-[#FFF1F2] flex items-center gap-2 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Dismiss</span>
+                          </button>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
+                </article>
+              );
+            })
+          )}
+        </div>
+
+        {/* Desktop & Tablet Table (md+) */}
+        <div className="hidden md:block overflow-x-auto lg:overflow-visible">
           <table className="w-full text-left border-collapse text-[13px] table-fixed min-w-[820px]">
             <thead className="sticky top-14 z-10 bg-[#F8FAFC]/95 backdrop-blur-md">
               <tr className="border-b border-[#E2E8F0] text-[11px] uppercase tracking-[0.05em] text-[#64748B]">
@@ -553,7 +853,7 @@ export function NeedsActionTab({
                       </div>
                       <p className="text-[13px] font-medium text-[#475569]">
                         {rows.length === 0
-                          ? 'Queue is empty. Run a scan to sync your latest jobs feed.'
+                          ? 'Queue is empty. Run a scan to load the latest opportunities.'
                           : 'No opportunities match your current filters.'}
                       </p>
                       {rows.length === 0 ? (
@@ -584,7 +884,7 @@ export function NeedsActionTab({
                   </td>
                 </tr>
               ) : (
-                filteredRows.map((row, idx) => {
+                paginatedRows.map((row, idx) => {
                   const links = resolveRowLinks(row);
                   const isCopied = copiedId === row.id;
                   const badge = TRACK_BADGE_STYLES[row.normalizedTrack];
@@ -673,6 +973,7 @@ export function NeedsActionTab({
                       {/* Fixed-width Uniform Stacked Action Buttons (one below the other) */}
                       <td className="py-2.5 px-4 align-middle">
                         <div
+                          data-action-menu="true"
                           ref={isMenuOpen ? menuContainerRef : undefined}
                           className="relative flex flex-col items-stretch gap-1 w-[124px] ml-auto"
                         >
@@ -807,42 +1108,36 @@ export function NeedsActionTab({
             </tbody>
           </table>
         </div>
-        <div className="px-4 py-2.5 border-t border-[#E2E8F0] bg-[#F8FAFC] text-[11.5px] font-mono text-[#64748B] flex flex-wrap items-center justify-between gap-2 tabular-nums">
-          <span>
-            Showing {filteredRows.length} of {visibleAfterExclude.length} queued
-            {hiddenByExclude > 0 ? ` · ${hiddenByExclude} excluded` : ''}
-          </span>
-          {sortKey !== 'default' && (
-            <button
-              type="button"
-              onClick={() => setSortKey('default')}
-              className="text-[#2563EB] hover:text-[#1D4ED8] font-sans font-semibold cursor-pointer"
-            >
-              Reset sort
-            </button>
-          )}
-        </div>
+        <PaginationBar
+          currentPage={safePage}
+          totalItems={filteredRows.length}
+          onPageChange={handlePageChange}
+          itemLabel="queued"
+          extraMeta={hiddenByExclude > 0 ? `${hiddenByExclude} excluded` : undefined}
+          onResetSort={sortKey !== 'default' ? () => setSortKey('default') : undefined}
+        />
       </div>
 
       {/* Animated Tailor Note / Short Answer Drawer */}
       <AnimatePresence>
         {drawerRow && (
-          <div className="fixed inset-0 z-50 flex justify-end">
+          <div className="fixed inset-0 z-50 flex items-end sm:items-stretch sm:justify-end">
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.16 }}
-              className="fixed inset-0 bg-[#0F172A]/35 backdrop-blur-[2px]"
+              className="fixed inset-0 bg-[#0F172A]/40 backdrop-blur-[2px]"
               onClick={() => setDrawerRow(null)}
             />
             <motion.div
-              initial={{ x: 24, opacity: 0 }}
-              animate={{ x: 0, opacity: 1 }}
-              exit={{ x: 24, opacity: 0 }}
+              initial={{ y: 24, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ y: 24, opacity: 0 }}
               transition={{ duration: 0.2, ease: EASE }}
-              className="relative w-full max-w-md bg-white border-l border-[#E2E8F0] h-full p-6 flex flex-col gap-4 z-10 overflow-y-auto shadow-[0_0_50px_rgba(15,23,42,0.18)]"
+              className="relative w-full sm:max-w-md bg-white border-t sm:border-t-0 sm:border-l border-[#E2E8F0] rounded-t-2xl sm:rounded-none max-h-[90dvh] sm:max-h-none sm:h-full p-5 sm:p-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] flex flex-col gap-4 z-10 overflow-y-auto shadow-[0_0_50px_rgba(15,23,42,0.18)]"
             >
+              <div className="sm:hidden w-10 h-1 bg-[#CBD5E1] rounded-full mx-auto -mt-1 shrink-0" aria-hidden="true" />
               <div className="flex items-start justify-between gap-3 border-b border-[#E2E8F0] pb-4">
                 <div className="min-w-0">
                   <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#2563EB]">
@@ -919,7 +1214,7 @@ export function NeedsActionTab({
                     onUpdateRowNote(drawerRow.id, e.target.value);
                   }}
                   rows={10}
-                  placeholder="Type manually (0 API calls) or click Generate above..."
+                  placeholder="Type manually or click Generate above..."
                   className="w-full px-3 py-2.5 text-[13px] leading-relaxed bg-[#F8FAFC] border border-[#CBD5E1] rounded-lg text-[#0F172A] placeholder-[#94A3B8] transition-all focus:outline-none focus:bg-white focus:border-[#2563EB] focus:ring-3 focus:ring-[#2563EB]/15"
                 />
               </div>

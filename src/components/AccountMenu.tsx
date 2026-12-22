@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Check, Cloud, CloudOff, Loader2, LogOut, RefreshCw, ShieldCheck } from 'lucide-react';
+import { Check, Cloud, CloudOff, Loader2, LogOut, RefreshCw } from 'lucide-react';
 import type { User } from 'firebase/auth';
 
 export type CloudSyncStatus = 'local' | 'syncing' | 'synced' | 'error';
@@ -175,7 +175,7 @@ export function AccountMenu({
             exit={{ opacity: 0, y: 2, scale: 0.97 }}
             transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
             role="menu"
-            className="absolute right-0 mt-2 w-72 rounded-xl bg-white border border-[#E2E8F0] shadow-[0_12px_32px_rgba(15,23,42,0.14)] p-3 z-50"
+            className="absolute right-0 mt-2 w-[min(18rem,calc(100vw-1.5rem))] rounded-xl bg-white border border-[#E2E8F0] shadow-[0_12px_32px_rgba(15,23,42,0.14)] p-3 z-50"
           >
             <div className="flex items-center gap-2.5 pb-3 border-b border-[#F1F5F9]">
               <span className="w-9 h-9 rounded-full overflow-hidden bg-[#EFF6FF] border border-[#BFDBFE] flex items-center justify-center text-[13px] font-bold text-[#1D4ED8] shrink-0">
@@ -222,11 +222,6 @@ export function AccountMenu({
 
               <p className="text-[11.5px] text-[#64748B] font-mono">
                 {syncMessage || formatCloudTime(lastCloudSyncAt)}
-              </p>
-
-              <p className="inline-flex items-start gap-1.5 text-[11px] text-[#64748B] leading-snug bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg px-2 py-1.5">
-                <ShieldCheck className="w-3.5 h-3.5 text-[#059669] shrink-0 mt-0.5" />
-                <span>API keys stay local to this browser for security.</span>
               </p>
             </div>
 

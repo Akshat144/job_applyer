@@ -162,6 +162,7 @@ export function inferTrack(title: string, summary = ''): TrackType {
 export interface KeywordRules {
   include: string[];
   exclude: string[];
+  matchResumeKeywords?: boolean;
 }
 
 export const DEFAULT_INCLUDE_KEYWORDS: string[] = [];

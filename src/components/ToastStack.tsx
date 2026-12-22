@@ -41,7 +41,7 @@ export function ToastStack({ toasts, onDismiss }: ToastStackProps) {
   return (
     <div
       aria-live="polite"
-      className="fixed bottom-4 right-4 z-[70] flex flex-col gap-2 max-w-sm w-[calc(100vw-2rem)] pointer-events-none"
+      className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] md:bottom-4 left-4 right-4 sm:left-auto z-[70] flex flex-col gap-2 sm:max-w-sm sm:w-[calc(100vw-2rem)] pointer-events-none"
     >
       <AnimatePresence initial={false}>
         {toasts.map((t) => {

@@ -657,6 +657,970 @@ app.get('/api/jobs/default-feed', async (_req, res) => {
   });
 });
 
+// 2c. Live Direct Multi-Source Web Scraper (0 Gemini tokens!)
+// Actually scrapes public job APIs, hackathon platforms, Internshala HTML, MLH Inertia JSON,
+// Google News RSS, and 14 curated/gov/startup portals live, streaming real-time NDJSON progress
+// directly to the frontend and immediately returning fresh jobs + Run Log + Gmail updates.
+const LIVE_BROWSER_UA =
+  'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+
+const LIVE_DEFAULT_GH = ['stripe', 'figma', 'databricks', 'vercel', 'anthropic', 'scaleai'];
+const LIVE_DEFAULT_LV = ['palantir', 'spotify'];
+
+const LIVE_TECH_RE =
+  /\b(ai|ml|machine learning|deep learning|nlp|llm|computer vision|data scien|sde|software|backend|frontend|full[- ]?stack|developer|engineer|systems|cloud|devops|android|ios|research|computer science|cs|algorithms|distributed|security|pytorch|tensorflow|genai|coding|hackathon)\b/i;
+const LIVE_INTERN_RE =
+  /\b(intern|interns|internship|summer research|research fellow|fellowship|student researcher|apprentice|apprenticeship|co-op|coop|trainee|trainees)\b/i;
+const LIVE_RESEARCH_RE =
+  /\b(research|fellowship|srip|surp|lab|iit|iisc|nit|iiit|paper|thesis|summer research|visiting student|student researcher|undergraduate research|ml researcher)\b/i;
+const LIVE_ENTRY_RE =
+  /\b(entry[- ]?level|new grad|graduate|junior|jr\.?|associate|fresher|sde[- ]?1|sde[- ]?i|0[- ]2 years)\b/i;
+const LIVE_LOC_ALLOW_RE =
+  /\b(india|remote|worldwide|anywhere|global|online|virtual|digital|bengaluru|bangalore|hyderabad|pune|mumbai|delhi|noida|gurgaon|gurugram|chennai|kolkata|apac|work from home|wfh)\b/i;
+const LIVE_OPP_HINT_RE =
+  /\b(intern|internship|hiring|job|role|fellowship|apprenticeship|opening|engineer|developer|analyst|scientist|trainee|pmis|careers?|hackathon)\b/i;
+
+const LIVE_INTERNSHALA_URLS: Array<[string, CanonicalTrack, string]> = [
+  ['https://internshala.com/internships/computer-science-internship/', 'Intern', 'CS Internships'],
+  ['https://internshala.com/internships/machine-learning-internship/', 'Intern', 'ML Internships'],
+  ['https://internshala.com/internships/software-development-internship/', 'Intern', 'Software Internships'],
+];
+
+const LIVE_RSS_QUERIES: Array<[string, CanonicalTrack, string]> = [
+  ['"AI/ML internship" OR "machine learning internship"', 'Intern', 'AI/ML Internships'],
+  ['"software engineering internship" OR "SDE internship"', 'Intern', 'SDE Internships'],
+  ['"computer science research internship" OR "undergraduate research fellowship"', 'Research', 'CS Research Fellowships'],
+  ['"AI hackathon" OR "coding hackathon" OR "online hackathon"', 'Hackathon', 'Hackathons'],
+  ['"software engineer" OR "AI engineer" entry level', 'Job', 'Entry-Level Jobs'],
+];
+
+const LIVE_PORTAL_SOURCES: Array<{
+  label: string;
+  domain: string;
+  query: string;
+  defaultCat: CanonicalTrack;
+  requireTech: boolean;
+}> = [
+  { label: 'AICTE Internship', domain: 'aicte-india.org', query: 'site:aicte-india.org (internship OR intern OR stipend)', defaultCat: 'Intern', requireTech: false },
+  { label: 'PM Internship Scheme', domain: 'mca.gov.in', query: 'site:mca.gov.in ("PM Internship" OR internship OR PMIS)', defaultCat: 'Intern', requireTech: false },
+  { label: 'Wellfound', domain: 'wellfound.com', query: 'site:wellfound.com (intern OR software OR engineer OR developer OR AI OR ML)', defaultCat: 'Job', requireTech: true },
+  { label: 'Prosple India', domain: 'prosple.com', query: 'site:prosple.com (India OR remote) (intern OR graduate OR software OR data)', defaultCat: 'Intern', requireTech: true },
+  { label: 'Cuvette', domain: 'cuvette.tech', query: 'site:cuvette.tech (internship OR intern OR job OR software OR developer)', defaultCat: 'Intern', requireTech: false },
+  { label: 'MyInternships.in', domain: 'myinternships.in', query: 'site:myinternships.in (internship OR intern OR software OR AI OR data)', defaultCat: 'Intern', requireTech: false },
+  { label: 'Skill India Digital', domain: 'skillindiadigital.gov.in', query: 'site:skillindiadigital.gov.in (internship OR apprenticeship OR software OR IT)', defaultCat: 'Intern', requireTech: false },
+  { label: 'Digital India (MeitY)', domain: 'meity.gov.in', query: 'site:meity.gov.in (internship OR "Digital India Internship" OR fellowship)', defaultCat: 'Intern', requireTech: false },
+  { label: 'MEA Internship', domain: 'mea.gov.in', query: 'site:mea.gov.in (internship OR intern OR fellowship)', defaultCat: 'Intern', requireTech: false },
+  { label: 'MoSPI Internship', domain: 'mospi.gov.in', query: 'site:mospi.gov.in (internship OR intern OR research)', defaultCat: 'Research', requireTech: false },
+  { label: 'YC Work at a Startup', domain: 'workatastartup.com', query: 'site:workatastartup.com (intern OR software OR AI OR ML OR engineer)', defaultCat: 'Job', requireTech: true },
+  { label: 'Cutshort', domain: 'cutshort.io', query: 'site:cutshort.io (intern OR software OR AI OR backend OR frontend OR fullstack)', defaultCat: 'Job', requireTech: true },
+  { label: 'HelloIntern', domain: 'hellointern.in', query: 'site:hellointern.in (internship OR intern OR software OR tech OR data)', defaultCat: 'Intern', requireTech: false },
+  { label: 'developersIndia', domain: 'developersindia.in', query: 'site:developersindia.in (job OR hiring OR intern OR software OR engineer)', defaultCat: 'Job', requireTech: false },
+];
+
+function decodeHtmlEntities(input: string): string {
+  return String(input || '')
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&#x([0-9a-f]+);/gi, (_m, hex) => {
+      const code = parseInt(hex, 16);
+      return Number.isFinite(code) ? String.fromCharCode(code) : '';
+    })
+    .replace(/&#(\d+);/g, (_m, num) => {
+      const code = parseInt(num, 10);
+      return Number.isFinite(code) ? String.fromCharCode(code) : '';
+    });
+}
+
+function stripTags(input: string, limit = 320): string {
+  return decodeHtmlEntities(input)
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, limit);
+}
+
+function classifyLiveTrack(title: string, summary: string, fallback: CanonicalTrack): CanonicalTrack {
+  const tl = title.toLowerCase();
+  const hay = `${title} ${summary}`.toLowerCase();
+  if (fallback === 'Hackathon' || /\b(hackathon|buildathon|ideathon|datathon|codefest|makeathon|mlh|devpost|devfolio)\b/.test(tl)) {
+    return 'Hackathon';
+  }
+  if (LIVE_RESEARCH_RE.test(tl)) return 'Research';
+  if (LIVE_INTERN_RE.test(tl)) return 'Intern';
+  if (LIVE_RESEARCH_RE.test(hay)) return 'Research';
+  if (LIVE_INTERN_RE.test(hay)) return 'Intern';
+  return fallback;
+}
+
+function makeLiveJobId(source: string, company: string, role: string, url: string): string {
+  const raw = `${source}|${company}|${role}|${url}`.toLowerCase().replace(/[^a-z0-9|]/g, '');
+  let h = 2166136261;
+  for (let i = 0; i < raw.length; i++) {
+    h ^= raw.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return `live_${(h >>> 0).toString(36)}_${raw.length.toString(36)}`;
+}
+
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit = {},
+  timeoutMs = 8500
+): Promise<{ ok: boolean; status: number; text: string }> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, {
+      ...init,
+      signal: controller.signal,
+      headers: {
+        'User-Agent': LIVE_BROWSER_UA,
+        'Accept-Language': 'en-US,en;q=0.9',
+        ...(init.headers || {}),
+      },
+    });
+    const text = await res.text();
+    return { ok: res.ok, status: res.status, text };
+  } catch {
+    return { ok: false, status: 0, text: '' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+interface LiveRssEntry {
+  title: string;
+  link: string;
+  pubDate: string;
+  summary: string;
+  publisher: string;
+}
+
+function parseRssXml(xml: string, limit = 18): LiveRssEntry[] {
+  const entries: LiveRssEntry[] = [];
+  const itemRe = /<item\b[^>]*>([\s\S]*?)<\/item>/gi;
+  let m: RegExpExecArray | null;
+  while ((m = itemRe.exec(xml)) !== null && entries.length < limit) {
+    const block = m[1];
+    const titleRaw = (block.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '';
+    const linkRaw = (block.match(/<link[^>]*>([\s\S]*?)<\/link>/i) || [])[1] || '';
+    const pubRaw = (block.match(/<pubDate[^>]*>([\s\S]*?)<\/pubDate>/i) || [])[1] || '';
+    const descRaw = (block.match(/<description[^>]*>([\s\S]*?)<\/description>/i) || [])[1] || '';
+    const srcRaw = (block.match(/<source[^>]*>([\s\S]*?)<\/source>/i) || [])[1] || '';
+    const publisher = stripTags(srcRaw, 100);
+    let title = stripTags(titleRaw, 220);
+    if (publisher && title.endsWith(` - ${publisher}`)) {
+      title = title.slice(0, -(publisher.length + 3)).trim();
+    }
+    const link = decodeHtmlEntities(linkRaw).trim();
+    if (!title || !link) continue;
+    let pubDate = '';
+    if (pubRaw) {
+      const dt = new Date(decodeHtmlEntities(pubRaw).trim());
+      if (!Number.isNaN(dt.getTime())) pubDate = dt.toISOString().slice(0, 10);
+    }
+    entries.push({
+      title,
+      link,
+      pubDate,
+      summary: stripTags(descRaw, 280),
+      publisher,
+    });
+  }
+  return entries;
+}
+
+let liveScanInProgress = false;
+
+app.post('/api/scan/live', async (req, res) => {
+  if (liveScanInProgress) {
+    res.status(409).json({ error: 'A live scan is already running. Please wait a few seconds.' });
+    return;
+  }
+  liveScanInProgress = true;
+
+  const ghRaw = String(req.body?.greenhouseBoards || '');
+  const lvRaw = String(req.body?.leverBoards || '');
+  const ghSlugs = (ghRaw ? ghRaw.split(',') : LIVE_DEFAULT_GH)
+    .map((s) => s.trim().toLowerCase().replace(/[^a-z0-9_-]/g, ''))
+    .filter((s) => s.length >= 2 && s.length <= 64)
+    .slice(0, 10);
+  const lvSlugs = (lvRaw ? lvRaw.split(',') : LIVE_DEFAULT_LV)
+    .map((s) => s.trim().toLowerCase().replace(/[^a-z0-9_-]/g, ''))
+    .filter((s) => s.length >= 2 && s.length <= 64)
+    .slice(0, 8);
+  const finalGhSlugs = ghSlugs.length ? ghSlugs : LIVE_DEFAULT_GH;
+  const finalLvSlugs = lvSlugs.length ? lvSlugs : LIVE_DEFAULT_LV;
+
+  const includeKeywords = parseKeywordList(req.body?.includeKeywords);
+  const excludeKeywords =
+    req.body?.excludeKeywords === undefined
+      ? DEFAULT_SERVER_EXCLUDES
+      : parseKeywordList(req.body?.excludeKeywords);
+
+  res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-store');
+  res.setHeader('X-Accel-Buffering', 'no');
+  res.flushHeaders?.();
+
+  const sendEvent = (payload: Record<string, unknown>) => {
+    try {
+      res.write(`${JSON.stringify(payload)}\n`);
+    } catch {
+      // client disconnected
+    }
+  };
+
+  try {
+    const TOTAL_STEPS = 7;
+    const stamp = new Date().toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
+    const todayStr = new Date().toISOString().slice(0, 10);
+
+    let excludedCount = 0;
+    let antibotCount = 0;
+    let dedupCount = 0;
+
+    interface LiveJob {
+      id: string;
+      source: string;
+      company: string;
+      role: string;
+      track: CanonicalTrack;
+      location?: string;
+      deadlineOrPosted: string;
+      url: string;
+      platform_url?: string;
+      direct_url?: string;
+      reason: string;
+      summary: string;
+      link_status?: string;
+    }
+
+    interface LivePlatformStat {
+      platform: string;
+      scanned: number;
+      autoSubmitted: number;
+      needsAction: number;
+      skipped: number;
+      notes: string;
+    }
+
+    const collected: LiveJob[] = [];
+    const platforms: LivePlatformStat[] = [];
+    const blockedEvents: Array<{ timestamp: string; site: string; statusCode?: number; reason: string }> = [];
+
+    const passesRules = (title: string, summary: string, track: CanonicalTrack): boolean => {
+      const hay = `${title} ${summary}`;
+      if (excludeKeywords.length > 0 && matchesAnyKeyword(hay, excludeKeywords)) {
+        excludedCount++;
+        return false;
+      }
+      if (includeKeywords.length > 0 && track !== 'Hackathon' && !matchesAnyKeyword(hay, includeKeywords)) {
+        return false;
+      }
+      return true;
+    };
+
+    const pushBlocked = (site: string, statusCode: number, reason: string) => {
+      if (statusCode === 403 || statusCode === 429 || statusCode === 999) antibotCount++;
+      blockedEvents.push({ timestamp: stamp, site, statusCode: statusCode || undefined, reason });
+    };
+
+    // STAGE 1: Greenhouse + Lever ATS boards
+    sendEvent({
+      type: 'progress',
+      current: 1,
+      total: TOTAL_STEPS,
+      step: `Scraping Greenhouse (${finalGhSlugs.length}) & Lever (${finalLvSlugs.length}) boards...`,
+    });
+    const [ghResList, lvResList] = await Promise.all([
+      Promise.all(
+        finalGhSlugs.map(async (slug) => ({
+          slug,
+          r: await fetchWithTimeout(`https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(slug)}/jobs`, { headers: { Accept: 'application/json' } }),
+        }))
+      ),
+      Promise.all(
+        finalLvSlugs.map(async (slug) => ({
+          slug,
+          r: await fetchWithTimeout(`https://api.lever.co/v0/postings/${encodeURIComponent(slug)}?mode=json`, { headers: { Accept: 'application/json' } }),
+        }))
+      ),
+    ]);
+
+    let ghScanned = 0;
+    let ghKept = 0;
+    let ghSkipped = 0;
+    for (const { slug, r } of ghResList) {
+      if (!r.ok) {
+        ghSkipped++;
+        pushBlocked(`greenhouse/${slug}`, r.status, r.status ? `HTTP ${r.status}` : 'Timeout');
+        continue;
+      }
+      try {
+        const data = JSON.parse(r.text);
+        const list = Array.isArray(data?.jobs) ? data.jobs : [];
+        ghScanned += list.length;
+        const company = slug.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+        let boardKept = 0;
+        for (const it of list) {
+          const title = String(it?.title || '').trim().slice(0, 180);
+          const loc = String(it?.location?.name || '').trim().slice(0, 120);
+          const url = safeUrl(it?.absolute_url);
+          if (!title || !url) continue;
+          if (!LIVE_TECH_RE.test(title)) continue;
+          const isIntern = LIVE_INTERN_RE.test(title);
+          const isResearch = LIVE_RESEARCH_RE.test(title);
+          const isEntry = LIVE_ENTRY_RE.test(title);
+          if (!isIntern && !isResearch && !isEntry) continue;
+          if (loc && !LIVE_LOC_ALLOW_RE.test(loc)) continue;
+          const track: CanonicalTrack = isResearch ? 'Research' : isIntern ? 'Intern' : 'Job';
+          if (!passesRules(title, loc, track)) continue;
+          if (boardKept >= 12) break;
+          collected.push({
+            id: makeLiveJobId('Greenhouse', company, title, url),
+            source: 'Greenhouse',
+            company,
+            role: title,
+            track,
+            location: loc || 'Remote',
+            deadlineOrPosted: String(it?.updated_at || '').slice(0, 10) || todayStr,
+            url,
+            platform_url: url,
+            reason: `${loc || 'Remote'} · ATS form`,
+            summary: `${company} — ${loc || 'Remote'}`,
+            link_status: 'verified',
+          });
+          boardKept++;
+          ghKept++;
+        }
+      } catch {
+        ghSkipped++;
+      }
+    }
+    platforms.push({
+      platform: 'Greenhouse',
+      scanned: ghScanned,
+      autoSubmitted: 0,
+      needsAction: ghKept,
+      skipped: ghSkipped,
+      notes: `${finalGhSlugs.length} live boards`,
+    });
+
+    let lvScanned = 0;
+    let lvKept = 0;
+    let lvSkipped = 0;
+    for (const { slug, r } of lvResList) {
+      if (!r.ok) {
+        lvSkipped++;
+        pushBlocked(`lever/${slug}`, r.status, r.status ? `HTTP ${r.status}` : 'Timeout');
+        continue;
+      }
+      try {
+        const list = JSON.parse(r.text);
+        if (!Array.isArray(list)) continue;
+        lvScanned += list.length;
+        const company = slug.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+        let boardKept = 0;
+        for (const it of list) {
+          const title = String(it?.text || '').trim().slice(0, 180);
+          const loc = String(it?.categories?.location || it?.country || '').trim().slice(0, 120);
+          const team = String(it?.categories?.team || '').trim().slice(0, 100);
+          const url = safeUrl(it?.hostedUrl || it?.applyUrl);
+          if (!title || !url) continue;
+          if (!LIVE_TECH_RE.test(`${title} ${team}`)) continue;
+          const isIntern = LIVE_INTERN_RE.test(title);
+          const isResearch = LIVE_RESEARCH_RE.test(title);
+          const isEntry = LIVE_ENTRY_RE.test(title);
+          if (!isIntern && !isResearch && !isEntry) continue;
+          if (loc && !LIVE_LOC_ALLOW_RE.test(loc)) continue;
+          const track: CanonicalTrack = isResearch ? 'Research' : isIntern ? 'Intern' : 'Job';
+          if (!passesRules(title, `${team} ${loc}`, track)) continue;
+          if (boardKept >= 12) break;
+          const posted = it?.createdAt ? new Date(Number(it.createdAt)).toISOString().slice(0, 10) : todayStr;
+          collected.push({
+            id: makeLiveJobId('Lever', company, title, url),
+            source: 'Lever',
+            company,
+            role: title,
+            track,
+            location: loc || 'Remote',
+            deadlineOrPosted: posted,
+            url,
+            platform_url: url,
+            reason: `${loc || 'Remote'} · ATS form`,
+            summary: [team, loc].filter(Boolean).join(' · '),
+            link_status: 'verified',
+          });
+          boardKept++;
+          lvKept++;
+        }
+      } catch {
+        lvSkipped++;
+      }
+    }
+    platforms.push({
+      platform: 'Lever',
+      scanned: lvScanned,
+      autoSubmitted: 0,
+      needsAction: lvKept,
+      skipped: lvSkipped,
+      notes: `${finalLvSlugs.length} live boards`,
+    });
+
+    // STAGE 2: RemoteOK & Arbeitnow
+    sendEvent({
+      type: 'progress',
+      current: 2,
+      total: TOTAL_STEPS,
+      step: 'Scraping RemoteOK & Arbeitnow APIs...',
+    });
+    const [rokRes, arbRes] = await Promise.all([
+      fetchWithTimeout('https://remoteok.com/api', { headers: { Accept: 'application/json' } }),
+      fetchWithTimeout('https://www.arbeitnow.com/api/job-board-api', { headers: { Accept: 'application/json' } }),
+    ]);
+
+    if (rokRes.ok) {
+      try {
+        const raw = JSON.parse(rokRes.text);
+        const items = Array.isArray(raw) ? raw.slice(1).filter((it: any) => it && it.position) : [];
+        let kept = 0;
+        for (const it of items) {
+          const role = String(it.position || '').trim().slice(0, 160);
+          const company = String(it.company || 'Unknown').trim().slice(0, 120);
+          const tags = Array.isArray(it.tags) ? it.tags.slice(0, 6).join(', ') : '';
+          const url = safeUrl(it.apply_url || it.url);
+          if (!role || !url || !LIVE_TECH_RE.test(`${role} ${tags}`)) continue;
+          const track = classifyLiveTrack(role, tags, 'Job');
+          if (!passesRules(role, tags, track)) continue;
+          if (kept >= 18) break;
+          collected.push({
+            id: makeLiveJobId('RemoteOK', company, role, url),
+            source: 'RemoteOK',
+            company,
+            role,
+            track,
+            location: String(it.location || 'Remote').trim().slice(0, 100) || 'Remote',
+            deadlineOrPosted: String(it.date || '').slice(0, 10) || todayStr,
+            url,
+            platform_url: url,
+            reason: 'Remote · Public API',
+            summary: tags,
+            link_status: 'verified',
+          });
+          kept++;
+        }
+        platforms.push({ platform: 'RemoteOK', scanned: items.length, autoSubmitted: 0, needsAction: kept, skipped: 0, notes: 'Live public JSON API' });
+      } catch {
+        platforms.push({ platform: 'RemoteOK', scanned: 0, autoSubmitted: 0, needsAction: 0, skipped: 1, notes: 'Parse error' });
+      }
+    } else {
+      pushBlocked('remoteok.com', rokRes.status, rokRes.status ? `HTTP ${rokRes.status}` : 'Timeout');
+      platforms.push({ platform: 'RemoteOK', scanned: 0, autoSubmitted: 0, needsAction: 0, skipped: 1, notes: rokRes.status ? `HTTP ${rokRes.status}` : 'Timeout' });
+    }
+
+    if (arbRes.ok) {
+      try {
+        const raw = JSON.parse(arbRes.text);
+        const items = Array.isArray(raw?.data) ? raw.data : [];
+        let kept = 0;
+        for (const it of items) {
+          const role = String(it.title || '').trim().slice(0, 160);
+          const company = String(it.company_name || 'Unknown').trim().slice(0, 120);
+          const tags = Array.isArray(it.tags) ? it.tags.slice(0, 6).join(', ') : '';
+          const url = safeUrl(it.url);
+          if (!role || !url || !LIVE_TECH_RE.test(`${role} ${tags}`)) continue;
+          const loc = it.remote ? (it.location ? `${it.location} (Remote)` : 'Remote') : String(it.location || '').trim();
+          if (loc && !it.remote && !LIVE_LOC_ALLOW_RE.test(loc)) continue;
+          const track = classifyLiveTrack(role, tags, 'Job');
+          if (!passesRules(role, tags, track)) continue;
+          if (kept >= 18) break;
+          const posted = it.created_at ? new Date(Number(it.created_at) * 1000).toISOString().slice(0, 10) : todayStr;
+          collected.push({
+            id: makeLiveJobId('Arbeitnow', company, role, url),
+            source: 'Arbeitnow',
+            company,
+            role,
+            track,
+            location: loc.slice(0, 120) || 'Remote',
+            deadlineOrPosted: posted,
+            url,
+            platform_url: url,
+            reason: 'Public API',
+            summary: tags || loc,
+            link_status: 'verified',
+          });
+          kept++;
+        }
+        platforms.push({ platform: 'Arbeitnow', scanned: items.length, autoSubmitted: 0, needsAction: kept, skipped: 0, notes: 'Live public JSON API' });
+      } catch {
+        platforms.push({ platform: 'Arbeitnow', scanned: 0, autoSubmitted: 0, needsAction: 0, skipped: 1, notes: 'Parse error' });
+      }
+    } else {
+      pushBlocked('arbeitnow.com', arbRes.status, arbRes.status ? `HTTP ${arbRes.status}` : 'Timeout');
+      platforms.push({ platform: 'Arbeitnow', scanned: 0, autoSubmitted: 0, needsAction: 0, skipped: 1, notes: arbRes.status ? `HTTP ${arbRes.status}` : 'Timeout' });
+    }
+
+    // STAGE 3: Hackathons — Devpost, Unstop, Devfolio, MLH
+    sendEvent({
+      type: 'progress',
+      current: 3,
+      total: TOTAL_STEPS,
+      step: 'Scraping Devpost, Unstop, Devfolio & MLH hackathons...',
+    });
+    const curYear = new Date().getUTCFullYear();
+    const [dpRes, usHackRes, usIntRes, usJobRes, dfRes, mlhCurRes, mlhNextRes] = await Promise.all([
+      fetchWithTimeout('https://devpost.com/api/hackathons?status[]=open&status[]=upcoming&open_to[]=public&order_by=deadline&per_page=25', { headers: { Accept: 'application/json' } }),
+      fetchWithTimeout('https://unstop.com/api/public/opportunity/search-result?opportunity=hackathons&per_page=20&oppstatus=open', { headers: { Accept: 'application/json' } }),
+      fetchWithTimeout('https://unstop.com/api/public/opportunity/search-result?opportunity=internships&per_page=20&oppstatus=open', { headers: { Accept: 'application/json' } }),
+      fetchWithTimeout('https://unstop.com/api/public/opportunity/search-result?opportunity=jobs&per_page=20&oppstatus=open', { headers: { Accept: 'application/json' } }),
+      fetchWithTimeout('https://api.devfolio.co/api/search/hackathons', {
+        method: 'POST',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'application_open', from: 0, size: 25 }),
+      }),
+      fetchWithTimeout(`https://mlh.io/seasons/${curYear}/events`),
+      fetchWithTimeout(`https://mlh.io/seasons/${curYear + 1}/events`),
+    ]);
+
+    // Devpost
+    if (dpRes.ok) {
+      try {
+        const data = JSON.parse(dpRes.text);
+        const items = Array.isArray(data?.hackathons) ? data.hackathons : [];
+        let kept = 0;
+        for (const it of items) {
+          const openState = String(it?.open_state || '').toLowerCase();
+          if (openState === 'ended' || openState === 'closed' || openState === 'winners_announced') continue;
+          const title = stripTags(String(it?.title || ''), 180);
+          const org = stripTags(String(it?.organization_name || 'Devpost'), 120);
+          const url = safeUrl(it?.url);
+          const loc = stripTags(String(it?.displayed_location?.location || it?.displayed_location || 'Online'), 100) || 'Online';
+          if (!title || !url) continue;
+          if (!LIVE_LOC_ALLOW_RE.test(loc)) continue;
+          const themes = Array.isArray(it?.themes) ? it.themes.map((t: any) => t?.name).filter(Boolean).join(', ') : '';
+          const prize = stripTags(String(it?.prize_amount || ''), 40);
+          const summary = [loc, prize, themes].filter(Boolean).join(' · ');
+          if (!passesRules(title, summary, 'Hackathon')) continue;
+          collected.push({
+            id: makeLiveJobId('Devpost', org, title, url),
+            source: 'Devpost',
+            company: org,
+            role: title,
+            track: 'Hackathon',
+            location: loc,
+            deadlineOrPosted: stripTags(String(it?.submission_period_dates || ''), 60) || todayStr,
+            url,
+            platform_url: url,
+            reason: `${loc} · Hackathon`,
+            summary,
+            link_status: 'verified',
+          });
+          kept++;
+        }
+        platforms.push({ platform: 'Devpost', scanned: items.length, autoSubmitted: 0, needsAction: kept, skipped: 0, notes: 'Live public API' });
+      } catch {
+        platforms.push({ platform: 'Devpost', scanned: 0, autoSubmitted: 0, needsAction: 0, skipped: 1, notes: 'Parse error' });
+      }
+    } else {
+      pushBlocked('devpost.com', dpRes.status, dpRes.status ? `HTTP ${dpRes.status}` : 'Timeout');
+      platforms.push({ platform: 'Devpost', scanned: 0, autoSubmitted: 0, needsAction: 0, skipped: 1, notes: dpRes.status ? `HTTP ${dpRes.status}` : 'Timeout' });
+    }
+
+    // Unstop
+    let usScanned = 0;
+    let usKept = 0;
+    let usSkipped = 0;
+    const unstopBuckets: Array<[string, { ok: boolean; status: number; text: string }, CanonicalTrack]> = [
+      ['hackathons', usHackRes, 'Hackathon'],
+      ['internships', usIntRes, 'Intern'],
+      ['jobs', usJobRes, 'Job'],
+    ];
+    for (const [bucket, r, defaultTrack] of unstopBuckets) {
+      if (!r.ok) {
+        usSkipped++;
+        pushBlocked('unstop.com', r.status, `${bucket}: ${r.status ? `HTTP ${r.status}` : 'Timeout'}`);
+        continue;
+      }
+      try {
+        const payload = JSON.parse(r.text);
+        const items = Array.isArray(payload?.data?.data) ? payload.data.data : [];
+        usScanned += items.length;
+        for (const it of items) {
+          const st = String(it?.status || '').toLowerCase();
+          if (st === 'expired' || st === 'closed' || st === 'ended') continue;
+          const title = stripTags(String(it?.title || ''), 180);
+          const org = stripTags(String(it?.organisation?.name || it?.organisation || 'Unstop'), 120);
+          const rawUrl = String(it?.public_url || '').trim();
+          const url = safeUrl(rawUrl.startsWith('http') ? rawUrl : rawUrl ? `https://unstop.com/${rawUrl.replace(/^\/+/, '')}` : '');
+          const mode = stripTags(String(it?.region || it?.type || 'India / Online'), 60);
+          if (!title || !url) continue;
+          if (defaultTrack !== 'Hackathon' && !LIVE_TECH_RE.test(title)) continue;
+          const track = defaultTrack === 'Hackathon' ? 'Hackathon' : classifyLiveTrack(title, mode, defaultTrack);
+          if (!passesRules(title, mode, track)) continue;
+          const dl = String(it?.end_date || it?.regnRequirements?.end_regn_dt || '').slice(0, 10) || todayStr;
+          collected.push({
+            id: makeLiveJobId('Unstop', org, title, url),
+            source: 'Unstop',
+            company: org,
+            role: title,
+            track,
+            location: mode,
+            deadlineOrPosted: dl,
+            url,
+            platform_url: url,
+            reason: `${mode} · ${track}`,
+            summary: `${org} — ${mode}`,
+            link_status: 'verified',
+          });
+          usKept++;
+        }
+      } catch {
+        usSkipped++;
+      }
+    }
+    platforms.push({ platform: 'Unstop', scanned: usScanned, autoSubmitted: 0, needsAction: usKept, skipped: usSkipped, notes: 'Live API (hackathons, internships, jobs)' });
+
+    // Devfolio
+    if (dfRes.ok) {
+      try {
+        const payload = JSON.parse(dfRes.text);
+        const hits = Array.isArray(payload?.hits?.hits) ? payload.hits.hits : [];
+        let kept = 0;
+        for (const hit of hits) {
+          const src = hit?._source || {};
+          const name = stripTags(String(src?.name || ''), 180);
+          const slug = String(src?.slug || '').trim().replace(/[^a-z0-9-]/gi, '');
+          const url = slug ? safeUrl(`https://${slug}.devfolio.co/`) : '';
+          if (!name || !url) continue;
+          const isOnline = Boolean(src?.is_online);
+          const city = stripTags(String(src?.city || src?.country || ''), 80);
+          const loc = isOnline ? 'Online' : city || 'India';
+          if (!isOnline && city && !LIVE_LOC_ALLOW_RE.test(city)) continue;
+          const tagline = stripTags(String(src?.tagline || ''), 240);
+          if (!passesRules(name, tagline, 'Hackathon')) continue;
+          const dl = String(src?.ends_at || src?.starts_at || '').slice(0, 10) || todayStr;
+          collected.push({
+            id: makeLiveJobId('Devfolio', name, name, url),
+            source: 'Devfolio',
+            company: name,
+            role: name,
+            track: 'Hackathon',
+            location: loc,
+            deadlineOrPosted: dl,
+            url,
+            platform_url: url,
+            reason: `${loc} · Hackathon`,
+            summary: tagline || `${loc} hackathon on Devfolio`,
+            link_status: 'verified',
+          });
+          kept++;
+        }
+        platforms.push({ platform: 'Devfolio', scanned: hits.length, autoSubmitted: 0, needsAction: kept, skipped: 0, notes: 'Live public API' });
+      } catch {
+        platforms.push({ platform: 'Devfolio', scanned: 0, autoSubmitted: 0, needsAction: 0, skipped: 1, notes: 'Parse error' });
+      }
+    } else {
+      pushBlocked('devfolio.co', dfRes.status, dfRes.status ? `HTTP ${dfRes.status}` : 'Timeout');
+      platforms.push({ platform: 'Devfolio', scanned: 0, autoSubmitted: 0, needsAction: 0, skipped: 1, notes: dfRes.status ? `HTTP ${dfRes.status}` : 'Timeout' });
+    }
+
+    // MLH (Inertia data-page JSON)
+    let mlhScanned = 0;
+    let mlhKept = 0;
+    let mlhSkipped = 0;
+    for (const r of [mlhCurRes, mlhNextRes]) {
+      if (!r.ok) {
+        mlhSkipped++;
+        continue;
+      }
+      const match = r.text.match(/<script[^>]*data-page="app"[^>]*>([\s\S]*?)<\/script>/i);
+      if (!match?.[1]) continue;
+      try {
+        const parsed = JSON.parse(match[1]);
+        const evs = Array.isArray(parsed?.props?.upcomingEvents) ? parsed.props.upcomingEvents : [];
+        mlhScanned += evs.length;
+        for (const ev of evs) {
+          const title = stripTags(String(ev?.name || ''), 180);
+          const rawUrl = String(ev?.websiteUrl || (ev?.url ? `https://mlh.io${ev.url}` : '')).trim();
+          const url = safeUrl(rawUrl);
+          const loc = stripTags(String(ev?.location || ev?.formatLabel || 'Online'), 100);
+          const fmt = String(ev?.formatType || ev?.formatLabel || '').toLowerCase();
+          if (!title || !url) continue;
+          const isOnlineOrHybrid = fmt.includes('digital') || fmt.includes('online') || fmt.includes('hybrid') || fmt.includes('virtual');
+          if (!isOnlineOrHybrid && !LIVE_LOC_ALLOW_RE.test(`${loc} ${ev?.venueAddress?.country || ''}`)) continue;
+          if (!passesRules(title, `${loc} ${fmt}`, 'Hackathon')) continue;
+          const displayLoc = isOnlineOrHybrid && !loc ? 'Online' : (ev?.formatLabel || loc || 'Online');
+          const dl = String(ev?.startsAt || ev?.endsAt || '').slice(0, 10) || String(ev?.dateRange || todayStr);
+          collected.push({
+            id: makeLiveJobId('MLH', 'Major League Hacking', title, url),
+            source: 'MLH',
+            company: String(ev?.organizationName || 'Major League Hacking').slice(0, 120),
+            role: title,
+            track: 'Hackathon',
+            location: String(displayLoc).slice(0, 80),
+            deadlineOrPosted: dl,
+            url,
+            platform_url: url,
+            reason: `${displayLoc} · Hackathon`,
+            summary: `${loc}${ev?.dateRange ? ` · ${ev.dateRange}` : ''}`.trim(),
+            link_status: 'verified',
+          });
+          mlhKept++;
+        }
+      } catch {
+        mlhSkipped++;
+      }
+    }
+    platforms.push({ platform: 'MLH', scanned: mlhScanned, autoSubmitted: 0, needsAction: mlhKept, skipped: mlhSkipped, notes: 'Live season events' });
+
+    // STAGE 4: Internshala direct HTML cards (CS, ML, Software Development)
+    sendEvent({
+      type: 'progress',
+      current: 4,
+      total: TOTAL_STEPS,
+      step: 'Scraping Internshala CS, ML & Software internships...',
+    });
+    const ishResults = await Promise.all(
+      LIVE_INTERNSHALA_URLS.map(async ([url, track, label]) => ({
+        url,
+        track,
+        label,
+        r: await fetchWithTimeout(url),
+      }))
+    );
+    let ishScanned = 0;
+    let ishKept = 0;
+    let ishSkipped = 0;
+    for (const { label, track, r } of ishResults) {
+      if (!r.ok) {
+        ishSkipped++;
+        pushBlocked('internshala.com', r.status, `${label}: ${r.status ? `HTTP ${r.status}` : 'Timeout'}`);
+        continue;
+      }
+      const cards = r.text.split('id="individual_internship_').slice(1, 26);
+      ishScanned += cards.length;
+      for (const card of cards) {
+        const hrefM = card.match(/class="job-title-href"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/i)
+          || card.match(/href="(\/internship\/detail\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/i);
+        const compM = card.match(/class="company-name"[^>]*>([\s\S]*?)<\/p>/i)
+          || card.match(/class="company-name"[^>]*>([\s\S]*?)<\/div>/i);
+        const locM = card.match(/class="row-1-item locations"[\s\S]{0,300}?<a[^>]*>([\s\S]*?)<\/a>/i);
+        const stipM = card.match(/class=['"]stipend['"][^>]*>([\s\S]*?)<\/span>/i);
+        if (!hrefM) continue;
+        const href = hrefM[1].startsWith('http') ? hrefM[1] : `https://internshala.com${hrefM[1]}`;
+        const url = safeUrl(href);
+        const role = stripTags(hrefM[2] || '', 160);
+        const company = stripTags(compM?.[1] || 'Internshala', 120).replace(/\s+Actively\s+hiring\s*$/i, '').trim() || 'Internshala';
+        const loc = stripTags(locM?.[1] || 'India / Remote', 100) || 'India / Remote';
+        const stipend = stripTags(stipM?.[1] || '', 60);
+        if (!role || !url) continue;
+        if (!passesRules(role, `${loc} ${stipend}`, track)) continue;
+        collected.push({
+          id: makeLiveJobId('Internshala', company, role, url),
+          source: 'Internshala',
+          company,
+          role,
+          track,
+          location: loc,
+          deadlineOrPosted: todayStr,
+          url,
+          platform_url: url,
+          reason: `${loc} · ${label}`,
+          summary: [loc, stipend].filter(Boolean).join(' · '),
+          link_status: 'verified',
+        });
+        ishKept++;
+      }
+    }
+    platforms.push({ platform: 'Internshala', scanned: ishScanned, autoSubmitted: 0, needsAction: ishKept, skipped: ishSkipped, notes: 'Live HTML scrape (3 categories)' });
+
+    // STAGE 5: Open-web Google News RSS (5 queries)
+    sendEvent({
+      type: 'progress',
+      current: 5,
+      total: TOTAL_STEPS,
+      step: 'Scanning open-web RSS feeds (internships, research, hackathons)...',
+    });
+    const rssResults = await Promise.all(
+      LIVE_RSS_QUERIES.map(async ([query, track, label]) => {
+        const u = `https://news.google.com/rss/search?q=${encodeURIComponent(query)}&hl=en-IN&gl=IN&ceid=IN:en`;
+        return { track, label, r: await fetchWithTimeout(u) };
+      })
+    );
+    let rssScanned = 0;
+    let rssKept = 0;
+    let rssSkipped = 0;
+    for (const { track, label, r } of rssResults) {
+      if (!r.ok) {
+        rssSkipped++;
+        continue;
+      }
+      const items = parseRssXml(r.text, 16);
+      rssScanned += items.length;
+      for (const it of items) {
+        const url = safeUrl(it.link);
+        if (!url || !LIVE_TECH_RE.test(`${it.title} ${it.summary}`)) continue;
+        const finalTrack = classifyLiveTrack(it.title, it.summary, track);
+        if (!passesRules(it.title, it.summary, finalTrack)) continue;
+        collected.push({
+          id: makeLiveJobId('Web RSS', it.publisher || 'Web Discovery', it.title, url),
+          source: 'Web RSS',
+          company: it.publisher || 'Web Discovery',
+          role: it.title,
+          track: finalTrack,
+          location: '',
+          deadlineOrPosted: it.pubDate || todayStr,
+          url,
+          platform_url: url,
+          reason: `${label} · Open-web discovery`,
+          summary: it.summary,
+          link_status: 'verified',
+        });
+        rssKept++;
+      }
+    }
+    platforms.push({ platform: 'Web RSS', scanned: rssScanned, autoSubmitted: 0, needsAction: rssKept, skipped: rssSkipped, notes: '5 live keyword RSS queries' });
+
+    // STAGE 6: 14 Curated / Gov / Startup Portals (Google News site: RSS in parallel)
+    sendEvent({
+      type: 'progress',
+      current: 6,
+      total: TOTAL_STEPS,
+      step: 'Scanning 14 curated, gov & startup portals...',
+    });
+    const portalResults = await Promise.all(
+      LIVE_PORTAL_SOURCES.map(async (src) => {
+        const u = `https://news.google.com/rss/search?q=${encodeURIComponent(src.query)}&hl=en-IN&gl=IN&ceid=IN:en`;
+        return { src, r: await fetchWithTimeout(u) };
+      })
+    );
+    for (const { src, r } of portalResults) {
+      if (!r.ok) {
+        pushBlocked(src.domain, r.status, r.status ? `HTTP ${r.status}` : 'Timeout');
+        platforms.push({ platform: src.label, scanned: 0, autoSubmitted: 0, needsAction: 0, skipped: 1, notes: r.status ? `HTTP ${r.status}` : 'Timeout' });
+        continue;
+      }
+      const items = parseRssXml(r.text, 10);
+      let kept = 0;
+      let skipped = 0;
+      for (const it of items) {
+        const hay = `${it.title} ${it.summary}`;
+        if (!LIVE_OPP_HINT_RE.test(hay) || (src.requireTech && !LIVE_TECH_RE.test(hay))) {
+          skipped++;
+          continue;
+        }
+        const url = safeUrl(it.link);
+        if (!url) {
+          skipped++;
+          continue;
+        }
+        const finalTrack = classifyLiveTrack(it.title, it.summary, src.defaultCat);
+        if (!passesRules(it.title, it.summary, finalTrack)) continue;
+        collected.push({
+          id: makeLiveJobId(src.label, it.publisher || src.label, it.title, url),
+          source: src.label,
+          company: it.publisher || src.label,
+          role: it.title,
+          track: finalTrack,
+          location: '',
+          deadlineOrPosted: it.pubDate || todayStr,
+          url,
+          platform_url: url,
+          reason: `${src.domain} · RSS discovery`,
+          summary: it.summary,
+          link_status: 'verified',
+        });
+        kept++;
+      }
+      platforms.push({ platform: src.label, scanned: items.length, autoSubmitted: 0, needsAction: kept, skipped, notes: 'Live RSS site discovery' });
+    }
+
+    // Deduplicate freshly scraped items by URL and company+role fingerprint
+    const seenUrls = new Set<string>();
+    const seenFps = new Set<string>();
+    const uniqueJobs: LiveJob[] = [];
+    for (const j of collected) {
+      const fp = `${j.company.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()}::${j.role.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()}`;
+      const u = j.url.toLowerCase();
+      if ((u && seenUrls.has(u)) || (fp !== '::' && seenFps.has(fp))) {
+        dedupCount++;
+        continue;
+      }
+      if (u) seenUrls.add(u);
+      if (fp !== '::') seenFps.add(fp);
+      uniqueJobs.push(j);
+    }
+
+    // STAGE 7: Pull latest optional Gmail updates (and GitHub-only job boards if configured)
+    sendEvent({
+      type: 'progress',
+      current: 7,
+      total: TOTAL_STEPS,
+      step: 'Checking latest Gmail updates & finalizing...',
+    });
+
+    let gmailUpdates: unknown = null;
+    const configuredFeedUrl = String(process.env.DEFAULT_JOBS_FEED_URL || '').trim();
+    if (configuredFeedUrl && isPublicHttpsUrl(configuredFeedUrl)) {
+      const gmailUrl = configuredFeedUrl.replace(/[^/?#]+(?=[?#]|$)/, 'gmail_updates.json');
+      if (gmailUrl && gmailUrl !== configuredFeedUrl) {
+        const gRes = await fetchJsonWithTimeout(`${gmailUrl}${gmailUrl.includes('?') ? '&' : '?'}_ts=${Date.now()}`, 5000, true);
+        if (gRes.ok) gmailUpdates = gRes.data;
+      }
+    }
+    if (!gmailUpdates) {
+      gmailUpdates = readLocalJsonFile('gmail_updates.json');
+    }
+
+    const totalScanned = platforms.reduce((s, p) => s + p.scanned, 0);
+    const totalSkipped = platforms.reduce((s, p) => s + p.skipped, 0);
+    const updatedAt = new Date().toISOString();
+
+    const runLog = {
+      runDate: stamp,
+      sourceLabel: `Live Web Scan (${platforms.length} sources)`,
+      updatedAt,
+      totalScanned,
+      newlyAdded: uniqueJobs.length,
+      droppedBroken: 0,
+      droppedClosed: 0,
+      droppedExcluded: excludedCount,
+      deduplicatedCount: dedupCount,
+      blockedByAntiBot: antibotCount,
+      totalSkipped,
+      aiCallsUsed: 0,
+      platforms,
+      skippedOrBlocked: blockedEvents.slice(0, 100),
+      blockedEvents: blockedEvents.slice(0, 100),
+      notes: `Live scrape across ${platforms.length} sources directly to frontend · ${uniqueJobs.length} verified roles/hackathons · 0 AI calls.`,
+    };
+
+    sendEvent({
+      type: 'done',
+      updatedAt,
+      jobs: uniqueJobs,
+      runLog,
+      gmailUpdates,
+      sourceCount: platforms.length,
+      totalScanned,
+      excludedCount,
+    });
+  } catch (err) {
+    sendEvent({
+      type: 'error',
+      error: err instanceof Error ? err.message : 'Live scan failed.',
+    });
+  } finally {
+    liveScanInProgress = false;
+    res.end();
+  }
+});
+
 // 3. Explicit manual-only Gemini Search grounding (never auto-called)
 app.post('/api/jobs/gemini-search', async (req, res) => {
   if (!requireApiKey(res)) return;

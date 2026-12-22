@@ -1,13 +1,14 @@
 import { StudentProfile } from '../types';
 
 const SKILL_DICTIONARY = [
-  'Python', 'C++', 'C', 'Java', 'JavaScript', 'TypeScript', 'Go', 'Rust', 'SQL',
-  'React', 'Next.js', 'Node.js', 'Express', 'FastAPI', 'Flask', 'Django',
-  'PyTorch', 'TensorFlow', 'Keras', 'Scikit-learn', 'Pandas', 'NumPy',
-  'LangChain', 'Transformers', 'Hugging Face', 'OpenCV', 'NLP', 'LLMs', 'RAG',
-  'Docker', 'Kubernetes', 'AWS', 'GCP', 'Azure', 'Linux', 'Git', 'Redis',
-  'PostgreSQL', 'MongoDB', 'Firebase', 'GraphQL', 'REST', 'HTML', 'CSS', 'Tailwind',
-  'MATLAB', 'R', 'CUDA', 'Spark', 'Kafka', 'Machine Learning', 'Deep Learning',
+  'Python', 'C++', 'C#', 'C', 'Java', 'JavaScript', 'TypeScript', 'Go', 'Rust', 'Kotlin', 'Swift', 'PHP', 'Ruby', 'Scala', 'SQL',
+  'React', 'React Native', 'Next.js', 'Vue', 'Angular', 'Node.js', 'Express', 'FastAPI', 'Flask', 'Django', 'Spring Boot', 'Flutter',
+  'PyTorch', 'TensorFlow', 'Keras', 'Scikit-learn', 'Pandas', 'NumPy', 'Matplotlib', 'OpenCV',
+  'LangChain', 'LangGraph', 'Transformers', 'Hugging Face', 'NLP', 'LLMs', 'RAG', 'Generative AI', 'Computer Vision',
+  'Machine Learning', 'Deep Learning', 'Data Science', 'Data Analysis', 'Power BI', 'Tableau', 'Excel',
+  'Docker', 'Kubernetes', 'Terraform', 'AWS', 'GCP', 'Azure', 'Linux', 'Git', 'GitHub Actions', 'CI/CD', 'Redis',
+  'PostgreSQL', 'MySQL', 'MongoDB', 'Firebase', 'Supabase', 'Prisma', 'Drizzle', 'GraphQL', 'REST', 'HTML', 'CSS', 'Tailwind',
+  'Figma', 'MATLAB', 'R', 'CUDA', 'Spark', 'Kafka', 'Cybersecurity', 'IoT', 'Embedded', 'ROS', 'Unity', 'n8n',
 ];
 
 const BRANCH_PATTERNS: Array<[RegExp, string]> = [
@@ -186,6 +187,69 @@ export function extractStudentFieldsLocally(
   }
 
   return fields;
+}
+
+const RESUME_SECTION_NOISE_RE = /^(skills?|technical skills?|core skills?|languages?|frameworks?|tools?|technologies|libraries|databases|platforms|soft skills?|programming|coursework|other|and|or|etc\.?)$/i;
+
+export function extractResumeKeywords(source: {
+  skills?: string;
+  resumeText?: string;
+  branch?: string;
+}): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+
+  const pushUnique = (raw: string) => {
+    const clean = raw
+      .replace(/^[\s•·\-*–—:]+/, '')
+      .replace(/[\s•·.,;:]+$/, '')
+      .trim();
+    if (!clean || clean.length > 42) return;
+    if (clean.length === 1 && clean !== 'C' && clean !== 'R') return;
+    if (RESUME_SECTION_NOISE_RE.test(clean)) return;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push(clean);
+  };
+
+  // 1. Explicit entries from the Skills input field (supports custom/non-dictionary skills too)
+  if (source.skills) {
+    for (const part of source.skills.split(/[,;|•\n]+/)) {
+      pushUnique(part);
+    }
+  }
+
+  const text = String(source.resumeText || '');
+  if (text) {
+    const lower = text.toLowerCase();
+    // 2. Match known skills/technologies across the full resume text (skip single-letter C/R in prose to avoid false positives)
+    for (const skill of SKILL_DICTIONARY) {
+      if (skill.length === 1) continue;
+      const escaped = skill.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regex = new RegExp(`(?:^|[^a-z0-9])${escaped}(?:$|[^a-z0-9])`, 'i');
+      if (regex.test(lower)) {
+        pushUnique(skill);
+      }
+    }
+
+    // 3. Also pull comma/bullet items directly from any "Skills:" / "Technologies:" / "Frameworks:" lines
+    const lines = text.split(/\r?\n/);
+    for (const line of lines) {
+      const m = line.match(
+        /^\s*(?:technical\s+skills?|skills?|programming\s+languages?|languages?|frameworks?|tools?(?:\s*&\s*platforms?)?|technologies|libraries|databases|cloud|developer\s+tools?)\s*[:\-–]\s*(.+)$/i
+      );
+      if (!m?.[1]) continue;
+      for (const token of m[1].split(/[,;|•·]+/)) {
+        const cleaned = token.replace(/\(.*?\)/g, '').trim();
+        if (cleaned.length >= 1 && cleaned.split(/\s+/).length <= 3) {
+          pushUnique(cleaned);
+        }
+      }
+    }
+  }
+
+  return out.slice(0, 40);
 }
 
 export async function parseResumeFileLocally(file: File): Promise<{

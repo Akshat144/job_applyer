@@ -3,9 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   Check,
   ChevronDown,
-  Database,
   Download,
-  FileJson,
   FileText,
   Globe,
   Loader2,
@@ -13,6 +11,7 @@ import {
   RefreshCw,
   RotateCcw,
   SlidersHorizontal,
+  Sparkles,
   Trash2,
   Upload,
   User,
@@ -27,23 +26,18 @@ import {
   formatLocalDateTime,
   sanitizeExternalUrl,
 } from '../types';
-import { parseResumeFileLocally } from '../lib/resumeParser';
+import { extractResumeKeywords, parseResumeFileLocally } from '../lib/resumeParser';
 
 interface ProfileFeedTabProps {
   profile: StudentProfile;
   platforms: PlatformLink[];
   feedConfig: FeedConfig;
   keywordRules: KeywordRules;
-  isSyncingFeed: boolean;
-  feedStatus: string | null;
   onSaveProfile: (next: StudentProfile) => void;
   onSaveKeywordRules: (next: KeywordRules) => void;
   onAddPlatformUrl: (rawUrl: string) => { ok: boolean; error?: string };
   onDeletePlatform: (id: string) => void;
   onSaveFeedConfig: (next: FeedConfig) => void;
-  onSyncFeedNow: () => Promise<void>;
-  onImportJsonFile: (file: File) => Promise<void>;
-  onLoadDemo: () => void;
   onNotify?: (message: string, tone?: 'success' | 'warning' | 'error' | 'neutral') => void;
 }
 
@@ -250,20 +244,14 @@ export function ProfileFeedTab({
   platforms,
   feedConfig,
   keywordRules,
-  isSyncingFeed,
-  feedStatus,
   onSaveProfile,
   onSaveKeywordRules,
   onAddPlatformUrl,
   onDeletePlatform,
   onSaveFeedConfig,
-  onSyncFeedNow,
-  onImportJsonFile,
-  onLoadDemo,
   onNotify,
 }: ProfileFeedTabProps) {
   const resumeInputRef = useRef<HTMLInputElement>(null);
-  const jsonInputRef = useRef<HTMLInputElement>(null);
 
   const [subTab, setSubTab] = useState<SubTabKey>('profile');
   const [showResumeText, setShowResumeText] = useState(false);
@@ -278,6 +266,62 @@ export function ProfileFeedTab({
 
   const [platformInput, setPlatformInput] = useState('');
   const [platformError, setPlatformError] = useState<string | null>(null);
+  const [resumeMatchNotice, setResumeMatchNotice] = useState<string | null>(null);
+
+  const syncResumeKeywords = (
+    targetProfile: StudentProfile,
+    enableFlag: boolean,
+    notifyUser = true
+  ) => {
+    const extracted = extractResumeKeywords({
+      skills: targetProfile.skills,
+      resumeText: targetProfile.resumeText,
+      branch: targetProfile.branch,
+    });
+    const seen = new Set(keywordRules.include.map((k) => k.toLowerCase()));
+    const merged = [...keywordRules.include];
+    let added = 0;
+    for (const kw of extracted) {
+      if (!seen.has(kw.toLowerCase())) {
+        seen.add(kw.toLowerCase());
+        merged.push(kw);
+        added++;
+      }
+    }
+    onSaveKeywordRules({
+      ...keywordRules,
+      include: merged,
+      matchResumeKeywords: enableFlag,
+    });
+    if (extracted.length === 0) {
+      const msg = 'Upload a resume or add skills first — keywords will auto-sync as soon as you do.';
+      setResumeMatchNotice(msg);
+      if (notifyUser) onNotify?.(msg, 'warning');
+      return 0;
+    }
+    const msg =
+      added > 0
+        ? `Added ${added} keyword${added === 1 ? '' : 's'} from your resume to Include Keywords (${extracted.length} detected).`
+        : `All ${extracted.length} resume keywords are already in Include Keywords.`;
+    setResumeMatchNotice(msg);
+    if (notifyUser) onNotify?.(msg, 'success');
+    return added;
+  };
+
+  const handleToggleMatchResume = () => {
+    const nextOn = !keywordRules.matchResumeKeywords;
+    if (nextOn) {
+      syncResumeKeywords(profile, true, true);
+    } else {
+      onSaveKeywordRules({
+        ...keywordRules,
+        matchResumeKeywords: false,
+      });
+      const msg = 'Auto-sync paused. Existing keywords remain in Keywords — edit or remove anytime.';
+      setResumeMatchNotice(msg);
+      onNotify?.(msg, 'neutral');
+    }
+  };
 
   const updateField = <K extends keyof StudentProfile>(key: K, val: StudentProfile[K]) => {
     onSaveProfile({ ...profile, [key]: val });
@@ -310,7 +354,12 @@ export function ProfileFeedTab({
       };
       onSaveProfile(next);
       const filledCount = Object.keys(extracted).length;
-      const msg = `Parsed ${file.name} locally (0 tokens) · auto-filled ${filledCount} field(s).`;
+      let extra = '';
+      if (keywordRules.matchResumeKeywords) {
+        const addedKw = syncResumeKeywords(next, true, false);
+        extra = addedKw > 0 ? ` · +${addedKw} synced to Keywords` : ' · Keywords up to date';
+      }
+      const msg = `Parsed ${file.name} · auto-filled ${filledCount} field(s)${extra}.`;
       setParseNotice(msg);
       onNotify?.(msg, 'success');
     } catch (err) {
@@ -334,13 +383,6 @@ export function ProfileFeedTab({
     setDraggingResume(false);
     const file = e.dataTransfer.files?.[0];
     if (file) await processResumeFile(file);
-  };
-
-  const handleJsonFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    await onImportJsonFile(file);
   };
 
   const handleAddPlatform = (e: React.FormEvent) => {
@@ -367,7 +409,7 @@ export function ProfileFeedTab({
     a.click();
     a.remove();
     URL.revokeObjectURL(url);
-    onNotify?.('Exported keywords.json — place it next to scraper.py in your repo.', 'success');
+    onNotify?.('Exported keyword rules as keywords.json.', 'success');
   };
 
   const subTabs: Array<{ key: SubTabKey; label: string; icon: React.ReactNode; meta?: string }> = [
@@ -379,7 +421,7 @@ export function ProfileFeedTab({
     },
     {
       key: 'feed',
-      label: 'Feed & Keywords',
+      label: 'Keywords',
       icon: <SlidersHorizontal className="w-3.5 h-3.5" />,
       meta: `${keywordRules.exclude.length} excl`,
     },
@@ -394,11 +436,11 @@ export function ProfileFeedTab({
   return (
     <div className="space-y-4">
       {/* Clean Sub-View Navigation */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
         <div
           role="tablist"
           aria-label="Profile and Feed sections"
-          className="inline-flex flex-wrap items-center gap-1 bg-white border border-[#E2E8F0] rounded-xl p-1 shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+          className="flex items-center gap-1 bg-white border border-[#E2E8F0] rounded-xl p-1 shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-x-auto no-scrollbar w-full sm:w-auto"
         >
           {subTabs.map((t) => {
             const active = subTab === t.key;
@@ -409,7 +451,7 @@ export function ProfileFeedTab({
                 role="tab"
                 aria-selected={active}
                 onClick={() => setSubTab(t.key)}
-                className={`relative h-8 px-3.5 text-[12.5px] font-semibold rounded-lg transition-colors duration-150 cursor-pointer whitespace-nowrap active:scale-[0.98] ${
+                className={`relative h-9 sm:h-8 px-3 sm:px-3.5 text-[12px] sm:text-[12.5px] font-semibold rounded-lg transition-colors duration-150 cursor-pointer whitespace-nowrap shrink-0 active:scale-[0.98] ${
                   active ? 'text-[#1D4ED8]' : 'text-[#475569] hover:text-[#0F172A]'
                 }`}
               >
@@ -457,7 +499,7 @@ export function ProfileFeedTab({
         >
           {/* SUB-TAB 1: PROFILE & RESUME */}
           {subTab === 'profile' && (
-            <section className="bg-white border border-[#E2E8F0] rounded-xl p-5 space-y-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+            <section className="bg-white border border-[#E2E8F0] rounded-xl p-3.5 sm:p-5 space-y-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] pb-3">
                 <div>
                   <h2 className="text-[14px] font-bold text-[#0F172A]">
@@ -488,7 +530,7 @@ export function ProfileFeedTab({
                     resumeInputRef.current?.click();
                   }
                 }}
-                className={`group rounded-xl border-2 border-dashed px-5 py-5 flex flex-wrap items-center justify-between gap-3 cursor-pointer active:scale-[0.995] transition-all duration-150 focus:outline-none focus:ring-3 focus:ring-[#2563EB]/20 ${
+                className={`group rounded-xl border-2 border-dashed p-4 sm:px-5 sm:py-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 cursor-pointer active:scale-[0.995] transition-all duration-150 focus:outline-none focus:ring-3 focus:ring-[#2563EB]/20 ${
                   draggingResume
                     ? 'border-[#2563EB] bg-[#EFF6FF]'
                     : 'border-[#CBD5E1] bg-[#F8FAFC] hover:border-[#2563EB] hover:bg-[#EFF6FF]/45'
@@ -501,7 +543,7 @@ export function ProfileFeedTab({
                   onChange={handleResumeFile}
                   className="hidden"
                 />
-                <div className="flex items-center gap-3.5 min-w-0">
+                <div className="flex items-center gap-3 min-w-0">
                   <div className="w-10 h-10 rounded-xl bg-[#EFF6FF] border border-[#BFDBFE] flex items-center justify-center text-[#2563EB] shrink-0">
                     {parsing ? (
                       <Loader2 className="w-4.5 h-4.5 animate-spin" />
@@ -518,11 +560,11 @@ export function ProfileFeedTab({
                           : 'Drop PDF, DOCX, or TXT resume here'}
                     </div>
                     <div className="text-[12px] text-[#64748B]">
-                      Click to browse · auto-extracts contact, college, CGPA, skills, and links
+                      Tap to browse · auto-extracts contact, college, CGPA, skills, and links
                     </div>
                   </div>
                 </div>
-                <span className="h-8 inline-flex items-center px-3.5 text-[12px] font-semibold text-white bg-[#2563EB] rounded-lg shadow-[0_1px_2px_rgba(37,99,235,0.28)] group-hover:bg-[#1D4ED8] transition-all whitespace-nowrap">
+                <span className="h-9 sm:h-8 w-full sm:w-auto inline-flex items-center justify-center px-3.5 text-[12.5px] sm:text-[12px] font-semibold text-white bg-[#2563EB] rounded-lg shadow-[0_1px_2px_rgba(37,99,235,0.28)] group-hover:bg-[#1D4ED8] transition-all whitespace-nowrap shrink-0">
                   Browse file
                 </span>
               </div>
@@ -537,6 +579,99 @@ export function ProfileFeedTab({
                   {parseError}
                 </div>
               )}
+
+              {/* Match feed to resume toggle */}
+              <div
+                className={`rounded-xl border p-3.5 sm:px-4 sm:py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 transition-colors ${
+                  keywordRules.matchResumeKeywords
+                    ? 'bg-[#EFF6FF]/65 border-[#BFDBFE]'
+                    : 'bg-[#F8FAFC] border-[#E2E8F0]'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-3 min-w-0 flex-1">
+                  <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                    <div
+                      className={`w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 mt-0.5 ${
+                        keywordRules.matchResumeKeywords
+                          ? 'bg-[#2563EB] border-[#2563EB] text-white'
+                          : 'bg-white border-[#CBD5E1] text-[#64748B]'
+                      }`}
+                    >
+                      <Sparkles className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-[13px] font-bold text-[#0F172A]">
+                        Match feed to resume
+                      </div>
+                      <p className="text-[11.5px] text-[#64748B]">
+                        Automatically extract skills and keywords from your resume into Include Keywords.
+                      </p>
+                      {resumeMatchNotice && (
+                        <p className="text-[11.5px] font-medium text-[#1D4ED8] mt-1">
+                          {resumeMatchNotice}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={Boolean(keywordRules.matchResumeKeywords)}
+                    aria-label="Match feed to resume"
+                    onClick={handleToggleMatchResume}
+                    className={`sm:hidden relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-150 focus:outline-none focus:ring-3 focus:ring-[#2563EB]/20 mt-0.5 ${
+                      keywordRules.matchResumeKeywords ? 'bg-[#2563EB]' : 'bg-[#CBD5E1]'
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition duration-150 ${
+                        keywordRules.matchResumeKeywords ? 'translate-x-5' : 'translate-x-0'
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 shrink-0">
+                  {keywordRules.matchResumeKeywords && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => syncResumeKeywords(profile, true, true)}
+                        className="h-9 sm:h-8 flex-1 sm:flex-none inline-flex items-center justify-center gap-1 px-2.5 text-[11.5px] font-semibold text-[#1D4ED8] bg-white border border-[#BFDBFE] rounded-lg hover:bg-[#EFF6FF] active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
+                        title="Re-scan your resume text and skills field for any new keywords"
+                      >
+                        <RefreshCw className="w-3 h-3" />
+                        Re-scan
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSubTab('feed')}
+                        className="h-9 sm:h-8 flex-1 sm:flex-none px-2.5 text-[11.5px] font-semibold text-[#334155] bg-white border border-[#CBD5E1] rounded-lg hover:bg-[#F1F5F9] active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
+                      >
+                        View Keywords ({keywordRules.include.length})
+                      </button>
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={Boolean(keywordRules.matchResumeKeywords)}
+                    aria-label="Match feed to resume"
+                    onClick={handleToggleMatchResume}
+                    className={`hidden sm:inline-flex relative h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-150 focus:outline-none focus:ring-3 focus:ring-[#2563EB]/20 ${
+                      keywordRules.matchResumeKeywords ? 'bg-[#2563EB]' : 'bg-[#CBD5E1]'
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition duration-150 ${
+                        keywordRules.matchResumeKeywords ? 'translate-x-5' : 'translate-x-0'
+                      }`}
+                    />
+                  </button>
+                </div>
+              </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
                 {[
@@ -638,149 +773,54 @@ export function ProfileFeedTab({
             </section>
           )}
 
-          {/* SUB-TAB 2: FEED & KEYWORDS */}
+          {/* SUB-TAB 2: KEYWORDS */}
           {subTab === 'feed' && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-              {/* Background jobs.json Feed */}
-              <section className="lg:col-span-5 bg-white border border-[#E2E8F0] rounded-xl p-5 space-y-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-                <div className="border-b border-[#E2E8F0] pb-3">
+            <section className="bg-white border border-[#E2E8F0] rounded-xl p-3.5 sm:p-5 space-y-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] pb-3">
+                <div>
                   <h2 className="text-[14px] font-bold text-[#0F172A]">
-                    Background jobs.json Feed
+                    Keyword Rules
                   </h2>
                   <p className="text-[12px] text-[#64748B]">
-                    Updated automatically by GitHub Actions. Leave blank to use the built-in shared GitHub/repo feed so any visitor sees all curated jobs and hackathons immediately.
+                    Applied automatically to live scans and the Needs Action queue.
                   </p>
                 </div>
+                <button
+                  type="button"
+                  onClick={handleExportKeywordsJson}
+                  className="h-8 inline-flex items-center gap-1.5 px-3 text-[12px] font-semibold text-[#1D4ED8] bg-[#EFF6FF] border border-[#BFDBFE] rounded-lg hover:bg-[#2563EB] hover:text-white hover:border-[#2563EB] active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
+                  title="Download keyword rules as JSON"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Export Keywords
+                </button>
+              </div>
 
-                <div className="p-3.5 rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] space-y-3 transition-colors focus-within:border-[#2563EB] focus-within:bg-[#EFF6FF]/35">
-                  <div>
-                    <label className="block text-[11px] font-semibold text-[#475569] mb-1">
-                      jobs.json Feed URL
-                    </label>
-                    <input
-                      type="url"
-                      value={feedConfig.feedUrl}
-                      onChange={(e) => onSaveFeedConfig({ ...feedConfig, feedUrl: e.target.value })}
-                      placeholder="https://raw.githubusercontent.com/user/repo/main/jobs.json"
-                      className={`${INPUT_CLASS} text-[11.5px] bg-white`}
-                    />
-                  </div>
+              <KeywordChipEditor
+                title="Include keywords"
+                subtitle="Prioritized during scans and used for quick filtering in Needs Action (press Enter or comma)"
+                placeholder="AI/ML, machine learning, generative AI, Python, React, SDE..."
+                keywords={keywordRules.include}
+                tone="include"
+                onChange={(next) => onSaveKeywordRules({ ...keywordRules, include: next })}
+              />
 
-                  <div>
-                    <label className="block text-[11px] font-semibold text-[#475569] mb-1">
-                      Optional run_log.json URL
-                    </label>
-                    <input
-                      type="url"
-                      value={feedConfig.runLogUrl}
-                      onChange={(e) => onSaveFeedConfig({ ...feedConfig, runLogUrl: e.target.value })}
-                      placeholder="https://raw.githubusercontent.com/user/repo/main/run_log.json"
-                      className={`${INPUT_CLASS} text-[11.5px] bg-white`}
-                    />
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                  <button
-                    type="button"
-                    disabled={isSyncingFeed}
-                    onClick={() => void onSyncFeedNow()}
-                    className="h-9 inline-flex items-center gap-1.5 px-3.5 text-[12.5px] font-semibold text-white bg-[#2563EB] rounded-lg shadow-[0_1px_3px_rgba(37,99,235,0.3)] hover:bg-[#1D4ED8] disabled:opacity-45 active:scale-[0.98] transition-all cursor-pointer"
-                  >
-                    {isSyncingFeed ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <RefreshCw className="w-3.5 h-3.5" />
-                    )}
-                    Sync Feed Now
-                  </button>
-
-                  <input
-                    ref={jsonInputRef}
-                    type="file"
-                    accept=".json,application/json"
-                    onChange={handleJsonFile}
-                    className="hidden"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => jsonInputRef.current?.click()}
-                    className="h-9 inline-flex items-center gap-1.5 px-3 text-[12px] font-semibold text-[#334155] bg-white border border-[#CBD5E1] rounded-lg hover:bg-[#F8FAFC] hover:border-[#94A3B8] active:scale-[0.98] transition-all cursor-pointer"
-                  >
-                    <FileJson className="w-3.5 h-3.5 text-[#2563EB]" />
-                    Upload JSON
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={onLoadDemo}
-                    className="h-9 inline-flex items-center gap-1.5 px-3 text-[12px] font-medium text-[#64748B] bg-white border border-[#E2E8F0] rounded-lg hover:text-[#0F172A] hover:bg-[#F8FAFC] active:scale-[0.98] transition-all cursor-pointer"
-                  >
-                    <Database className="w-3.5 h-3.5" />
-                    Load Demo
-                  </button>
-                </div>
-
-                {feedStatus && (
-                  <div className="px-3 py-2 rounded-lg bg-[#EFF6FF] border border-[#BFDBFE] text-[12px] font-medium text-[#1E40AF]">
-                    {feedStatus}
-                  </div>
-                )}
-                {feedConfig.lastSyncedAt && (
-                  <div className="text-[11.5px] font-mono text-[#64748B] tabular-nums">
-                    Last synced: {formatLocalDateTime(feedConfig.lastSyncedAt)}
-                  </div>
-                )}
-              </section>
-
-              {/* Include & Exclude Keyword Rules (synced with backend search + exportable for scraper.py) */}
-              <section className="lg:col-span-7 bg-white border border-[#E2E8F0] rounded-xl p-5 space-y-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] pb-3">
-                  <div>
-                    <h2 className="text-[14px] font-bold text-[#0F172A]">
-                      Keyword Rules (Frontend + Backend)
-                    </h2>
-                    <p className="text-[12px] text-[#64748B]">
-                      Enforced live on backend API searches, Needs Action queue, and scraper.py via keywords.json.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleExportKeywordsJson}
-                    className="h-8 inline-flex items-center gap-1.5 px-3 text-[12px] font-semibold text-[#1D4ED8] bg-[#EFF6FF] border border-[#BFDBFE] rounded-lg hover:bg-[#2563EB] hover:text-white hover:border-[#2563EB] active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
-                    title="Download keywords.json for scraper.py in your GitHub Actions repo"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    Export keywords.json
-                  </button>
-                </div>
-
-                <KeywordChipEditor
-                  title="Include keywords"
-                  subtitle="Prioritized on backend searches and used for quick filtering in Needs Action (press Enter or comma)"
-                  placeholder="AI/ML, machine learning, generative AI, Python, React, SDE..."
-                  keywords={keywordRules.include}
-                  tone="include"
-                  onChange={(next) => onSaveKeywordRules({ ...keywordRules, include: next })}
-                />
-
-                <KeywordChipEditor
-                  title="Exclude keywords"
-                  subtitle="Case-insensitive filter enforced on backend API searches and Needs Action titles/descriptions"
-                  placeholder="Add term to exclude (e.g. sales, unpaid, 4+ years)..."
-                  keywords={keywordRules.exclude}
-                  tone="exclude"
-                  onChange={(next) => onSaveKeywordRules({ ...keywordRules, exclude: next })}
-                  onReset={() => {
-                    onSaveKeywordRules({
-                      ...keywordRules,
-                      exclude: [...DEFAULT_EXCLUDE_KEYWORDS],
-                    });
-                    onNotify?.('Exclude keywords reset to defaults.', 'neutral');
-                  }}
-                />
-              </section>
-            </div>
+              <KeywordChipEditor
+                title="Exclude keywords"
+                subtitle="Case-insensitive filter enforced on backend API searches and Needs Action titles/descriptions"
+                placeholder="Add term to exclude (e.g. sales, unpaid, 4+ years)..."
+                keywords={keywordRules.exclude}
+                tone="exclude"
+                onChange={(next) => onSaveKeywordRules({ ...keywordRules, exclude: next })}
+                onReset={() => {
+                  onSaveKeywordRules({
+                    ...keywordRules,
+                    exclude: [...DEFAULT_EXCLUDE_KEYWORDS],
+                  });
+                  onNotify?.('Exclude keywords reset to defaults.', 'neutral');
+                }}
+              />
+            </section>
           )}
 
           {/* SUB-TAB 3: PLATFORMS & BOARDS */}
@@ -793,7 +833,7 @@ export function ProfileFeedTab({
                 open={showCustomPlatforms}
                 onToggle={() => setShowCustomPlatforms((v) => !v)}
               >
-                <form onSubmit={handleAddPlatform} className="flex items-center gap-2">
+                <form onSubmit={handleAddPlatform} className="flex flex-col sm:flex-row sm:items-center gap-2">
                   <input
                     type="text"
                     value={platformInput}
@@ -806,7 +846,7 @@ export function ProfileFeedTab({
                   />
                   <button
                     type="submit"
-                    className="h-9 inline-flex items-center gap-1 px-3.5 text-[12.5px] font-semibold text-white bg-[#2563EB] rounded-lg shadow-[0_1px_2px_rgba(37,99,235,0.28)] hover:bg-[#1D4ED8] active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
+                    className="h-10 sm:h-9 w-full sm:w-auto inline-flex items-center justify-center gap-1 px-3.5 text-[12.5px] font-semibold text-white bg-[#2563EB] rounded-lg shadow-[0_1px_2px_rgba(37,99,235,0.28)] hover:bg-[#1D4ED8] active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     Add
@@ -822,9 +862,9 @@ export function ProfileFeedTab({
                       key={p.id}
                       className="px-3.5 py-2.5 flex items-center justify-between gap-2 text-[12.5px] hover:bg-[#F8FAFC] transition-colors"
                     >
-                      <div className="min-w-0 truncate">
-                        <span className="font-semibold text-[#0F172A]">{p.name}</span>
-                        <span className="ml-2 text-[11.5px] font-mono text-[#64748B]">{p.domain}</span>
+                      <div className="min-w-0 flex-1">
+                        <div className="font-semibold text-[#0F172A] truncate">{p.name}</div>
+                        <div className="text-[11.5px] font-mono text-[#64748B] truncate">{p.domain}</div>
                       </div>
                       <div className="flex items-center gap-2.5 shrink-0">
                         {(() => {

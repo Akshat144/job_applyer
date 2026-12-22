@@ -17,6 +17,8 @@ export interface ScanCompleteSummary {
   gmailAdded: number;
   gmailUpdated: number;
   updatedRunLog: boolean;
+  sourceCount?: number;
+  totalScanned?: number;
   error?: string;
 }
 
@@ -146,37 +148,52 @@ export function ScanProgressOverlay({
               </div>
 
               {summary.ok ? (
-                <div className="px-5 pb-4 grid grid-cols-2 gap-2.5">
-                  <div className="px-3 py-2.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]">
-                    <div className="text-[10.5px] uppercase tracking-[0.05em] font-semibold text-[#64748B]">
-                      New Queued
+                <div className="px-5 pb-4 space-y-2.5">
+                  {typeof summary.sourceCount === 'number' && summary.sourceCount > 0 && (
+                    <div className="px-3 py-2 rounded-lg bg-[#EFF6FF] border border-[#BFDBFE] text-[12px] font-medium text-[#1D4ED8]">
+                      Live-scraped{' '}
+                      <span className="font-mono font-bold tabular-nums">
+                        {(summary.totalScanned ?? 0).toLocaleString()}
+                      </span>{' '}
+                      listings across{' '}
+                      <span className="font-mono font-bold tabular-nums">
+                        {summary.sourceCount}
+                      </span>{' '}
+                      sources directly to your queue.
                     </div>
-                    <div className="mt-0.5 font-mono text-[18px] font-bold text-[#0F172A] tabular-nums">
-                      +{summary.addedNeeds}
+                  )}
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div className="px-3 py-2.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]">
+                      <div className="text-[10.5px] uppercase tracking-[0.05em] font-semibold text-[#64748B]">
+                        New Queued
+                      </div>
+                      <div className="mt-0.5 font-mono text-[18px] font-bold text-[#0F172A] tabular-nums">
+                        +{summary.addedNeeds}
+                      </div>
                     </div>
-                  </div>
-                  <div className="px-3 py-2.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]">
-                    <div className="text-[10.5px] uppercase tracking-[0.05em] font-semibold text-[#64748B]">
-                      Applied Added
+                    <div className="px-3 py-2.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]">
+                      <div className="text-[10.5px] uppercase tracking-[0.05em] font-semibold text-[#64748B]">
+                        Applied Added
+                      </div>
+                      <div className="mt-0.5 font-mono text-[18px] font-bold text-[#059669] tabular-nums">
+                        +{summary.addedApplied}
+                      </div>
                     </div>
-                    <div className="mt-0.5 font-mono text-[18px] font-bold text-[#059669] tabular-nums">
-                      +{summary.addedApplied}
+                    <div className="px-3 py-2.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]">
+                      <div className="text-[10.5px] uppercase tracking-[0.05em] font-semibold text-[#64748B]">
+                        Gmail Updates
+                      </div>
+                      <div className="mt-0.5 font-mono text-[14px] font-bold text-[#2563EB] tabular-nums">
+                        +{summary.gmailAdded} / {summary.gmailUpdated} upd
+                      </div>
                     </div>
-                  </div>
-                  <div className="px-3 py-2.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]">
-                    <div className="text-[10.5px] uppercase tracking-[0.05em] font-semibold text-[#64748B]">
-                      Gmail Updates
-                    </div>
-                    <div className="mt-0.5 font-mono text-[14px] font-bold text-[#2563EB] tabular-nums">
-                      +{summary.gmailAdded} / {summary.gmailUpdated} upd
-                    </div>
-                  </div>
-                  <div className="px-3 py-2.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]">
-                    <div className="text-[10.5px] uppercase tracking-[0.05em] font-semibold text-[#64748B]">
-                      Run Log
-                    </div>
-                    <div className="mt-0.5 text-[13px] font-semibold text-[#334155]">
-                      {summary.updatedRunLog ? 'Updated' : 'Unchanged'}
+                    <div className="px-3 py-2.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]">
+                      <div className="text-[10.5px] uppercase tracking-[0.05em] font-semibold text-[#64748B]">
+                        Run Log
+                      </div>
+                      <div className="mt-0.5 text-[13px] font-semibold text-[#334155]">
+                        {summary.updatedRunLog ? 'Updated' : 'Unchanged'}
+                      </div>
                     </div>
                   </div>
                 </div>

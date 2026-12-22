@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowDown,
@@ -30,6 +30,7 @@ import {
 import { todayIso } from '../lib/localStore';
 import { DarkDropdown, DropdownOption } from './DarkDropdown';
 import { KpiStrip } from './KpiStrip';
+import { PAGE_SIZE, PaginationBar } from './PaginationBar';
 
 type AppliedSortKey = 'default' | 'date' | 'company' | 'role' | 'location' | 'track' | 'status';
 type AppliedSortDir = 'asc' | 'desc';
@@ -59,7 +60,9 @@ export function AppliedTab({
   const [trackFilter, setTrackFilter] = useState<'All' | TrackType>('All');
   const [sortKey, setSortKey] = useState<AppliedSortKey>('default');
   const [sortDir, setSortDir] = useState<AppliedSortDir>('desc');
+  const [currentPage, setCurrentPage] = useState(1);
   const [showAdd, setShowAdd] = useState(false);
+  const tableWrapperRef = useRef<HTMLDivElement | null>(null);
 
   const [source, setSource] = useState('');
   const [company, setCompany] = useState('');
@@ -207,6 +210,29 @@ export function AppliedTab({
     });
   }, [rows, search, statusFilter, trackFilter, sortKey, sortDir]);
 
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedRows = useMemo(() => {
+    const start = (safePage - 1) * PAGE_SIZE;
+    return filtered.slice(start, start + PAGE_SIZE);
+  }, [filtered, safePage]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [search, statusFilter, trackFilter, sortKey, sortDir]);
+
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
+
+  const handlePageChange = (page: number) => {
+    const clamped = Math.min(Math.max(1, page), totalPages);
+    setCurrentPage(clamped);
+    tableWrapperRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
   const handleAddSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!company.trim() || !role.trim()) return;
@@ -241,9 +267,9 @@ export function AppliedTab({
         needsActionCount={needsActionCount}
       />
 
-      {/* Crisp Production Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-[#E2E8F0] rounded-xl px-3.5 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-        <div className="flex flex-wrap items-center gap-1 bg-[#F1F5F9] border border-[#E2E8F0] rounded-lg p-0.5">
+      {/* Crisp Responsive Toolbar */}
+      <div className="flex flex-col xl:flex-row xl:flex-wrap xl:items-center xl:justify-between gap-2.5 sm:gap-3 bg-white border border-[#E2E8F0] rounded-xl p-3 sm:px-3.5 sm:py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+        <div className="flex items-center gap-1 bg-[#F1F5F9] border border-[#E2E8F0] rounded-lg p-0.5 overflow-x-auto no-scrollbar w-full xl:w-auto">
           {(['All', ...APP_STATUSES] as Array<'All' | AppStatus>).map((st) => {
             const active = statusFilter === st;
             return (
@@ -251,7 +277,7 @@ export function AppliedTab({
                 key={st}
                 type="button"
                 onClick={() => setStatusFilter(st)}
-                className={`relative h-7 px-2.5 text-[12px] font-medium rounded-md transition-colors duration-150 cursor-pointer whitespace-nowrap active:scale-[0.98] ${
+                className={`relative h-8 sm:h-7 px-2.5 text-[12px] font-medium rounded-md transition-colors duration-150 cursor-pointer whitespace-nowrap shrink-0 active:scale-[0.98] ${
                   active ? 'text-[#1D4ED8] font-semibold' : 'text-[#475569] hover:text-[#0F172A]'
                 }`}
               >
@@ -274,40 +300,44 @@ export function AppliedTab({
           })}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 w-full xl:w-auto">
+          <div className="relative w-full sm:w-56">
             <Search className="w-3.5 h-3.5 text-[#94A3B8] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search company, role, source..."
-              className="h-9 pl-8.5 pr-3 w-56 text-[12.5px] bg-[#F8FAFC] border border-[#CBD5E1] rounded-lg text-[#0F172A] placeholder-[#94A3B8] transition-all duration-150 focus:outline-none focus:bg-white focus:border-[#2563EB] focus:ring-3 focus:ring-[#2563EB]/15"
+              className="h-10 sm:h-9 pl-8.5 pr-3 w-full text-[12.5px] bg-[#F8FAFC] border border-[#CBD5E1] rounded-lg text-[#0F172A] placeholder-[#94A3B8] transition-all duration-150 focus:outline-none focus:bg-white focus:border-[#2563EB] focus:ring-3 focus:ring-[#2563EB]/15"
             />
           </div>
 
-          <DarkDropdown
-            value={currentSortValue}
-            options={sortOptions}
-            onChange={handleSortDropdown}
-            align="right"
-            ariaLabel="Sort applications"
-            popoverWidthClass="min-w-[168px]"
-          />
+          <div className="grid grid-cols-2 sm:flex sm:items-center gap-2">
+            <DarkDropdown
+              value={currentSortValue}
+              options={sortOptions}
+              onChange={handleSortDropdown}
+              fullWidth
+              align="left"
+              ariaLabel="Sort applications"
+              popoverWidthClass="min-w-[168px]"
+            />
 
-          <DarkDropdown
-            value={trackFilter}
-            options={trackFilterOptions}
-            onChange={setTrackFilter}
-            align="right"
-            ariaLabel="Filter by track"
-            popoverWidthClass="min-w-[184px]"
-          />
+            <DarkDropdown
+              value={trackFilter}
+              options={trackFilterOptions}
+              onChange={setTrackFilter}
+              fullWidth
+              align="right"
+              ariaLabel="Filter by track"
+              popoverWidthClass="min-w-[184px]"
+            />
+          </div>
 
           <button
             type="button"
             onClick={() => setShowAdd((v) => !v)}
-            className={`h-9 inline-flex items-center gap-1.5 px-3.5 text-[12.5px] font-semibold rounded-lg active:scale-[0.98] transition-all duration-150 cursor-pointer whitespace-nowrap ${
+            className={`h-10 sm:h-9 w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 text-[12.5px] font-semibold rounded-lg active:scale-[0.98] transition-all duration-150 cursor-pointer whitespace-nowrap ${
               showAdd
                 ? 'bg-[#F1F5F9] text-[#334155] border border-[#CBD5E1] hover:bg-[#E2E8F0]'
                 : 'bg-[#2563EB] text-white shadow-[0_1px_3px_rgba(37,99,235,0.3)] hover:bg-[#1D4ED8]'
@@ -328,9 +358,9 @@ export function AppliedTab({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -6, scale: 0.99 }}
             transition={{ duration: 0.18, ease: EASE }}
-            className="grid grid-cols-1 sm:grid-cols-12 gap-3 bg-white border border-[#BFDBFE] rounded-xl p-4 items-end shadow-[0_4px_16px_rgba(37,99,235,0.06)]"
+            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 bg-white border border-[#BFDBFE] rounded-xl p-4 items-end shadow-[0_4px_16px_rgba(37,99,235,0.06)]"
           >
-            <div className="sm:col-span-2">
+            <div className="lg:col-span-2">
               <label className="block text-[11px] font-semibold text-[#475569] mb-1">
                 Track
               </label>
@@ -342,7 +372,7 @@ export function AppliedTab({
                 ariaLabel="Select application track"
               />
             </div>
-            <div className="sm:col-span-2">
+            <div className="lg:col-span-2">
               <label className="block text-[11px] font-semibold text-[#475569] mb-1">
                 Source
               </label>
@@ -354,7 +384,7 @@ export function AppliedTab({
                 className={INPUT_CLASS}
               />
             </div>
-            <div className="sm:col-span-2">
+            <div className="lg:col-span-2">
               <label className="block text-[11px] font-semibold text-[#475569] mb-1">
                 Company / Institute *
               </label>
@@ -367,7 +397,7 @@ export function AppliedTab({
                 className={INPUT_CLASS}
               />
             </div>
-            <div className="sm:col-span-3">
+            <div className="lg:col-span-3">
               <label className="block text-[11px] font-semibold text-[#475569] mb-1">
                 Role / Project *
               </label>
@@ -380,7 +410,7 @@ export function AppliedTab({
                 className={INPUT_CLASS}
               />
             </div>
-            <div className="sm:col-span-1">
+            <div className="lg:col-span-3">
               <label className="block text-[11px] font-semibold text-[#475569] mb-1">
                 Status
               </label>
@@ -394,7 +424,7 @@ export function AppliedTab({
                 popoverWidthClass="min-w-[148px]"
               />
             </div>
-            <div className="sm:col-span-2">
+            <div className="lg:col-span-2">
               <label className="block text-[11px] font-semibold text-[#475569] mb-1">
                 Date
               </label>
@@ -405,7 +435,7 @@ export function AppliedTab({
                 className={`${INPUT_CLASS} font-mono text-[11.5px]`}
               />
             </div>
-            <div className="sm:col-span-3">
+            <div className="lg:col-span-3">
               <label className="block text-[11px] font-semibold text-[#475569] mb-1">
                 Location (optional)
               </label>
@@ -417,7 +447,7 @@ export function AppliedTab({
                 className={INPUT_CLASS}
               />
             </div>
-            <div className="sm:col-span-7">
+            <div className="sm:col-span-2 lg:col-span-5">
               <label className="block text-[11px] font-semibold text-[#475569] mb-1">
                 Link (optional)
               </label>
@@ -429,10 +459,10 @@ export function AppliedTab({
                 className={`${INPUT_CLASS} font-mono`}
               />
             </div>
-            <div className="sm:col-span-2">
+            <div className="sm:col-span-2 lg:col-span-2">
               <button
                 type="submit"
-                className="w-full h-9 px-3.5 text-[12.5px] font-semibold text-white bg-[#2563EB] rounded-lg shadow-[0_1px_3px_rgba(37,99,235,0.3)] hover:bg-[#1D4ED8] active:scale-[0.98] transition-all duration-150 cursor-pointer"
+                className="w-full h-10 sm:h-9 px-3.5 text-[12.5px] font-semibold text-white bg-[#2563EB] rounded-lg shadow-[0_1px_3px_rgba(37,99,235,0.3)] hover:bg-[#1D4ED8] active:scale-[0.98] transition-all duration-150 cursor-pointer"
               >
                 Save row
               </button>
@@ -441,9 +471,148 @@ export function AppliedTab({
         )}
       </AnimatePresence>
 
-      {/* Clean Data Table — uniform stacked actions, sortable columns */}
-      <div className="bg-white border-y border-[#E2E8F0] -mx-3 sm:-mx-5">
-        <div className="overflow-x-auto md:overflow-visible">
+      {/* Responsive Applications List: native cards on mobile, full sortable table on md+ */}
+      <div ref={tableWrapperRef} className="bg-white border border-[#E2E8F0] rounded-xl md:rounded-none md:border-x-0 md:-mx-5 scroll-mt-16 overflow-visible">
+        {/* Mobile Card Feed (< md) */}
+        <div className="md:hidden divide-y divide-[#EEF2F6]">
+          {filtered.length === 0 ? (
+            <div className="py-12 px-4 text-center">
+              <div className="inline-flex flex-col items-center gap-2.5">
+                <div className="w-10 h-10 rounded-xl bg-[#EFF6FF] border border-[#BFDBFE] flex items-center justify-center text-[#2563EB]">
+                  <Inbox className="w-5 h-5 stroke-[1.7]" />
+                </div>
+                <p className="text-[13px] font-medium text-[#475569]">
+                  {rows.length === 0
+                    ? 'No applications recorded yet.'
+                    : 'No rows match your current filters.'}
+                </p>
+                {rows.length === 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => setShowAdd(true)}
+                    className="mt-1 h-10 inline-flex items-center gap-1.5 px-4 text-[13px] font-semibold text-white bg-[#2563EB] rounded-lg shadow-[0_1px_3px_rgba(37,99,235,0.3)] hover:bg-[#1D4ED8] active:scale-[0.98] transition-all cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Add first row
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearch('');
+                      setStatusFilter('All');
+                      setTrackFilter('All');
+                      setSortKey('default');
+                    }}
+                    className="mt-1 h-9 px-3.5 text-[12.5px] font-medium text-[#334155] bg-white border border-[#CBD5E1] rounded-lg hover:bg-[#F8FAFC] cursor-pointer"
+                  >
+                    Reset filters
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : (
+            paginatedRows.map((row) => {
+              const links = resolveRowLinks(row);
+              const badge = STATUS_BADGE_STYLES[row.status];
+              const trackBadge = TRACK_BADGE_STYLES[row.rowTrack];
+              const openText = links.isDirectCareerOnly
+                ? 'Career site'
+                : links.primaryLabel.replace(/^Open on\s+/i, '').trim() || 'Open';
+              return (
+                <article key={row.id} className="p-3.5 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-semibold text-[#0F172A] text-[13.5px] leading-snug truncate">
+                        {row.displayCompany}
+                      </div>
+                      <div className="text-[11.5px] font-medium text-[#64748B] truncate">
+                        {row.source}
+                      </div>
+                    </div>
+                    <span
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[11px] font-semibold shrink-0 ${trackBadge.wrap} ${trackBadge.text}`}
+                    >
+                      <span className={`w-1.5 h-1.5 rounded-full ${trackBadge.dot}`} aria-hidden="true" />
+                      {row.rowTrack}
+                    </span>
+                  </div>
+
+                  <div className="space-y-1">
+                    <h3 className="font-medium text-[#1E293B] text-[13.5px] leading-snug line-clamp-2">
+                      {row.role}
+                    </h3>
+                    {row.lastEmailSubject && (
+                      <p className="text-[11.5px] font-medium text-[#2563EB] truncate">
+                        Gmail: {row.lastEmailSubject}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11.5px] text-[#475569]">
+                    {row.loc.label && (
+                      row.loc.isRemote ? (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#ECFDF5] border border-[#A7F3D0] text-[11px] font-semibold text-[#047857]">
+                          {row.loc.label}
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 min-w-0 max-w-full">
+                          <MapPin className="w-3 h-3 text-[#94A3B8] shrink-0" />
+                          <span className="truncate">{row.loc.label}</span>
+                        </span>
+                      )
+                    )}
+                    <span className="font-mono text-[11px] text-[#64748B] tabular-nums">
+                      {formatDateDMY(row.dateApplied) || '—'}
+                    </span>
+                  </div>
+
+                  <div className="pt-0.5 flex flex-wrap items-center justify-between gap-2">
+                    <DarkDropdown
+                      value={row.status}
+                      options={statusOptions}
+                      onChange={(next) => onUpdateStatus(row.id, next)}
+                      size="xs"
+                      align="left"
+                      ariaLabel={`Status for ${row.displayCompany} ${row.role}`}
+                      popoverWidthClass="min-w-[148px]"
+                      triggerClassName={`h-9 inline-flex items-center gap-1.5 pl-3 pr-2.5 rounded-lg border text-[12px] font-semibold transition-all duration-150 cursor-pointer active:scale-[0.98] ${badge.wrap} ${badge.text}`}
+                    />
+
+                    <div className="flex items-center gap-1.5">
+                      {links.primaryUrl && (
+                        <a
+                          href={links.primaryUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className={`h-9 inline-flex items-center justify-center gap-1 px-3 text-[12px] font-semibold border rounded-lg active:scale-[0.98] ${
+                            links.isDirectCareerOnly
+                              ? 'text-[#334155] bg-[#F8FAFC] border-[#CBD5E1]'
+                              : 'text-[#1D4ED8] bg-[#EFF6FF] border-[#BFDBFE]'
+                          }`}
+                        >
+                          <span className="truncate max-w-[110px]">{openText}</span>
+                          <ExternalLink className="w-3 h-3 shrink-0" />
+                        </a>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => onDeleteRow(row.id)}
+                        aria-label={`Remove ${row.displayCompany} ${row.role}`}
+                        className="h-9 w-9 inline-flex items-center justify-center text-[#64748B] bg-white border border-[#E2E8F0] rounded-lg hover:text-[#BE123C] hover:border-[#FECDD3] hover:bg-[#FFF1F2] transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              );
+            })
+          )}
+        </div>
+
+        {/* Desktop & Tablet Table (md+) */}
+        <div className="hidden md:block overflow-x-auto lg:overflow-visible">
           <table className="w-full text-left border-collapse text-[13px] table-fixed min-w-[820px]">
             <thead className="sticky top-14 z-10 bg-[#F8FAFC]/95 backdrop-blur-md">
               <tr className="border-b border-[#E2E8F0] text-[11px] uppercase tracking-[0.05em] text-[#64748B]">
@@ -550,7 +719,7 @@ export function AppliedTab({
                   </td>
                 </tr>
               ) : (
-                filtered.map((row) => {
+                paginatedRows.map((row) => {
                   const links = resolveRowLinks(row);
                   const badge = STATUS_BADGE_STYLES[row.status];
                   const trackBadge = TRACK_BADGE_STYLES[row.rowTrack];
@@ -671,23 +840,13 @@ export function AppliedTab({
             </tbody>
           </table>
         </div>
-        <div className="px-4 py-2.5 border-t border-[#E2E8F0] bg-[#F8FAFC] text-[11.5px] font-mono text-[#64748B] flex items-center justify-between tabular-nums">
-          <span>
-            Showing {filtered.length} of {rows.length} applications
-          </span>
-          <div className="flex items-center gap-3">
-            {sortKey !== 'default' && (
-              <button
-                type="button"
-                onClick={() => setSortKey('default')}
-                className="text-[#2563EB] hover:text-[#1D4ED8] font-sans font-semibold cursor-pointer"
-              >
-                Reset sort
-              </button>
-            )}
-            <span>Background Gmail updates sync via GitHub Actions</span>
-          </div>
-        </div>
+        <PaginationBar
+          currentPage={safePage}
+          totalItems={filtered.length}
+          onPageChange={handlePageChange}
+          itemLabel="applications"
+          onResetSort={sortKey !== 'default' ? () => setSortKey('default') : undefined}
+        />
       </div>
     </div>
   );
