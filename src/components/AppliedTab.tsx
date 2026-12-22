@@ -2,15 +2,14 @@ import { useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ExternalLink, Inbox, Plus, Search, Trash2, X } from 'lucide-react';
 import {
-  APP_CATEGORIES,
   APP_STATUSES,
-  AppCategory,
   AppStatus,
   AppliedRow,
-  CATEGORY_BADGE_STYLES,
-  CATEGORY_LABELS,
   STATUS_BADGE_STYLES,
-  normalizeCategory,
+  TRACK_BADGE_STYLES,
+  TRACK_TYPES,
+  TrackType,
+  normalizeTrack,
   sanitizeExternalUrl,
 } from '../types';
 import { todayIso } from '../lib/localStore';
@@ -28,7 +27,7 @@ interface AppliedTabProps {
 const EASE = [0.22, 1, 0.36, 1] as const;
 
 const INPUT_CLASS =
-  'w-full h-8 px-2.5 text-[12px] bg-[#0E0E10] border border-white/[0.09] rounded-md text-[#F4F4F5] placeholder-[#5C5C63] transition-all duration-150 focus:outline-none focus:border-white/[0.24] focus:ring-2 focus:ring-white/10';
+  'w-full h-9 px-3 text-[12.5px] bg-[#F8FAFC] border border-[#CBD5E1] rounded-lg text-[#0F172A] placeholder-[#94A3B8] transition-all duration-150 focus:outline-none focus:bg-white focus:border-[#2563EB] focus:ring-3 focus:ring-[#2563EB]/15';
 
 export function AppliedTab({
   rows,
@@ -39,13 +38,13 @@ export function AppliedTab({
 }: AppliedTabProps) {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<AppStatus | 'All'>('All');
-  const [categoryFilter, setCategoryFilter] = useState<'All' | AppCategory>('All');
+  const [trackFilter, setTrackFilter] = useState<'All' | TrackType>('All');
   const [showAdd, setShowAdd] = useState(false);
 
   const [source, setSource] = useState('');
   const [company, setCompany] = useState('');
   const [role, setRole] = useState('');
-  const [category, setCategory] = useState<AppCategory>('Internship');
+  const [track, setTrack] = useState<TrackType>('Intern');
   const [dateApplied, setDateApplied] = useState(todayIso());
   const [status, setStatus] = useState<AppStatus>('Applied');
   const [url, setUrl] = useState('');
@@ -57,30 +56,36 @@ export function AppliedTab({
     return map;
   }, [rows]);
 
-  const categoryCounts = useMemo(() => {
+  const trackCounts = useMemo(() => {
     const map: Record<string, number> = { All: rows.length };
-    for (const c of APP_CATEGORIES) map[c] = 0;
+    for (const t of TRACK_TYPES) map[t] = 0;
     for (const r of rows) {
-      const cat = normalizeCategory(r.category);
-      map[cat] = (map[cat] || 0) + 1;
+      const tr = normalizeTrack(r.category, r.role, r.notes || '');
+      map[tr] = (map[tr] || 0) + 1;
     }
     return map;
   }, [rows]);
 
-  const categoryFilterOptions: Array<DropdownOption<'All' | AppCategory>> = useMemo(
+  const trackFilterOptions: Array<DropdownOption<'All' | TrackType>> = useMemo(
     () => [
-      { value: 'All', label: 'All Categories', count: categoryCounts.All },
-      ...APP_CATEGORIES.map((c) => ({
-        value: c,
-        label: CATEGORY_LABELS[c],
-        count: categoryCounts[c] ?? 0,
+      { value: 'All', label: 'All Tracks', count: trackCounts.All },
+      ...TRACK_TYPES.map((t) => ({
+        value: t,
+        label: t,
+        dotClass: TRACK_BADGE_STYLES[t].dot,
+        count: trackCounts[t] ?? 0,
       })),
     ],
-    [categoryCounts]
+    [trackCounts]
   );
 
-  const categoryFormOptions: Array<DropdownOption<AppCategory>> = useMemo(
-    () => APP_CATEGORIES.map((c) => ({ value: c, label: c })),
+  const trackFormOptions: Array<DropdownOption<TrackType>> = useMemo(
+    () =>
+      TRACK_TYPES.map((t) => ({
+        value: t,
+        label: t,
+        dotClass: TRACK_BADGE_STYLES[t].dot,
+      })),
     []
   );
 
@@ -99,15 +104,15 @@ export function AppliedTab({
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return rows.filter((r) => {
-      const rowCategory = normalizeCategory(r.category);
+      const rowTrack = normalizeTrack(r.category, r.role, r.notes || '');
       if (statusFilter !== 'All' && r.status !== statusFilter) return false;
-      if (categoryFilter !== 'All' && rowCategory !== categoryFilter) return false;
+      if (trackFilter !== 'All' && rowTrack !== trackFilter) return false;
       if (!q) return true;
-      return `${r.source} ${r.company} ${r.role} ${rowCategory} ${r.notes || ''}`
+      return `${r.source} ${r.company} ${r.role} ${rowTrack} ${r.notes || ''}`
         .toLowerCase()
         .includes(q);
     });
-  }, [rows, search, statusFilter, categoryFilter]);
+  }, [rows, search, statusFilter, trackFilter]);
 
   const handleAddSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -116,7 +121,7 @@ export function AppliedTab({
       source: source.trim() || 'Manual',
       company: company.trim(),
       role: role.trim(),
-      category,
+      category: track,
       dateApplied: dateApplied || todayIso(),
       status,
       url: sanitizeExternalUrl(url),
@@ -125,7 +130,7 @@ export function AppliedTab({
     setSource('');
     setCompany('');
     setRole('');
-    setCategory('Internship');
+    setTrack('Intern');
     setDateApplied(todayIso());
     setStatus('Applied');
     setUrl('');
@@ -133,17 +138,16 @@ export function AppliedTab({
   };
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       <KpiStrip
         totalApplied={rows.length}
         activeInterviewsAssessments={activeInterviewsAssessments}
         needsActionCount={needsActionCount}
       />
 
-      {/* Compact Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 bg-[#161619] border border-white/[0.07] rounded-lg px-3 py-2">
-        {/* Status Filter Pills with sliding active indicator */}
-        <div className="flex flex-wrap items-center gap-0.5">
+      {/* Crisp Production Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-[#E2E8F0] rounded-xl px-3.5 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+        <div className="flex flex-wrap items-center gap-1 bg-[#F1F5F9] border border-[#E2E8F0] rounded-lg p-0.5">
           {(['All', ...APP_STATUSES] as Array<'All' | AppStatus>).map((st) => {
             const active = statusFilter === st;
             return (
@@ -151,21 +155,21 @@ export function AppliedTab({
                 key={st}
                 type="button"
                 onClick={() => setStatusFilter(st)}
-                className={`relative h-7 px-2.5 text-[11.5px] font-medium rounded-md transition-colors duration-150 cursor-pointer whitespace-nowrap active:scale-[0.98] ${
-                  active ? 'text-[#F4F4F5]' : 'text-[#8E8E93] hover:text-[#D4D4D8]'
+                className={`relative h-7 px-2.5 text-[12px] font-medium rounded-md transition-colors duration-150 cursor-pointer whitespace-nowrap active:scale-[0.98] ${
+                  active ? 'text-[#1D4ED8] font-semibold' : 'text-[#475569] hover:text-[#0F172A]'
                 }`}
               >
                 {active && (
                   <motion.span
                     layoutId="applied-status-pill"
                     transition={{ duration: 0.18, ease: EASE }}
-                    className="absolute inset-0 rounded-md bg-white/[0.08] border border-white/[0.08]"
+                    className="absolute inset-0 rounded-md bg-white border border-[#E2E8F0] shadow-[0_1px_2px_rgba(15,23,42,0.06)]"
                     aria-hidden="true"
                   />
                 )}
                 <span className="relative z-10 inline-flex items-center gap-1.5 tabular-nums">
                   {st}
-                  <span className={`font-mono text-[10.5px] ${active ? 'text-[#A1A1AA]' : 'text-[#5C5C63]'}`}>
+                  <span className={`font-mono text-[10.5px] ${active ? 'text-[#2563EB]' : 'text-[#94A3B8]'}`}>
                     {statusCounts[st] ?? 0}
                   </span>
                 </span>
@@ -174,32 +178,35 @@ export function AppliedTab({
           })}
         </div>
 
-        {/* Right Toolbar Controls: Search, Custom Category Dropdown, + Add row */}
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative">
-            <Search className="w-3.5 h-3.5 text-[#5C5C63] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-3.5 h-3.5 text-[#94A3B8] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search company, role, source..."
-              className="h-8 pl-8 pr-2.5 w-52 text-[12px] bg-[#0E0E10] border border-white/[0.09] rounded-md text-[#F4F4F5] placeholder-[#5C5C63] transition-all duration-150 focus:outline-none focus:border-white/[0.24] focus:ring-2 focus:ring-white/10"
+              className="h-9 pl-8.5 pr-3 w-56 text-[12.5px] bg-[#F8FAFC] border border-[#CBD5E1] rounded-lg text-[#0F172A] placeholder-[#94A3B8] transition-all duration-150 focus:outline-none focus:bg-white focus:border-[#2563EB] focus:ring-3 focus:ring-[#2563EB]/15"
             />
           </div>
 
           <DarkDropdown
-            value={categoryFilter}
-            options={categoryFilterOptions}
-            onChange={setCategoryFilter}
+            value={trackFilter}
+            options={trackFilterOptions}
+            onChange={setTrackFilter}
             align="right"
-            ariaLabel="Filter by category"
-            popoverWidthClass="min-w-[200px]"
+            ariaLabel="Filter by track"
+            popoverWidthClass="min-w-[184px]"
           />
 
           <button
             type="button"
             onClick={() => setShowAdd((v) => !v)}
-            className="h-8 inline-flex items-center gap-1.5 px-3 text-[12px] font-medium text-[#0E0E10] bg-[#F4F4F5] rounded-md hover:bg-white active:scale-[0.98] transition-all duration-150 cursor-pointer whitespace-nowrap"
+            className={`h-9 inline-flex items-center gap-1.5 px-3.5 text-[12.5px] font-semibold rounded-lg active:scale-[0.98] transition-all duration-150 cursor-pointer whitespace-nowrap ${
+              showAdd
+                ? 'bg-[#F1F5F9] text-[#334155] border border-[#CBD5E1] hover:bg-[#E2E8F0]'
+                : 'bg-[#2563EB] text-white shadow-[0_1px_3px_rgba(37,99,235,0.3)] hover:bg-[#1D4ED8]'
+            }`}
           >
             {showAdd ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
             {showAdd ? 'Close' : 'Add row'}
@@ -216,22 +223,22 @@ export function AppliedTab({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -6, scale: 0.99 }}
             transition={{ duration: 0.18, ease: EASE }}
-            className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 bg-[#161619] border border-white/[0.09] rounded-lg p-3.5 items-end"
+            className="grid grid-cols-1 sm:grid-cols-12 gap-3 bg-white border border-[#BFDBFE] rounded-xl p-4 items-end shadow-[0_4px_16px_rgba(37,99,235,0.06)]"
           >
             <div className="sm:col-span-2">
-              <label className="block text-[10.5px] font-medium text-[#8E8E93] mb-1">
-                Category
+              <label className="block text-[11px] font-semibold text-[#475569] mb-1">
+                Track
               </label>
               <DarkDropdown
-                value={category}
-                options={categoryFormOptions}
-                onChange={setCategory}
+                value={track}
+                options={trackFormOptions}
+                onChange={setTrack}
                 fullWidth
-                ariaLabel="Select application category"
+                ariaLabel="Select application track"
               />
             </div>
             <div className="sm:col-span-2">
-              <label className="block text-[10.5px] font-medium text-[#8E8E93] mb-1">
+              <label className="block text-[11px] font-semibold text-[#475569] mb-1">
                 Source
               </label>
               <input
@@ -243,7 +250,7 @@ export function AppliedTab({
               />
             </div>
             <div className="sm:col-span-2">
-              <label className="block text-[10.5px] font-medium text-[#8E8E93] mb-1">
+              <label className="block text-[11px] font-semibold text-[#475569] mb-1">
                 Company / Institute *
               </label>
               <input
@@ -256,7 +263,7 @@ export function AppliedTab({
               />
             </div>
             <div className="sm:col-span-3">
-              <label className="block text-[10.5px] font-medium text-[#8E8E93] mb-1">
+              <label className="block text-[11px] font-semibold text-[#475569] mb-1">
                 Role / Project *
               </label>
               <input
@@ -269,7 +276,7 @@ export function AppliedTab({
               />
             </div>
             <div className="sm:col-span-1">
-              <label className="block text-[10.5px] font-medium text-[#8E8E93] mb-1">
+              <label className="block text-[11px] font-semibold text-[#475569] mb-1">
                 Status
               </label>
               <DarkDropdown
@@ -283,18 +290,18 @@ export function AppliedTab({
               />
             </div>
             <div className="sm:col-span-2">
-              <label className="block text-[10.5px] font-medium text-[#8E8E93] mb-1">
+              <label className="block text-[11px] font-semibold text-[#475569] mb-1">
                 Date
               </label>
               <input
                 type="date"
                 value={dateApplied}
                 onChange={(e) => setDateApplied(e.target.value)}
-                className={`${INPUT_CLASS} font-mono text-[11px]`}
+                className={`${INPUT_CLASS} font-mono text-[11.5px]`}
               />
             </div>
             <div className="sm:col-span-10">
-              <label className="block text-[10.5px] font-medium text-[#8E8E93] mb-1">
+              <label className="block text-[11px] font-semibold text-[#475569] mb-1">
                 Link (optional)
               </label>
               <input
@@ -308,7 +315,7 @@ export function AppliedTab({
             <div className="sm:col-span-2">
               <button
                 type="submit"
-                className="w-full h-8 px-3 text-[12px] font-medium text-[#0E0E10] bg-[#F4F4F5] rounded-md hover:bg-white active:scale-[0.98] transition-all duration-150 cursor-pointer"
+                className="w-full h-9 px-3.5 text-[12.5px] font-semibold text-white bg-[#2563EB] rounded-lg shadow-[0_1px_3px_rgba(37,99,235,0.3)] hover:bg-[#1D4ED8] active:scale-[0.98] transition-all duration-150 cursor-pointer"
               >
                 Save row
               </button>
@@ -317,31 +324,31 @@ export function AppliedTab({
         )}
       </AnimatePresence>
 
-      {/* Editorial Table */}
-      <div className="bg-[#161619] border border-white/[0.07] rounded-lg overflow-hidden">
-        <div className="overflow-x-auto max-h-[calc(100vh-228px)] overflow-y-auto">
-          <table className="w-full text-left border-collapse text-[12.5px]">
-            <thead className="sticky top-0 z-10 bg-[#161619]/92 backdrop-blur-md">
-              <tr className="border-b border-white/[0.07] text-[10.5px] uppercase tracking-[0.06em] text-[#8E8E93]">
-                <th className="py-2.5 px-4 font-medium w-28">Source</th>
-                <th className="py-2.5 px-4 font-medium">Company / Institute</th>
-                <th className="py-2.5 px-4 font-medium">Role / Project</th>
-                <th className="py-2.5 px-4 font-medium w-28">Category</th>
-                <th className="py-2.5 px-4 font-medium w-28">Date</th>
-                <th className="py-2.5 px-4 font-medium w-36">Status</th>
-                <th className="py-2.5 px-4 font-medium w-20 text-right">Link</th>
-                <th className="py-2.5 px-3 font-medium w-10 text-center" aria-label="Delete" />
+      {/* Clean Data Table */}
+      <div className="bg-white border border-[#E2E8F0] rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+        <div className="overflow-x-auto max-h-[calc(100vh-248px)] overflow-y-auto">
+          <table className="w-full text-left border-collapse text-[13px]">
+            <thead className="sticky top-0 z-10 bg-[#F8FAFC]/95 backdrop-blur-md">
+              <tr className="border-b border-[#E2E8F0] text-[11px] uppercase tracking-[0.05em] text-[#64748B]">
+                <th className="py-2.5 px-4 font-semibold w-28">Source</th>
+                <th className="py-2.5 px-4 font-semibold">Company / Institute</th>
+                <th className="py-2.5 px-4 font-semibold">Role / Project</th>
+                <th className="py-2.5 px-4 font-semibold w-28">Track</th>
+                <th className="py-2.5 px-4 font-semibold w-28">Date</th>
+                <th className="py-2.5 px-4 font-semibold w-36">Status</th>
+                <th className="py-2.5 px-4 font-semibold w-20 text-right">Link</th>
+                <th className="py-2.5 px-3 font-semibold w-10 text-center" aria-label="Delete" />
               </tr>
             </thead>
-            <tbody className="divide-y divide-white/[0.05]">
+            <tbody className="divide-y divide-[#F1F5F9]">
               {filtered.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="py-16 px-4 text-center">
                     <div className="inline-flex flex-col items-center gap-2.5">
-                      <div className="w-9 h-9 rounded-lg bg-white/[0.03] border border-white/[0.07] flex items-center justify-center text-[#5C5C63]">
-                        <Inbox className="w-4 h-4 stroke-[1.5]" />
+                      <div className="w-10 h-10 rounded-xl bg-[#EFF6FF] border border-[#BFDBFE] flex items-center justify-center text-[#2563EB]">
+                        <Inbox className="w-5 h-5 stroke-[1.7]" />
                       </div>
-                      <p className="text-[12.5px] text-[#8E8E93]">
+                      <p className="text-[13px] font-medium text-[#475569]">
                         {rows.length === 0
                           ? 'No applications recorded yet.'
                           : 'No rows match your current filters.'}
@@ -350,7 +357,7 @@ export function AppliedTab({
                         <button
                           type="button"
                           onClick={() => setShowAdd(true)}
-                          className="mt-0.5 h-8 inline-flex items-center gap-1.5 px-3 text-[12px] font-medium text-[#0E0E10] bg-[#F4F4F5] rounded-md hover:bg-white active:scale-[0.98] transition-all cursor-pointer"
+                          className="mt-1 h-9 inline-flex items-center gap-1.5 px-4 text-[12.5px] font-semibold text-white bg-[#2563EB] rounded-lg shadow-[0_1px_3px_rgba(37,99,235,0.3)] hover:bg-[#1D4ED8] active:scale-[0.98] transition-all cursor-pointer"
                         >
                           <Plus className="w-3.5 h-3.5" />
                           Add first row
@@ -361,9 +368,9 @@ export function AppliedTab({
                           onClick={() => {
                             setSearch('');
                             setStatusFilter('All');
-                            setCategoryFilter('All');
+                            setTrackFilter('All');
                           }}
-                          className="mt-0.5 h-7 px-2.5 text-[11.5px] font-medium text-[#D4D4D8] border border-white/[0.10] rounded-md hover:bg-white/[0.05] active:scale-[0.98] transition-all cursor-pointer"
+                          className="mt-1 h-8 px-3 text-[12px] font-medium text-[#334155] bg-white border border-[#CBD5E1] rounded-lg hover:bg-[#F8FAFC] active:scale-[0.98] transition-all cursor-pointer"
                         >
                           Reset filters
                         </button>
@@ -375,21 +382,24 @@ export function AppliedTab({
                 filtered.map((row) => {
                   const href = sanitizeExternalUrl(row.url);
                   const badge = STATUS_BADGE_STYLES[row.status];
-                  const rowCat = normalizeCategory(row.category);
+                  const rowTrack = normalizeTrack(row.category, row.role, row.notes || '');
+                  const trackBadge = TRACK_BADGE_STYLES[rowTrack];
                   return (
                     <tr
                       key={row.id}
-                      className="hover:bg-white/[0.03] transition-colors duration-100"
+                      className="hover:bg-[#F8FAFC] transition-colors duration-100"
                     >
-                      <td className="py-2.5 px-4 text-[#8E8E93] whitespace-nowrap">{row.source}</td>
-                      <td className="py-2.5 px-4 font-medium text-[#F4F4F5] max-w-[230px] truncate">
+                      <td className="py-2.5 px-4 text-[#64748B] whitespace-nowrap font-medium text-[12.5px]">
+                        {row.source}
+                      </td>
+                      <td className="py-2.5 px-4 font-semibold text-[#0F172A] max-w-[230px] truncate">
                         {row.company}
                       </td>
-                      <td className="py-2.5 px-4 text-[#D4D4D8] max-w-[330px] truncate">
+                      <td className="py-2.5 px-4 text-[#334155] max-w-[330px] truncate">
                         {row.role}
                         {row.lastEmailSubject && (
                           <span
-                            className="ml-2 inline-flex items-center px-1.5 py-0.5 rounded bg-white/[0.05] border border-white/[0.07] text-[10px] font-mono text-[#8E8E93]"
+                            className="ml-2 inline-flex items-center px-1.5 py-0.5 rounded bg-[#EFF6FF] border border-[#BFDBFE] text-[10px] font-mono text-[#2563EB]"
                             title={row.lastEmailSubject}
                           >
                             mail
@@ -398,12 +408,13 @@ export function AppliedTab({
                       </td>
                       <td className="py-2 px-4 whitespace-nowrap">
                         <span
-                          className={`inline-flex items-center px-2 py-0.5 rounded-full border text-[11px] font-medium ${CATEGORY_BADGE_STYLES[rowCat]}`}
+                          className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border text-[11px] font-semibold ${trackBadge.wrap} ${trackBadge.text}`}
                         >
-                          {rowCat}
+                          <span className={`w-1.5 h-1.5 rounded-full ${trackBadge.dot}`} aria-hidden="true" />
+                          {rowTrack}
                         </span>
                       </td>
-                      <td className="py-2.5 px-4 font-mono tabular-nums text-[11.5px] text-[#8E8E93] whitespace-nowrap">
+                      <td className="py-2.5 px-4 font-mono tabular-nums text-[11.5px] text-[#64748B] whitespace-nowrap">
                         {row.dateApplied || '—'}
                       </td>
                       <td className="py-1.5 px-4 whitespace-nowrap">
@@ -415,7 +426,7 @@ export function AppliedTab({
                           align="left"
                           ariaLabel={`Status for ${row.company} ${row.role}`}
                           popoverWidthClass="min-w-[144px]"
-                          triggerClassName={`h-6 inline-flex items-center gap-1.5 pl-2 pr-1.5 rounded-full border text-[11px] font-medium transition-all duration-150 cursor-pointer active:scale-[0.98] ${badge.wrap} ${badge.text}`}
+                          triggerClassName={`h-6.5 inline-flex items-center gap-1.5 pl-2.5 pr-2 rounded-full border text-[11px] font-semibold transition-all duration-150 cursor-pointer active:scale-[0.98] hover:brightness-97 ${badge.wrap} ${badge.text}`}
                         />
                       </td>
                       <td className="py-2 px-4 text-right whitespace-nowrap">
@@ -424,13 +435,13 @@ export function AppliedTab({
                             href={href}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="h-6 inline-flex items-center gap-1 px-2 text-[11px] font-medium text-[#A1A1AA] border border-white/[0.08] rounded-md hover:text-[#F4F4F5] hover:border-white/[0.16] hover:bg-white/[0.04] active:scale-[0.98] transition-all"
+                            className="h-7 inline-flex items-center gap-1 px-2.5 text-[11.5px] font-medium text-[#2563EB] bg-[#EFF6FF] border border-[#BFDBFE] rounded-md hover:bg-[#2563EB] hover:text-white hover:border-[#2563EB] active:scale-[0.98] transition-all"
                           >
                             Open
                             <ExternalLink className="w-2.5 h-2.5" />
                           </a>
                         ) : (
-                          <span className="text-[#5C5C63] font-mono">—</span>
+                          <span className="text-[#CBD5E1] font-mono">—</span>
                         )}
                       </td>
                       <td className="py-2 px-3 text-center">
@@ -438,7 +449,7 @@ export function AppliedTab({
                           type="button"
                           onClick={() => onDeleteRow(row.id)}
                           aria-label={`Remove ${row.company} ${row.role}`}
-                          className="p-1 text-[#5C5C63] hover:text-[#D4A6AC] transition-colors cursor-pointer"
+                          className="p-1.5 rounded-md text-[#94A3B8] hover:text-[#E11D48] hover:bg-[#FFF1F2] transition-colors cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -450,7 +461,7 @@ export function AppliedTab({
             </tbody>
           </table>
         </div>
-        <div className="px-4 py-2 border-t border-white/[0.07] bg-[#0E0E10]/50 text-[11px] font-mono text-[#5C5C63] flex items-center justify-between tabular-nums">
+        <div className="px-4 py-2.5 border-t border-[#E2E8F0] bg-[#F8FAFC] text-[11.5px] font-mono text-[#64748B] flex items-center justify-between tabular-nums">
           <span>
             {filtered.length} of {rows.length} applications
           </span>

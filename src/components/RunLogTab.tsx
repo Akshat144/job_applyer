@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Check, Copy, FileJson, Loader2, Mail, RotateCcw } from 'lucide-react';
+import { Check, Clock, Copy, FileJson, Loader2, Mail, RotateCcw } from 'lucide-react';
 import {
   ApiKeyEntry,
   ApiProvider,
@@ -7,6 +7,7 @@ import {
   KeySwitchEvent,
   PROVIDER_META,
   RunLogData,
+  formatLocalDateTime,
   formatMaskedKeyLabel,
 } from '../types';
 import { KeyPoolPanel } from './KeyPoolPanel';
@@ -19,6 +20,7 @@ interface RunLogTabProps {
   appliedCount: number;
   needsActionCount: number;
   lastFeedSyncText: string;
+  lastSyncedAt?: string;
   gmailEmail: string;
   gmailConnected: boolean;
   isSyncingGmail: boolean;
@@ -44,6 +46,7 @@ export function RunLogTab({
   appliedCount,
   needsActionCount,
   lastFeedSyncText,
+  lastSyncedAt,
   gmailEmail,
   gmailConnected,
   isSyncingGmail,
@@ -74,10 +77,10 @@ export function RunLogTab({
 
   const keyStatusDot =
     activeKeysCount > 0
-      ? 'bg-[#7BB09B]'
+      ? 'bg-[#059669]'
       : coolingKeysCount > 0
-        ? 'bg-[#C4A874]'
-        : 'bg-[#636369]';
+        ? 'bg-[#D97706]'
+        : 'bg-[#94A3B8]';
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -146,14 +149,49 @@ export function RunLogTab({
     setTimeout(() => setCopiedDigest(false), 1800);
   };
 
+  const lastScanRaw = runLog?.updatedAt || runLog?.runDate || '';
+  const lastScanFormatted = lastScanRaw ? formatLocalDateTime(lastScanRaw) : 'No scan recorded yet';
+  const lastManualSyncFormatted = lastSyncedAt ? formatLocalDateTime(lastSyncedAt) : 'Not synced yet';
+
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
+      {/* Prominent Last Scan Date & Time Row */}
+      <div className="bg-white border border-[#BFDBFE] rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-[0_1px_3px_rgba(37,99,235,0.06)]">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-8 h-8 rounded-lg bg-[#EFF6FF] border border-[#BFDBFE] flex items-center justify-center text-[#2563EB] shrink-0">
+            <Clock className="w-4 h-4" />
+          </div>
+          <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 min-w-0">
+            <span className="text-[11px] uppercase tracking-[0.06em] font-semibold text-[#2563EB]">
+              Last Scan
+            </span>
+            <span className="font-mono text-[13.5px] font-semibold text-[#0F172A] tabular-nums">
+              {lastScanFormatted}
+            </span>
+            {runLog?.sourceLabel && (
+              <span className="text-[11.5px] text-[#64748B] truncate">
+                · {runLog.sourceLabel}
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 text-[11.5px] font-mono tabular-nums">
+          <span className="text-[#64748B] uppercase tracking-[0.05em] text-[10.5px] font-sans font-semibold">
+            Last Manual Sync
+          </span>
+          <span className="px-2 py-0.5 rounded-md bg-[#F1F5F9] border border-[#E2E8F0] text-[#334155] font-medium">
+            {lastManualSyncFormatted}
+          </span>
+        </div>
+      </div>
+
       {/* Dedicated System & Sync Status Home */}
-      <section className="bg-[#161619] border border-white/[0.07] rounded-lg overflow-hidden">
-        <div className="px-4 py-2.5 border-b border-white/[0.07] flex flex-wrap items-center justify-between gap-2">
+      <section className="bg-white border border-[#E2E8F0] rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+        <div className="px-4 py-3 border-b border-[#E2E8F0] flex flex-wrap items-center justify-between gap-2 bg-[#F8FAFC]/60">
           <div>
-            <h2 className="text-[13px] font-semibold text-[#F4F4F5]">System &amp; Sync Status</h2>
-            <p className="text-[11px] font-mono text-[#5C5C63]">
+            <h2 className="text-[13.5px] font-bold text-[#0F172A]">System &amp; Sync Status</h2>
+            <p className="text-[11.5px] text-[#64748B]">
               API keys, feed sync, call counters, and optional read-only Gmail sync
             </p>
           </div>
@@ -163,7 +201,7 @@ export function RunLogTab({
               disabled={isSyncingGmail}
               onClick={() => void onScanGmail()}
               title="Optional read-only Gmail sync: last 14 days, keyword-filtered in JS, 1 batched call via Key Pool"
-              className="h-8 inline-flex items-center gap-1.5 px-3 text-[12px] font-medium text-[#0E0E10] bg-[#F4F4F5] rounded-md hover:bg-white disabled:opacity-60 active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
+              className="h-9 inline-flex items-center gap-1.5 px-3.5 text-[12.5px] font-semibold text-white bg-[#2563EB] rounded-lg shadow-[0_1px_3px_rgba(37,99,235,0.3)] hover:bg-[#1D4ED8] disabled:opacity-60 active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
             >
               {isSyncingGmail ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -177,7 +215,7 @@ export function RunLogTab({
               <button
                 type="button"
                 onClick={() => void onDisconnectGmail()}
-                className="h-8 px-2.5 text-[11.5px] font-medium text-[#8E8E93] border border-white/[0.08] rounded-md hover:text-[#F4F4F5] hover:bg-white/[0.04] active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
+                className="h-9 px-3 text-[12px] font-medium text-[#475569] bg-white border border-[#CBD5E1] rounded-lg hover:text-[#BE123C] hover:border-[#FECDD3] hover:bg-[#FFF1F2] active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
                 title={gmailEmail}
               >
                 Disconnect Gmail
@@ -186,56 +224,56 @@ export function RunLogTab({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-white/[0.07]">
-          <div className="px-4 py-3 flex items-center justify-between gap-2">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#E2E8F0]">
+          <div className="px-4 py-3.5 flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <div className="text-[11px] font-medium text-[#8E8E93]">API Keys Active</div>
-              <div className="text-[10.5px] font-mono text-[#5C5C63] truncate">
+              <div className="text-[11.5px] font-semibold text-[#475569]">API Keys Active</div>
+              <div className="text-[11px] font-mono text-[#64748B] truncate">
                 {coolingKeysCount > 0 ? `${coolingKeysCount} cooling down` : 'Gemini → Groq → OR'}
               </div>
             </div>
-            <span className="inline-flex items-center gap-1.5 font-mono text-[14px] font-semibold text-[#F4F4F5] tabular-nums shrink-0">
-              <span className={`w-1.5 h-1.5 rounded-full ${keyStatusDot}`} aria-hidden="true" />
+            <span className="inline-flex items-center gap-1.5 font-mono text-[15px] font-semibold text-[#0F172A] tabular-nums shrink-0">
+              <span className={`w-2 h-2 rounded-full ${keyStatusDot}`} aria-hidden="true" />
               {activeKeysCount}/{apiKeys.length}
             </span>
           </div>
 
-          <div className="px-4 py-3 flex items-center justify-between gap-2">
+          <div className="px-4 py-3.5 flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <div className="text-[11px] font-medium text-[#8E8E93]">jobs.json Feed</div>
-              <div className="text-[10.5px] font-mono text-[#5C5C63] truncate">
+              <div className="text-[11.5px] font-semibold text-[#475569]">jobs.json Feed</div>
+              <div className="text-[11px] font-mono text-[#64748B] truncate">
                 {lastFeedSyncText}
               </div>
             </div>
-            <span className="font-mono text-[11.5px] text-[#D4D4D8] shrink-0">
+            <span className="font-mono text-[12px] font-semibold text-[#334155] shrink-0">
               {runLog ? runLog.runDate.slice(0, 10) : 'Local'}
             </span>
           </div>
 
-          <div className="px-4 py-3 flex items-center justify-between gap-2">
+          <div className="px-4 py-3.5 flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <div className="text-[11px] font-medium text-[#8E8E93]">API Calls Today</div>
-              <div className="text-[10.5px] font-mono text-[#5C5C63] tabular-nums">
+              <div className="text-[11.5px] font-semibold text-[#475569]">API Calls Today</div>
+              <div className="text-[11px] font-mono text-[#64748B] tabular-nums">
                 Pool {poolCallsToday} · Search {geminiUsage.searchCalls}
               </div>
             </div>
-            <span className="font-mono text-[14px] font-semibold text-[#F4F4F5] tabular-nums shrink-0">
+            <span className="font-mono text-[15px] font-semibold text-[#2563EB] tabular-nums shrink-0">
               {poolCallsToday + geminiUsage.searchCalls}
             </span>
           </div>
 
-          <div className="px-4 py-3 flex items-center justify-between gap-2">
+          <div className="px-4 py-3.5 flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <div className="text-[11px] font-medium text-[#8E8E93]">Gmail Inbox</div>
-              <div className="text-[10.5px] font-mono text-[#5C5C63] truncate">
+              <div className="text-[11.5px] font-semibold text-[#475569]">Gmail Inbox</div>
+              <div className="text-[11px] font-mono text-[#64748B] truncate">
                 {gmailConnected ? gmailEmail || 'Connected (read-only)' : 'Optional · not connected'}
               </div>
             </div>
             <span
-              className={`inline-flex items-center px-2 py-0.5 rounded-full border text-[10.5px] font-medium shrink-0 ${
+              className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-[11px] font-semibold shrink-0 ${
                 gmailConnected
-                  ? 'bg-[#6B9E8A]/14 border-[#6B9E8A]/25 text-[#A6CFC0]'
-                  : 'bg-white/[0.04] border-white/[0.08] text-[#8E8E93]'
+                  ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#047857]'
+                  : 'bg-[#F1F5F9] border-[#CBD5E1] text-[#64748B]'
               }`}
             >
               {gmailConnected ? 'Connected' : 'Idle'}
@@ -244,26 +282,26 @@ export function RunLogTab({
         </div>
 
         {gmailMessage && (
-          <div className="px-4 py-2 border-t border-white/[0.07] bg-[#0E0E10]/60 text-[11.5px] font-mono text-[#A1A1AA]">
+          <div className="px-4 py-2.5 border-t border-[#E2E8F0] bg-[#EFF6FF] text-[12px] font-medium text-[#1E40AF]">
             {gmailMessage}
           </div>
         )}
       </section>
 
       {/* Compact Log Actions + Inline Run Stats */}
-      <div className="flex flex-wrap items-center justify-between gap-2 bg-[#161619] border border-white/[0.07] rounded-lg px-4 py-2">
-        <div className="text-[11.5px] font-mono text-[#8E8E93] tabular-nums flex flex-wrap items-center gap-x-4 gap-y-1">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 bg-white border border-[#E2E8F0] rounded-xl px-4 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+        <div className="text-[12px] font-mono text-[#64748B] tabular-nums flex flex-wrap items-center gap-x-5 gap-y-1">
           <span>
-            Scanned <strong className="text-[#F4F4F5] font-semibold">{totalScanned}</strong>
+            Scanned <strong className="text-[#0F172A] font-semibold">{totalScanned}</strong>
           </span>
           <span>
-            Auto <strong className="text-[#A6CFC0] font-semibold">{totalAutoSubmitted}</strong>
+            Auto <strong className="text-[#047857] font-semibold">{totalAutoSubmitted}</strong>
           </span>
           <span>
-            Needs Action <strong className="text-[#D6BE93] font-semibold">{totalNeedsAction}</strong>
+            Needs Action <strong className="text-[#B45309] font-semibold">{totalNeedsAction}</strong>
           </span>
           <span>
-            Skipped <strong className="text-[#D4A6AC] font-semibold">{totalSkipped}</strong>
+            Skipped <strong className="text-[#BE123C] font-semibold">{totalSkipped}</strong>
           </span>
         </div>
 
@@ -278,15 +316,15 @@ export function RunLogTab({
           <button
             type="button"
             onClick={() => fileRef.current?.click()}
-            className="h-8 inline-flex items-center gap-1.5 px-2.5 text-[12px] font-medium text-[#E4E4E7] bg-transparent border border-white/[0.10] rounded-md hover:bg-white/[0.05] hover:border-white/[0.18] active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
+            className="h-8.5 inline-flex items-center gap-1.5 px-3 text-[12px] font-semibold text-[#334155] bg-white border border-[#CBD5E1] rounded-lg hover:bg-[#F8FAFC] hover:border-[#94A3B8] active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
           >
-            <FileJson className="w-3.5 h-3.5" />
+            <FileJson className="w-3.5 h-3.5 text-[#2563EB]" />
             Import run_log.json
           </button>
           <button
             type="button"
             onClick={onResetGeminiCounter}
-            className="h-8 inline-flex items-center gap-1.5 px-2.5 text-[12px] font-medium text-[#8E8E93] bg-transparent border border-white/[0.08] rounded-md hover:text-[#F4F4F5] hover:bg-white/[0.04] active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
+            className="h-8.5 inline-flex items-center gap-1.5 px-3 text-[12px] font-medium text-[#64748B] bg-white border border-[#E2E8F0] rounded-lg hover:text-[#0F172A] hover:bg-[#F8FAFC] active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             Reset Counter
@@ -294,7 +332,7 @@ export function RunLogTab({
           <button
             type="button"
             onClick={() => void handleCopyDigest()}
-            className="h-8 inline-flex items-center gap-1.5 px-3 text-[12px] font-medium text-[#0E0E10] bg-[#F4F4F5] rounded-md hover:bg-white active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
+            className="h-8.5 inline-flex items-center gap-1.5 px-3.5 text-[12px] font-semibold text-white bg-[#059669] rounded-lg shadow-[0_1px_2px_rgba(5,150,105,0.28)] hover:bg-[#047857] active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
           >
             {copiedDigest ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
             {copiedDigest ? 'Copied Digest' : 'Copy Digest'}
@@ -314,41 +352,41 @@ export function RunLogTab({
       />
 
       {/* Key Failover / Rotation Switch Log */}
-      <div className="bg-[#161619] border border-white/[0.07] rounded-lg overflow-hidden">
-        <div className="px-4 py-2.5 border-b border-white/[0.07] flex items-center justify-between gap-2">
-          <span className="text-[11px] font-medium uppercase tracking-[0.06em] text-[#8E8E93]">
+      <div className="bg-white border border-[#E2E8F0] rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+        <div className="px-4 py-2.5 border-b border-[#E2E8F0] bg-[#F8FAFC]/60 flex items-center justify-between gap-2">
+          <span className="text-[11px] font-semibold uppercase tracking-[0.05em] text-[#475569]">
             Key Rotation / Failover Switches
-            <span className="ml-2 font-mono text-[#5C5C63] tabular-nums">{keySwitches.length}</span>
+            <span className="ml-2 font-mono text-[#64748B] tabular-nums">{keySwitches.length}</span>
           </span>
           {keySwitches.length > 0 && (
             <button
               type="button"
               onClick={onClearSwitches}
-              className="text-[11px] text-[#5C5C63] hover:text-[#F4F4F5] transition-colors cursor-pointer"
+              className="text-[11.5px] font-medium text-[#64748B] hover:text-[#BE123C] transition-colors cursor-pointer"
             >
               Clear log
             </button>
           )}
         </div>
         {keySwitches.length === 0 ? (
-          <div className="px-4 py-7 text-center text-[12px] text-[#5C5C63]">
+          <div className="px-4 py-7 text-center text-[12.5px] text-[#64748B]">
             No key switches recorded. Failovers triggered by HTTP 429, auth errors, or CORS/network issues will appear here.
           </div>
         ) : (
-          <ul className="divide-y divide-white/[0.05] font-mono text-[11.5px]">
+          <ul className="divide-y divide-[#F1F5F9] font-mono text-[12px]">
             {keySwitches.map((sw, i) => (
               <li
                 key={`${sw.timestamp}-${i}`}
-                className="px-4 py-2 flex flex-wrap items-center gap-2.5 hover:bg-white/[0.03] transition-colors"
+                className="px-4 py-2.5 flex flex-wrap items-center gap-2.5 hover:bg-[#F8FAFC] transition-colors"
               >
-                <span className="text-[#5C5C63] tabular-nums shrink-0">{sw.timestamp}</span>
-                <span className="px-2 py-0.5 rounded-full bg-white/[0.05] border border-white/[0.07] font-sans text-[10.5px] font-medium text-[#D4D4D8]">
+                <span className="text-[#64748B] tabular-nums shrink-0">{sw.timestamp}</span>
+                <span className="px-2 py-0.5 rounded-full bg-[#EFF6FF] border border-[#BFDBFE] font-sans text-[11px] font-semibold text-[#1D4ED8]">
                   {sw.task}
                 </span>
-                <span className="text-[#D6BE93]">{sw.fromKey}</span>
-                <span className="text-[#5C5C63]" aria-hidden="true">→</span>
-                <span className="text-[#F4F4F5]">{sw.toKey}</span>
-                <span className="ml-auto inline-flex items-center px-2 py-0.5 rounded-full bg-[#A86B72]/14 border border-[#A86B72]/25 text-[10.5px] text-[#D4A6AC]">
+                <span className="text-[#B45309] font-medium">{sw.fromKey}</span>
+                <span className="text-[#94A3B8]" aria-hidden="true">→</span>
+                <span className="text-[#0F172A] font-semibold">{sw.toKey}</span>
+                <span className="ml-auto inline-flex items-center px-2 py-0.5 rounded-full bg-[#FFF1F2] border border-[#FECDD3] text-[11px] font-medium text-[#BE123C]">
                   {sw.reason}
                 </span>
               </li>
@@ -358,38 +396,38 @@ export function RunLogTab({
       </div>
 
       {/* Per-Platform Breakdown */}
-      <div className="bg-[#161619] border border-white/[0.07] rounded-lg overflow-hidden">
-        <div className="px-4 py-2.5 border-b border-white/[0.07] text-[11px] font-medium uppercase tracking-[0.06em] text-[#8E8E93]">
+      <div className="bg-white border border-[#E2E8F0] rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+        <div className="px-4 py-2.5 border-b border-[#E2E8F0] bg-[#F8FAFC]/60 text-[11px] font-semibold uppercase tracking-[0.05em] text-[#475569]">
           Platform Breakdown
         </div>
         <div className="overflow-x-auto max-h-80 overflow-y-auto">
           <table className="w-full text-left border-collapse text-[12.5px]">
-            <thead className="sticky top-0 z-10 bg-[#161619]/92 backdrop-blur-md">
-              <tr className="border-b border-white/[0.07] text-[10.5px] uppercase tracking-[0.06em] text-[#8E8E93]">
-                <th className="py-2.5 px-4 font-medium">Platform</th>
-                <th className="py-2.5 px-4 font-medium text-right">Scanned</th>
-                <th className="py-2.5 px-4 font-medium text-right">Auto-Submitted</th>
-                <th className="py-2.5 px-4 font-medium text-right">Needs Action</th>
-                <th className="py-2.5 px-4 font-medium text-right">Skipped</th>
-                <th className="py-2.5 px-4 font-medium">Notes</th>
+            <thead className="sticky top-0 z-10 bg-[#F8FAFC]/95 backdrop-blur-md">
+              <tr className="border-b border-[#E2E8F0] text-[11px] uppercase tracking-[0.05em] text-[#64748B]">
+                <th className="py-2.5 px-4 font-semibold">Platform</th>
+                <th className="py-2.5 px-4 font-semibold text-right">Scanned</th>
+                <th className="py-2.5 px-4 font-semibold text-right">Auto-Submitted</th>
+                <th className="py-2.5 px-4 font-semibold text-right">Needs Action</th>
+                <th className="py-2.5 px-4 font-semibold text-right">Skipped</th>
+                <th className="py-2.5 px-4 font-semibold">Notes</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-white/[0.05] font-mono text-[12px] tabular-nums">
+            <tbody className="divide-y divide-[#F1F5F9] font-mono text-[12px] tabular-nums">
               {platforms.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-10 px-4 text-center font-sans text-[#5C5C63]">
+                  <td colSpan={6} className="py-10 px-4 text-center font-sans text-[#64748B]">
                     Run &ldquo;Search Free APIs&rdquo; in Needs Action or import a run_log.json file to populate platform stats.
                   </td>
                 </tr>
               ) : (
                 platforms.map((p, idx) => (
-                  <tr key={`${p.platform}-${idx}`} className="hover:bg-white/[0.03] transition-colors">
-                    <td className="py-2 px-4 font-sans font-medium text-[#F4F4F5]">{p.platform}</td>
-                    <td className="py-2 px-4 text-right text-[#D4D4D8]">{p.scanned}</td>
-                    <td className="py-2 px-4 text-right text-[#A6CFC0]">{p.autoSubmitted}</td>
-                    <td className="py-2 px-4 text-right text-[#D6BE93]">{p.needsAction}</td>
-                    <td className="py-2 px-4 text-right text-[#D4A6AC]">{p.skipped}</td>
-                    <td className="py-2 px-4 font-sans text-[12px] text-[#8E8E93]">{p.notes || '—'}</td>
+                  <tr key={`${p.platform}-${idx}`} className="hover:bg-[#F8FAFC] transition-colors">
+                    <td className="py-2.5 px-4 font-sans font-semibold text-[#0F172A]">{p.platform}</td>
+                    <td className="py-2.5 px-4 text-right text-[#334155]">{p.scanned}</td>
+                    <td className="py-2.5 px-4 text-right text-[#047857] font-semibold">{p.autoSubmitted}</td>
+                    <td className="py-2.5 px-4 text-right text-[#B45309] font-semibold">{p.needsAction}</td>
+                    <td className="py-2.5 px-4 text-right text-[#BE123C] font-semibold">{p.skipped}</td>
+                    <td className="py-2.5 px-4 font-sans text-[12px] text-[#64748B]">{p.notes || '—'}</td>
                   </tr>
                 ))
               )}
@@ -399,24 +437,24 @@ export function RunLogTab({
       </div>
 
       {/* Blocked / Skipped Sites Log */}
-      <div className="bg-[#161619] border border-white/[0.07] rounded-lg overflow-hidden">
-        <div className="px-4 py-2.5 border-b border-white/[0.07] text-[11px] font-medium uppercase tracking-[0.06em] text-[#8E8E93]">
+      <div className="bg-white border border-[#E2E8F0] rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+        <div className="px-4 py-2.5 border-b border-[#E2E8F0] bg-[#F8FAFC]/60 text-[11px] font-semibold uppercase tracking-[0.05em] text-[#475569]">
           Skipped / Blocked Sites (429 Rate Limits, CAPTCHAs, Login Walls)
         </div>
         {!runLog?.blockedEvents?.length ? (
-          <div className="px-4 py-7 text-center text-[12px] text-[#5C5C63]">
+          <div className="px-4 py-7 text-center text-[12.5px] text-[#64748B]">
             No blocked or skipped sites logged.
           </div>
         ) : (
-          <ul className="divide-y divide-white/[0.05] font-mono text-[11.5px]">
+          <ul className="divide-y divide-[#F1F5F9] font-mono text-[12px]">
             {runLog.blockedEvents.map((ev, i) => (
               <li
                 key={`${ev.site}-${i}`}
-                className="px-4 py-2 flex flex-wrap items-center gap-3 hover:bg-white/[0.03] transition-colors"
+                className="px-4 py-2.5 flex flex-wrap items-center gap-3 hover:bg-[#F8FAFC] transition-colors"
               >
-                <span className="text-[#5C5C63] tabular-nums shrink-0">{ev.timestamp}</span>
-                <span className="text-[#F4F4F5] font-medium">{ev.site}</span>
-                <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#A86B72]/14 border border-[#A86B72]/25 text-[10.5px] text-[#D4A6AC]">
+                <span className="text-[#64748B] tabular-nums shrink-0">{ev.timestamp}</span>
+                <span className="text-[#0F172A] font-semibold">{ev.site}</span>
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#FFF1F2] border border-[#FECDD3] text-[11px] font-medium text-[#BE123C]">
                   {ev.reason}
                 </span>
               </li>

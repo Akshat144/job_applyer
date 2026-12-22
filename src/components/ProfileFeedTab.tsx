@@ -1,20 +1,32 @@
 import { useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   Check,
+  ChevronDown,
   Database,
+  Download,
   FileJson,
+  FileText,
+  KeyRound,
   Loader2,
   Plus,
   RefreshCw,
+  RotateCcw,
+  SlidersHorizontal,
   Trash2,
   Upload,
+  User,
+  X,
 } from 'lucide-react';
 import {
   ApiKeyEntry,
   ApiProvider,
+  DEFAULT_EXCLUDE_KEYWORDS,
   FeedConfig,
+  KeywordRules,
   PlatformLink,
   StudentProfile,
+  formatLocalDateTime,
   sanitizeExternalUrl,
 } from '../types';
 import { parseResumeFileLocally } from '../lib/resumeParser';
@@ -24,10 +36,12 @@ interface ProfileFeedTabProps {
   profile: StudentProfile;
   platforms: PlatformLink[];
   feedConfig: FeedConfig;
+  keywordRules: KeywordRules;
   apiKeys: ApiKeyEntry[];
   isSyncingFeed: boolean;
   feedStatus: string | null;
   onSaveProfile: (next: StudentProfile) => void;
+  onSaveKeywordRules: (next: KeywordRules) => void;
   onAddPlatformUrl: (rawUrl: string) => { ok: boolean; error?: string };
   onDeletePlatform: (id: string) => void;
   onSaveFeedConfig: (next: FeedConfig) => void;
@@ -42,17 +56,214 @@ interface ProfileFeedTabProps {
   onNotify?: (message: string, tone?: 'success' | 'warning' | 'error' | 'neutral') => void;
 }
 
+type SubTabKey = 'profile' | 'feed' | 'keys';
+
+const EASE = [0.22, 1, 0.36, 1] as const;
+
 const INPUT_CLASS =
-  'w-full h-8 px-2.5 text-[12px] font-mono bg-[#0E0E10] border border-white/[0.09] rounded-md text-[#F4F4F5] placeholder-[#5C5C63] transition-all duration-150 focus:outline-none focus:border-white/[0.24] focus:ring-2 focus:ring-white/10';
+  'w-full h-9 px-3 text-[12.5px] font-mono bg-[#F8FAFC] border border-[#CBD5E1] rounded-lg text-[#0F172A] placeholder-[#94A3B8] transition-all duration-150 focus:outline-none focus:bg-white focus:border-[#2563EB] focus:ring-3 focus:ring-[#2563EB]/15';
+
+interface KeywordChipEditorProps {
+  title: string;
+  subtitle: string;
+  placeholder: string;
+  keywords: string[];
+  tone: 'include' | 'exclude';
+  onChange: (next: string[]) => void;
+  onReset?: () => void;
+}
+
+function KeywordChipEditor({
+  title,
+  subtitle,
+  placeholder,
+  keywords,
+  tone,
+  onChange,
+  onReset,
+}: KeywordChipEditorProps) {
+  const [draft, setDraft] = useState('');
+
+  const addDraft = (raw: string) => {
+    const incoming = raw
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (!incoming.length) return;
+    const seen = new Set(keywords.map((k) => k.toLowerCase()));
+    const merged = [...keywords];
+    for (const term of incoming) {
+      if (!seen.has(term.toLowerCase())) {
+        seen.add(term.toLowerCase());
+        merged.push(term);
+      }
+    }
+    onChange(merged);
+    setDraft('');
+  };
+
+  const removeKeyword = (target: string) => {
+    onChange(keywords.filter((k) => k !== target));
+  };
+
+  const chipStyle =
+    tone === 'exclude'
+      ? 'bg-[#FFF1F2] border-[#FECDD3] text-[#BE123C]'
+      : 'bg-[#ECFDF5] border-[#A7F3D0] text-[#047857]';
+
+  const btnStyle =
+    tone === 'exclude'
+      ? 'text-[#BE123C] bg-[#FFF1F2] border-[#FECDD3] hover:bg-[#FFE4E6]'
+      : 'text-[#047857] bg-[#ECFDF5] border-[#A7F3D0] hover:bg-[#D1FAE5]';
+
+  return (
+    <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-3">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <div className="flex items-center gap-2">
+            <h3 className="text-[13px] font-bold text-[#0F172A]">{title}</h3>
+            <span className="font-mono text-[11px] font-semibold text-[#64748B] tabular-nums">
+              {keywords.length}
+            </span>
+          </div>
+          <p className="text-[11.5px] text-[#64748B]">{subtitle}</p>
+        </div>
+        {onReset && (
+          <button
+            type="button"
+            onClick={onReset}
+            className="h-7 inline-flex items-center gap-1 px-2.5 text-[11.5px] font-medium text-[#475569] bg-white border border-[#CBD5E1] rounded-md hover:bg-[#F1F5F9] active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
+          >
+            <RotateCcw className="w-3 h-3" />
+            Reset defaults
+          </button>
+        )}
+      </div>
+
+      <div className="flex items-center gap-2">
+        <input
+          type="text"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ',') {
+              e.preventDefault();
+              addDraft(draft);
+            }
+          }}
+          placeholder={placeholder}
+          className={`${INPUT_CLASS} flex-1 min-w-0 font-sans text-[12.5px] bg-white`}
+        />
+        <button
+          type="button"
+          onClick={() => addDraft(draft)}
+          className={`h-9 inline-flex items-center gap-1 px-3.5 text-[12.5px] font-semibold border rounded-lg active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap ${btnStyle}`}
+        >
+          <Plus className="w-3.5 h-3.5" />
+          Add
+        </button>
+      </div>
+
+      {keywords.length === 0 ? (
+        <div className="text-[11.5px] text-[#64748B] py-1">
+          {tone === 'include'
+            ? 'No include keywords set yet. Searches return all relevant tech opportunities.'
+            : 'No exclude keywords active.'}
+        </div>
+      ) : (
+        <div className="flex flex-wrap gap-1.5 pt-0.5">
+          {keywords.map((kw) => (
+            <span
+              key={kw}
+              className={`inline-flex items-center gap-1 pl-2.5 pr-1.5 py-0.5 rounded-full border text-[11.5px] font-semibold ${chipStyle}`}
+            >
+              <span>{kw}</span>
+              <button
+                type="button"
+                onClick={() => removeKeyword(kw)}
+                aria-label={`Remove keyword ${kw}`}
+                className="p-0.5 rounded-full hover:bg-black/5 transition-colors cursor-pointer"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+interface AccordionSectionProps {
+  title: string;
+  subtitle: string;
+  countLabel?: string;
+  open: boolean;
+  onToggle: () => void;
+  children: React.ReactNode;
+}
+
+function AccordionSection({
+  title,
+  subtitle,
+  countLabel,
+  open,
+  onToggle,
+  children,
+}: AccordionSectionProps) {
+  return (
+    <section className="bg-white border border-[#E2E8F0] rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={open}
+        className="w-full px-5 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[#F8FAFC] transition-colors cursor-pointer"
+      >
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <h3 className="text-[13.5px] font-bold text-[#0F172A]">{title}</h3>
+            {countLabel && (
+              <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#EFF6FF] border border-[#BFDBFE] font-mono text-[10.5px] font-semibold text-[#1D4ED8] tabular-nums">
+                {countLabel}
+              </span>
+            )}
+          </div>
+          <p className="text-[11.5px] text-[#64748B] truncate">{subtitle}</p>
+        </div>
+        <ChevronDown
+          className={`w-4 h-4 text-[#64748B] shrink-0 transition-transform duration-150 ${
+            open ? 'rotate-180 text-[#2563EB]' : ''
+          }`}
+        />
+      </button>
+
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.18, ease: EASE }}
+            className="overflow-hidden border-t border-[#E2E8F0]"
+          >
+            <div className="p-5 space-y-3 bg-[#F8FAFC]/40">{children}</div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </section>
+  );
+}
 
 export function ProfileFeedTab({
   profile,
   platforms,
   feedConfig,
+  keywordRules,
   apiKeys,
   isSyncingFeed,
   feedStatus,
   onSaveProfile,
+  onSaveKeywordRules,
   onAddPlatformUrl,
   onDeletePlatform,
   onSaveFeedConfig,
@@ -68,6 +279,11 @@ export function ProfileFeedTab({
 }: ProfileFeedTabProps) {
   const resumeInputRef = useRef<HTMLInputElement>(null);
   const jsonInputRef = useRef<HTMLInputElement>(null);
+
+  const [subTab, setSubTab] = useState<SubTabKey>('profile');
+  const [showResumeText, setShowResumeText] = useState(false);
+  const [showCustomPlatforms, setShowCustomPlatforms] = useState(false);
+  const [showAtsSlugs, setShowAtsSlugs] = useState(false);
 
   const [parsing, setParsing] = useState(false);
   const [draggingResume, setDraggingResume] = useState(false);
@@ -154,359 +370,556 @@ export function ProfileFeedTab({
     onNotify?.('Custom platform board added.', 'success');
   };
 
+  const handleExportKeywordsJson = () => {
+    const blob = new Blob([JSON.stringify(keywordRules, null, 2) + '\n'], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'keywords.json';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    onNotify?.('Exported keywords.json — place it next to scraper.py in your repo.', 'success');
+  };
+
+  const subTabs: Array<{ key: SubTabKey; label: string; icon: React.ReactNode; meta?: string }> = [
+    {
+      key: 'profile',
+      label: 'Profile & Resume',
+      icon: <User className="w-3.5 h-3.5" />,
+      meta: profile.resumeFileName ? 'Ready' : undefined,
+    },
+    {
+      key: 'feed',
+      label: 'Feed & Keywords',
+      icon: <SlidersHorizontal className="w-3.5 h-3.5" />,
+      meta: `${keywordRules.exclude.length} excl`,
+    },
+    {
+      key: 'keys',
+      label: 'API Keys & Platforms',
+      icon: <KeyRound className="w-3.5 h-3.5" />,
+      meta: `${apiKeys.filter((k) => k.enabled).length} keys`,
+    },
+  ];
+
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        {/* Left: Client-Side Resume Parser & Student Profile */}
-        <section className="lg:col-span-7 bg-[#161619] border border-white/[0.07] rounded-lg p-4 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] pb-3">
-            <div>
-              <h2 className="text-[13px] font-semibold text-[#F4F4F5]">
-                Student Profile &amp; Local Resume Parser
-              </h2>
-              <p className="text-[11px] font-mono text-[#5C5C63]">
-                pdfjs-dist (PDF) + mammoth (DOCX) · runs 100% in browser · 0 tokens
-              </p>
-            </div>
-            {savedFlash && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#6B9E8A]/14 border border-[#6B9E8A]/25 text-[11px] font-medium text-[#A6CFC0]">
-                <Check className="w-3 h-3" /> Saved
-              </span>
-            )}
-          </div>
+      {/* Clean Sub-View Navigation */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div
+          role="tablist"
+          aria-label="Profile and Feed sections"
+          className="inline-flex flex-wrap items-center gap-1 bg-white border border-[#E2E8F0] rounded-xl p-1 shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+        >
+          {subTabs.map((t) => {
+            const active = subTab === t.key;
+            return (
+              <button
+                key={t.key}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setSubTab(t.key)}
+                className={`relative h-8 px-3.5 text-[12.5px] font-semibold rounded-lg transition-colors duration-150 cursor-pointer whitespace-nowrap active:scale-[0.98] ${
+                  active ? 'text-[#1D4ED8]' : 'text-[#475569] hover:text-[#0F172A]'
+                }`}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="profile-subtab-pill"
+                    transition={{ duration: 0.18, ease: EASE }}
+                    className="absolute inset-0 rounded-lg bg-[#EFF6FF] border border-[#BFDBFE]"
+                    aria-hidden="true"
+                  />
+                )}
+                <span className="relative z-10 inline-flex items-center gap-1.5">
+                  {t.icon}
+                  <span>{t.label}</span>
+                  {t.meta && (
+                    <span
+                      className={`font-mono text-[10.5px] tabular-nums hidden sm:inline ${
+                        active ? 'text-[#2563EB]' : 'text-[#94A3B8]'
+                      }`}
+                    >
+                      {t.meta}
+                    </span>
+                  )}
+                </span>
+              </button>
+            );
+          })}
+        </div>
 
-          {/* Dashed Resume Dropzone */}
-          <div
-            onDragOver={(e) => {
-              e.preventDefault();
-              setDraggingResume(true);
-            }}
-            onDragLeave={() => setDraggingResume(false)}
-            onDrop={handleResumeDrop}
-            onClick={() => resumeInputRef.current?.click()}
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                resumeInputRef.current?.click();
-              }
-            }}
-            className={`group rounded-lg border border-dashed px-4 py-4 flex flex-wrap items-center justify-between gap-3 cursor-pointer active:scale-[0.995] transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-white/15 ${
-              draggingResume
-                ? 'border-white/40 bg-white/[0.06]'
-                : 'border-white/[0.12] bg-[#0E0E10]/55 hover:border-white/[0.24] hover:bg-white/[0.03]'
-            }`}
-          >
-            <input
-              ref={resumeInputRef}
-              type="file"
-              accept=".pdf,.docx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-              onChange={handleResumeFile}
-              className="hidden"
-            />
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-8 h-8 rounded-md bg-white/[0.04] border border-white/[0.08] flex items-center justify-center text-[#8E8E93] group-hover:text-[#F4F4F5] transition-colors shrink-0">
-                {parsing ? (
-                  <Loader2 className="w-4 h-4 animate-spin text-[#F4F4F5]" />
-                ) : (
-                  <Upload className="w-4 h-4" />
+        {savedFlash && (
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#ECFDF5] border border-[#A7F3D0] text-[11.5px] font-semibold text-[#047857]">
+            <Check className="w-3.5 h-3.5" /> Saved locally
+          </span>
+        )}
+      </div>
+
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={subTab}
+          initial={{ opacity: 0, y: 4 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -3 }}
+          transition={{ duration: 0.15, ease: EASE }}
+          className="space-y-4"
+        >
+          {/* SUB-TAB 1: PROFILE & RESUME */}
+          {subTab === 'profile' && (
+            <section className="bg-white border border-[#E2E8F0] rounded-xl p-5 space-y-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] pb-3">
+                <div>
+                  <h2 className="text-[14px] font-bold text-[#0F172A]">
+                    Student Profile &amp; Local Resume Parser
+                  </h2>
+                  <p className="text-[12px] text-[#64748B]">
+                    pdfjs-dist (PDF) + mammoth (DOCX) · runs 100% in your browser with 0 tokens
+                  </p>
+                </div>
+                {profile.updatedAt && (
+                  <span className="text-[11.5px] font-mono text-[#64748B] tabular-nums">
+                    Updated {formatLocalDateTime(profile.updatedAt)}
+                  </span>
                 )}
               </div>
-              <div className="min-w-0">
-                <div className="text-[12.5px] font-medium text-[#F4F4F5] truncate">
-                  {parsing
-                    ? 'Parsing resume locally...'
-                    : profile.resumeFileName
-                      ? `Loaded: ${profile.resumeFileName}`
-                      : 'Drop PDF, DOCX, or TXT resume here'}
+
+              {/* Resume Dropzone */}
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDraggingResume(true);
+                }}
+                onDragLeave={() => setDraggingResume(false)}
+                onDrop={handleResumeDrop}
+                onClick={() => resumeInputRef.current?.click()}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    resumeInputRef.current?.click();
+                  }
+                }}
+                className={`group rounded-xl border-2 border-dashed px-5 py-5 flex flex-wrap items-center justify-between gap-3 cursor-pointer active:scale-[0.995] transition-all duration-150 focus:outline-none focus:ring-3 focus:ring-[#2563EB]/20 ${
+                  draggingResume
+                    ? 'border-[#2563EB] bg-[#EFF6FF]'
+                    : 'border-[#CBD5E1] bg-[#F8FAFC] hover:border-[#2563EB] hover:bg-[#EFF6FF]/45'
+                }`}
+              >
+                <input
+                  ref={resumeInputRef}
+                  type="file"
+                  accept=".pdf,.docx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                  onChange={handleResumeFile}
+                  className="hidden"
+                />
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-[#EFF6FF] border border-[#BFDBFE] flex items-center justify-center text-[#2563EB] shrink-0">
+                    {parsing ? (
+                      <Loader2 className="w-4.5 h-4.5 animate-spin" />
+                    ) : (
+                      <Upload className="w-4.5 h-4.5" />
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-[13.5px] font-bold text-[#0F172A] truncate">
+                      {parsing
+                        ? 'Parsing resume locally...'
+                        : profile.resumeFileName
+                          ? `Loaded: ${profile.resumeFileName}`
+                          : 'Drop PDF, DOCX, or TXT resume here'}
+                    </div>
+                    <div className="text-[12px] text-[#64748B]">
+                      Click to browse · auto-extracts contact, college, CGPA, skills, and links
+                    </div>
+                  </div>
                 </div>
-                <div className="text-[11px] font-mono text-[#5C5C63]">
-                  Click to browse · extracts fields locally into localStorage
-                </div>
+                <span className="h-8 inline-flex items-center px-3.5 text-[12px] font-semibold text-white bg-[#2563EB] rounded-lg shadow-[0_1px_2px_rgba(37,99,235,0.28)] group-hover:bg-[#1D4ED8] transition-all whitespace-nowrap">
+                  Browse file
+                </span>
               </div>
-            </div>
-            <span className="h-7 inline-flex items-center px-2.5 text-[11px] font-medium text-[#E4E4E7] bg-white/[0.05] border border-white/[0.10] rounded-md group-hover:bg-[#F4F4F5] group-hover:text-[#0E0E10] transition-all whitespace-nowrap">
-              Browse file
-            </span>
-          </div>
 
-          {parseNotice && (
-            <div className="px-3 py-1.5 bg-[#6B9E8A]/12 border border-[#6B9E8A]/25 rounded-md text-[11.5px] font-mono text-[#A6CFC0]">
-              {parseNotice}
-            </div>
-          )}
-          {parseError && (
-            <div className="px-3 py-1.5 bg-[#A86B72]/12 border border-[#A86B72]/25 rounded-md text-[11.5px] font-mono text-[#D4A6AC]">
-              {parseError}
-            </div>
-          )}
+              {parseNotice && (
+                <div className="px-3.5 py-2 bg-[#ECFDF5] border border-[#A7F3D0] rounded-lg text-[12px] font-medium text-[#047857]">
+                  {parseNotice}
+                </div>
+              )}
+              {parseError && (
+                <div className="px-3.5 py-2 bg-[#FFF1F2] border border-[#FECDD3] rounded-lg text-[12px] font-medium text-[#BE123C]">
+                  {parseError}
+                </div>
+              )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            {[
-              { key: 'fullName', label: 'Full Name', placeholder: 'Your name' },
-              { key: 'email', label: 'Email', placeholder: 'you@college.edu' },
-              { key: 'phone', label: 'Phone', placeholder: '+91 98xxxxxxxx' },
-              { key: 'location', label: 'Location', placeholder: 'City, Country' },
-              { key: 'college', label: 'College / Institute', placeholder: 'IIT / NIT / University' },
-              { key: 'branch', label: 'Branch / Major', placeholder: 'Computer Science & Engineering' },
-              { key: 'graduationYear', label: 'Graduation Year', placeholder: '2027' },
-              { key: 'cgpa', label: 'CGPA / GPA', placeholder: '8.9 / 10' },
-              { key: 'githubUrl', label: 'GitHub URL', placeholder: 'https://github.com/...' },
-              { key: 'linkedinUrl', label: 'LinkedIn URL', placeholder: 'https://linkedin.com/in/...' },
-              { key: 'portfolioUrl', label: 'Portfolio URL', placeholder: 'https://...' },
-              { key: 'workAuthorization', label: 'Work Auth', placeholder: 'Authorized in India / Remote' },
-            ].map((f) => (
-              <div key={f.key}>
-                <label className="block text-[10.5px] font-medium text-[#8E8E93] mb-1">
-                  {f.label}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                {[
+                  { key: 'fullName', label: 'Full Name', placeholder: 'Your name' },
+                  { key: 'email', label: 'Email', placeholder: 'you@college.edu' },
+                  { key: 'phone', label: 'Phone', placeholder: '+91 98xxxxxxxx' },
+                  { key: 'location', label: 'Location', placeholder: 'City, Country' },
+                  { key: 'college', label: 'College / Institute', placeholder: 'IIT / NIT / University' },
+                  { key: 'branch', label: 'Branch / Major', placeholder: 'Computer Science & Engineering' },
+                  { key: 'graduationYear', label: 'Graduation Year', placeholder: '2027' },
+                  { key: 'cgpa', label: 'CGPA / GPA', placeholder: '8.9 / 10' },
+                  { key: 'workAuthorization', label: 'Work Auth', placeholder: 'Authorized in India / Remote' },
+                  { key: 'githubUrl', label: 'GitHub URL', placeholder: 'https://github.com/...' },
+                  { key: 'linkedinUrl', label: 'LinkedIn URL', placeholder: 'https://linkedin.com/in/...' },
+                  { key: 'portfolioUrl', label: 'Portfolio URL', placeholder: 'https://...' },
+                ].map((f) => (
+                  <div key={f.key}>
+                    <label className="block text-[11.5px] font-semibold text-[#475569] mb-1">
+                      {f.label}
+                    </label>
+                    <input
+                      type="text"
+                      value={String(profile[f.key as keyof StudentProfile] || '')}
+                      onChange={(e) =>
+                        updateField(f.key as keyof StudentProfile, e.target.value)
+                      }
+                      placeholder={f.placeholder}
+                      className={INPUT_CLASS}
+                    />
+                  </div>
+                ))}
+              </div>
+
+              <div>
+                <label className="block text-[11.5px] font-semibold text-[#475569] mb-1">
+                  Skills (comma-separated)
                 </label>
                 <input
                   type="text"
-                  value={String(profile[f.key as keyof StudentProfile] || '')}
-                  onChange={(e) =>
-                    updateField(f.key as keyof StudentProfile, e.target.value)
-                  }
-                  placeholder={f.placeholder}
+                  value={profile.skills}
+                  onChange={(e) => updateField('skills', e.target.value)}
+                  placeholder="Python, C++, PyTorch, React, FastAPI, SQL"
                   className={INPUT_CLASS}
                 />
               </div>
-            ))}
-          </div>
 
-          <div>
-            <label className="block text-[10.5px] font-medium text-[#8E8E93] mb-1">
-              Skills (comma-separated)
-            </label>
-            <input
-              type="text"
-              value={profile.skills}
-              onChange={(e) => updateField('skills', e.target.value)}
-              placeholder="Python, C++, PyTorch, React, FastAPI, SQL"
-              className={INPUT_CLASS}
-            />
-          </div>
-
-          <div>
-            <div className="flex items-center justify-between mb-1">
-              <label className="text-[10.5px] font-medium text-[#8E8E93]">
-                Extracted Resume Text (stored locally)
-              </label>
-              <span className="text-[10.5px] font-mono text-[#5C5C63] tabular-nums">
-                {profile.resumeFileName ? `${profile.resumeFileName} · ` : ''}
-                {profile.resumeText.length.toLocaleString()} chars
-              </span>
-            </div>
-            <textarea
-              value={profile.resumeText}
-              onChange={(e) => updateField('resumeText', e.target.value)}
-              rows={7}
-              placeholder="Upload a PDF/DOCX/TXT above or paste plain text..."
-              className="w-full px-2.5 py-2 text-[11.5px] font-mono leading-relaxed bg-[#0E0E10] border border-white/[0.09] rounded-md text-[#D4D4D8] placeholder-[#5C5C63] transition-all duration-150 focus:outline-none focus:border-white/[0.24] focus:ring-2 focus:ring-white/10"
-            />
-          </div>
-        </section>
-
-        {/* Right: Background Feed URL + Custom Platform Input + Public Board Slugs */}
-        <div className="lg:col-span-5 space-y-4">
-          {/* Background jobs.json Feed */}
-          <section className="bg-[#161619] border border-white/[0.07] rounded-lg p-4 space-y-3">
-            <div className="border-b border-white/[0.07] pb-2.5">
-              <h2 className="text-[13px] font-semibold text-[#F4F4F5]">Background jobs.json Feed</h2>
-              <p className="text-[11px] font-mono text-[#5C5C63]">
-                Point to a raw GitHub JSON updated by GitHub Actions, or upload locally.
-              </p>
-            </div>
-
-            <div className="p-3 rounded-lg border border-dashed border-white/[0.11] bg-[#0E0E10]/55 space-y-2.5 transition-colors focus-within:border-white/[0.24]">
-              <div>
-                <label className="block text-[10.5px] font-medium text-[#8E8E93] mb-1">
-                  jobs.json Feed URL
-                </label>
-                <input
-                  type="url"
-                  value={feedConfig.feedUrl}
-                  onChange={(e) => onSaveFeedConfig({ ...feedConfig, feedUrl: e.target.value })}
-                  placeholder="https://raw.githubusercontent.com/user/repo/main/jobs.json"
-                  className={`${INPUT_CLASS} text-[11.5px]`}
-                />
-              </div>
-
-              <div>
-                <label className="block text-[10.5px] font-medium text-[#8E8E93] mb-1">
-                  Optional run_log.json URL
-                </label>
-                <input
-                  type="url"
-                  value={feedConfig.runLogUrl}
-                  onChange={(e) => onSaveFeedConfig({ ...feedConfig, runLogUrl: e.target.value })}
-                  placeholder="https://raw.githubusercontent.com/user/repo/main/run_log.json"
-                  className={`${INPUT_CLASS} text-[11.5px]`}
-                />
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 pt-0.5">
-              <button
-                type="button"
-                disabled={isSyncingFeed || (!feedConfig.feedUrl.trim() && !feedConfig.runLogUrl.trim())}
-                onClick={() => void onSyncFeedNow()}
-                className="h-8 inline-flex items-center gap-1.5 px-3 text-[12px] font-medium text-[#0E0E10] bg-[#F4F4F5] rounded-md hover:bg-white disabled:opacity-45 active:scale-[0.98] transition-all cursor-pointer"
-              >
-                {isSyncingFeed ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <RefreshCw className="w-3.5 h-3.5" />
-                )}
-                Sync Feed Now
-              </button>
-
-              <input
-                ref={jsonInputRef}
-                type="file"
-                accept=".json,application/json"
-                onChange={handleJsonFile}
-                className="hidden"
-              />
-              <button
-                type="button"
-                onClick={() => jsonInputRef.current?.click()}
-                className="h-8 inline-flex items-center gap-1.5 px-2.5 text-[12px] font-medium text-[#E4E4E7] bg-transparent border border-white/[0.10] rounded-md hover:bg-white/[0.05] hover:border-white/[0.18] active:scale-[0.98] transition-all cursor-pointer"
-              >
-                <FileJson className="w-3.5 h-3.5" />
-                Upload JSON
-              </button>
-
-              <button
-                type="button"
-                onClick={onLoadDemo}
-                className="h-8 inline-flex items-center gap-1.5 px-2.5 text-[12px] font-medium text-[#8E8E93] bg-transparent border border-white/[0.08] rounded-md hover:text-[#F4F4F5] hover:bg-white/[0.04] active:scale-[0.98] transition-all cursor-pointer"
-              >
-                <Database className="w-3.5 h-3.5" />
-                Load Demo
-              </button>
-            </div>
-
-            {feedStatus && (
-              <div className="text-[11.5px] font-mono text-[#8E8E93] pt-0.5">{feedStatus}</div>
-            )}
-            {feedConfig.lastSyncedAt && (
-              <div className="text-[10.5px] font-mono text-[#5C5C63] tabular-nums">
-                Last synced: {new Date(feedConfig.lastSyncedAt).toLocaleString()}
-              </div>
-            )}
-          </section>
-
-          {/* Custom Platform URL Input */}
-          <section className="bg-[#161619] border border-white/[0.07] rounded-lg p-4 space-y-3">
-            <div className="border-b border-white/[0.07] pb-2.5">
-              <h2 className="text-[13px] font-semibold text-[#F4F4F5]">Custom Platform Links</h2>
-              <p className="text-[11px] font-mono text-[#5C5C63]">
-                Paste any board URL (Internshala, Unstop, YC, IIT research page).
-              </p>
-            </div>
-
-            <form onSubmit={handleAddPlatform} className="flex items-center gap-2">
-              <input
-                type="text"
-                value={platformInput}
-                onChange={(e) => {
-                  setPlatformInput(e.target.value);
-                  setPlatformError(null);
-                }}
-                placeholder="https://internshala.com/internships/..."
-                className={`${INPUT_CLASS} flex-1 min-w-0 text-[11.5px]`}
-              />
-              <button
-                type="submit"
-                className="h-8 inline-flex items-center gap-1 px-3 text-[12px] font-medium text-[#E4E4E7] bg-transparent border border-white/[0.10] rounded-md hover:bg-white/[0.05] hover:border-white/[0.18] active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                Add
-              </button>
-            </form>
-            {platformError && <div className="text-[11px] font-mono text-[#D4A6AC]">{platformError}</div>}
-
-            <div className="divide-y divide-white/[0.05] border border-white/[0.07] rounded-md bg-[#0E0E10] overflow-hidden">
-              {platforms.map((p) => (
-                <div
-                  key={p.id}
-                  className="px-3 py-2 flex items-center justify-between gap-2 text-[12px] hover:bg-white/[0.03] transition-colors"
+              {/* Collapsed-by-default Extracted Resume Text */}
+              <div className="border border-[#E2E8F0] rounded-xl bg-[#F8FAFC] overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setShowResumeText((v) => !v)}
+                  aria-expanded={showResumeText}
+                  className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-[#F1F5F9] transition-colors cursor-pointer"
                 >
-                  <div className="min-w-0 truncate">
-                    <span className="font-medium text-[#F4F4F5]">{p.name}</span>
-                    <span className="ml-2 text-[11px] font-mono text-[#5C5C63]">{p.domain}</span>
-                  </div>
-                  <div className="flex items-center gap-2.5 shrink-0">
-                    {sanitizeExternalUrl(p.urlTemplate.replace('{query}', 'intern')) && (
-                      <a
-                        href={sanitizeExternalUrl(p.urlTemplate.replace('{query}', 'intern'))}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-[11px] text-[#8E8E93] hover:text-[#F4F4F5] transition-colors"
-                      >
-                        Open
-                      </a>
+                  <span className="inline-flex items-center gap-2 text-[12.5px] font-semibold text-[#334155]">
+                    <FileText className="w-4 h-4 text-[#2563EB]" />
+                    <span>
+                      {showResumeText ? 'Hide' : 'View'} parsed resume text (
+                      <span className="font-mono tabular-nums">
+                        {profile.resumeText.length.toLocaleString()}
+                      </span>{' '}
+                      chars)
+                    </span>
+                    {profile.resumeFileName && (
+                      <span className="text-[11.5px] font-mono font-normal text-[#64748B] truncate hidden sm:inline">
+                        · {profile.resumeFileName}
+                      </span>
                     )}
-                    <button
-                      type="button"
-                      onClick={() => onDeletePlatform(p.id)}
-                      aria-label={`Remove ${p.name}`}
-                      className="text-[#5C5C63] hover:text-[#D4A6AC] transition-colors cursor-pointer"
+                  </span>
+                  <ChevronDown
+                    className={`w-4 h-4 text-[#64748B] shrink-0 transition-transform duration-150 ${
+                      showResumeText ? 'rotate-180 text-[#2563EB]' : ''
+                    }`}
+                  />
+                </button>
+
+                <AnimatePresence initial={false}>
+                  {showResumeText && (
+                    <motion.div
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: 'auto', opacity: 1 }}
+                      exit={{ height: 0, opacity: 0 }}
+                      transition={{ duration: 0.18, ease: EASE }}
+                      className="overflow-hidden border-t border-[#E2E8F0]"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                      <div className="p-3.5 bg-white">
+                        <textarea
+                          value={profile.resumeText}
+                          onChange={(e) => updateField('resumeText', e.target.value)}
+                          rows={9}
+                          placeholder="Upload a PDF/DOCX/TXT above or paste plain text..."
+                          className="w-full px-3 py-2.5 text-[12px] font-mono leading-relaxed bg-[#F8FAFC] border border-[#CBD5E1] rounded-lg text-[#0F172A] placeholder-[#94A3B8] transition-all duration-150 focus:outline-none focus:bg-white focus:border-[#2563EB] focus:ring-3 focus:ring-[#2563EB]/15"
+                        />
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            </section>
+          )}
+
+          {/* SUB-TAB 2: FEED & KEYWORDS */}
+          {subTab === 'feed' && (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+              {/* Background jobs.json Feed */}
+              <section className="lg:col-span-5 bg-white border border-[#E2E8F0] rounded-xl p-5 space-y-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+                <div className="border-b border-[#E2E8F0] pb-3">
+                  <h2 className="text-[14px] font-bold text-[#0F172A]">
+                    Background jobs.json Feed
+                  </h2>
+                  <p className="text-[12px] text-[#64748B]">
+                    Raw GitHub JSON updated by GitHub Actions, or local JSON upload.
+                  </p>
+                </div>
+
+                <div className="p-3.5 rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] space-y-3 transition-colors focus-within:border-[#2563EB] focus-within:bg-[#EFF6FF]/35">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#475569] mb-1">
+                      jobs.json Feed URL
+                    </label>
+                    <input
+                      type="url"
+                      value={feedConfig.feedUrl}
+                      onChange={(e) => onSaveFeedConfig({ ...feedConfig, feedUrl: e.target.value })}
+                      placeholder="https://raw.githubusercontent.com/user/repo/main/jobs.json"
+                      className={`${INPUT_CLASS} text-[11.5px] bg-white`}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#475569] mb-1">
+                      Optional run_log.json URL
+                    </label>
+                    <input
+                      type="url"
+                      value={feedConfig.runLogUrl}
+                      onChange={(e) => onSaveFeedConfig({ ...feedConfig, runLogUrl: e.target.value })}
+                      placeholder="https://raw.githubusercontent.com/user/repo/main/run_log.json"
+                      className={`${INPUT_CLASS} text-[11.5px] bg-white`}
+                    />
                   </div>
                 </div>
-              ))}
-            </div>
-          </section>
 
-          {/* Free Public ATS Slugs */}
-          <section className="bg-[#161619] border border-white/[0.07] rounded-lg p-4 space-y-2.5">
-            <div className="border-b border-white/[0.07] pb-2.5">
-              <h2 className="text-[13px] font-semibold text-[#F4F4F5]">Free Public API Board Slugs</h2>
-              <p className="text-[11px] font-mono text-[#5C5C63]">
-                Used by &ldquo;Search Free APIs&rdquo; in Needs Action.
-              </p>
-            </div>
-            <div>
-              <label className="block text-[10.5px] font-medium text-[#8E8E93] mb-1">
-                Greenhouse board slugs
-              </label>
-              <input
-                type="text"
-                value={feedConfig.greenhouseBoards}
-                onChange={(e) => onSaveFeedConfig({ ...feedConfig, greenhouseBoards: e.target.value })}
-                placeholder="stripe,figma,databricks,vercel,anthropic"
-                className={`${INPUT_CLASS} text-[11.5px]`}
-              />
-            </div>
-            <div>
-              <label className="block text-[10.5px] font-medium text-[#8E8E93] mb-1">
-                Lever board slugs
-              </label>
-              <input
-                type="text"
-                value={feedConfig.leverBoards}
-                onChange={(e) => onSaveFeedConfig({ ...feedConfig, leverBoards: e.target.value })}
-                placeholder="scaleai,palantir,mistral"
-                className={`${INPUT_CLASS} text-[11.5px]`}
-              />
-            </div>
-          </section>
-        </div>
-      </div>
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                  <button
+                    type="button"
+                    disabled={isSyncingFeed || (!feedConfig.feedUrl.trim() && !feedConfig.runLogUrl.trim())}
+                    onClick={() => void onSyncFeedNow()}
+                    className="h-9 inline-flex items-center gap-1.5 px-3.5 text-[12.5px] font-semibold text-white bg-[#2563EB] rounded-lg shadow-[0_1px_3px_rgba(37,99,235,0.3)] hover:bg-[#1D4ED8] disabled:opacity-45 active:scale-[0.98] transition-all cursor-pointer"
+                  >
+                    {isSyncingFeed ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <RefreshCw className="w-3.5 h-3.5" />
+                    )}
+                    Sync Feed Now
+                  </button>
 
-      {/* Full-width Local API Key Pool Manager */}
-      <KeyPoolPanel
-        apiKeys={apiKeys}
-        onAddKey={onAddKey}
-        onToggleKey={onToggleKey}
-        onResetKey={onResetKey}
-        onDeleteKey={onDeleteKey}
-        onExpireCooldowns={onExpireCooldowns}
-      />
+                  <input
+                    ref={jsonInputRef}
+                    type="file"
+                    accept=".json,application/json"
+                    onChange={handleJsonFile}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => jsonInputRef.current?.click()}
+                    className="h-9 inline-flex items-center gap-1.5 px-3 text-[12px] font-semibold text-[#334155] bg-white border border-[#CBD5E1] rounded-lg hover:bg-[#F8FAFC] hover:border-[#94A3B8] active:scale-[0.98] transition-all cursor-pointer"
+                  >
+                    <FileJson className="w-3.5 h-3.5 text-[#2563EB]" />
+                    Upload JSON
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={onLoadDemo}
+                    className="h-9 inline-flex items-center gap-1.5 px-3 text-[12px] font-medium text-[#64748B] bg-white border border-[#E2E8F0] rounded-lg hover:text-[#0F172A] hover:bg-[#F8FAFC] active:scale-[0.98] transition-all cursor-pointer"
+                  >
+                    <Database className="w-3.5 h-3.5" />
+                    Load Demo
+                  </button>
+                </div>
+
+                {feedStatus && (
+                  <div className="px-3 py-2 rounded-lg bg-[#EFF6FF] border border-[#BFDBFE] text-[12px] font-medium text-[#1E40AF]">
+                    {feedStatus}
+                  </div>
+                )}
+                {feedConfig.lastSyncedAt && (
+                  <div className="text-[11.5px] font-mono text-[#64748B] tabular-nums">
+                    Last synced: {formatLocalDateTime(feedConfig.lastSyncedAt)}
+                  </div>
+                )}
+              </section>
+
+              {/* Include & Exclude Keyword Rules (synced with backend search + exportable for scraper.py) */}
+              <section className="lg:col-span-7 bg-white border border-[#E2E8F0] rounded-xl p-5 space-y-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] pb-3">
+                  <div>
+                    <h2 className="text-[14px] font-bold text-[#0F172A]">
+                      Keyword Rules (Frontend + Backend)
+                    </h2>
+                    <p className="text-[12px] text-[#64748B]">
+                      Enforced live on backend API searches, Needs Action queue, and scraper.py via keywords.json.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleExportKeywordsJson}
+                    className="h-8 inline-flex items-center gap-1.5 px-3 text-[12px] font-semibold text-[#1D4ED8] bg-[#EFF6FF] border border-[#BFDBFE] rounded-lg hover:bg-[#2563EB] hover:text-white hover:border-[#2563EB] active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
+                    title="Download keywords.json for scraper.py in your GitHub Actions repo"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    Export keywords.json
+                  </button>
+                </div>
+
+                <KeywordChipEditor
+                  title="Include keywords"
+                  subtitle="Prioritized on backend searches and used for quick filtering in Needs Action (press Enter or comma)"
+                  placeholder="AI/ML, machine learning, generative AI, Python, React, SDE..."
+                  keywords={keywordRules.include}
+                  tone="include"
+                  onChange={(next) => onSaveKeywordRules({ ...keywordRules, include: next })}
+                />
+
+                <KeywordChipEditor
+                  title="Exclude keywords"
+                  subtitle="Case-insensitive filter enforced on backend API searches and Needs Action titles/descriptions"
+                  placeholder="Add term to exclude (e.g. sales, unpaid, 4+ years)..."
+                  keywords={keywordRules.exclude}
+                  tone="exclude"
+                  onChange={(next) => onSaveKeywordRules({ ...keywordRules, exclude: next })}
+                  onReset={() => {
+                    onSaveKeywordRules({
+                      ...keywordRules,
+                      exclude: [...DEFAULT_EXCLUDE_KEYWORDS],
+                    });
+                    onNotify?.('Exclude keywords reset to defaults.', 'neutral');
+                  }}
+                />
+              </section>
+            </div>
+          )}
+
+          {/* SUB-TAB 3: API KEYS & PLATFORMS */}
+          {subTab === 'keys' && (
+            <div className="space-y-4">
+              <KeyPoolPanel
+                apiKeys={apiKeys}
+                onAddKey={onAddKey}
+                onToggleKey={onToggleKey}
+                onResetKey={onResetKey}
+                onDeleteKey={onDeleteKey}
+                onExpireCooldowns={onExpireCooldowns}
+              />
+
+              <AccordionSection
+                title="Custom Platform Links"
+                subtitle="Quick-launch boards shown in Needs Action (Internshala, Unstop, YC, IIT pages)"
+                countLabel={`${platforms.length}`}
+                open={showCustomPlatforms}
+                onToggle={() => setShowCustomPlatforms((v) => !v)}
+              >
+                <form onSubmit={handleAddPlatform} className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={platformInput}
+                    onChange={(e) => {
+                      setPlatformInput(e.target.value);
+                      setPlatformError(null);
+                    }}
+                    placeholder="https://internshala.com/internships/..."
+                    className={`${INPUT_CLASS} flex-1 min-w-0 text-[12px] bg-white`}
+                  />
+                  <button
+                    type="submit"
+                    className="h-9 inline-flex items-center gap-1 px-3.5 text-[12.5px] font-semibold text-white bg-[#2563EB] rounded-lg shadow-[0_1px_2px_rgba(37,99,235,0.28)] hover:bg-[#1D4ED8] active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Add
+                  </button>
+                </form>
+                {platformError && (
+                  <div className="text-[12px] font-medium text-[#BE123C]">{platformError}</div>
+                )}
+
+                <div className="divide-y divide-[#E2E8F0] border border-[#E2E8F0] rounded-xl bg-white overflow-hidden">
+                  {platforms.map((p) => (
+                    <div
+                      key={p.id}
+                      className="px-3.5 py-2.5 flex items-center justify-between gap-2 text-[12.5px] hover:bg-[#F8FAFC] transition-colors"
+                    >
+                      <div className="min-w-0 truncate">
+                        <span className="font-semibold text-[#0F172A]">{p.name}</span>
+                        <span className="ml-2 text-[11.5px] font-mono text-[#64748B]">{p.domain}</span>
+                      </div>
+                      <div className="flex items-center gap-2.5 shrink-0">
+                        {sanitizeExternalUrl(p.urlTemplate.replace('{query}', 'intern')) && (
+                          <a
+                            href={sanitizeExternalUrl(p.urlTemplate.replace('{query}', 'intern'))}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-[12px] font-medium text-[#2563EB] hover:text-[#1D4ED8] transition-colors"
+                          >
+                            Open
+                          </a>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => onDeletePlatform(p.id)}
+                          aria-label={`Remove ${p.name}`}
+                          className="p-1 rounded-md text-[#94A3B8] hover:text-[#E11D48] hover:bg-[#FFF1F2] transition-colors cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </AccordionSection>
+
+              <AccordionSection
+                title="Free Public API Board Slugs (Greenhouse / Lever)"
+                subtitle="Public JSON boards queried by “Search Free APIs” in Needs Action"
+                countLabel="ATS"
+                open={showAtsSlugs}
+                onToggle={() => setShowAtsSlugs((v) => !v)}
+              >
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#475569] mb-1">
+                      Greenhouse board slugs
+                    </label>
+                    <input
+                      type="text"
+                      value={feedConfig.greenhouseBoards}
+                      onChange={(e) =>
+                        onSaveFeedConfig({ ...feedConfig, greenhouseBoards: e.target.value })
+                      }
+                      placeholder="stripe,figma,databricks,vercel,anthropic"
+                      className={`${INPUT_CLASS} text-[12px] bg-white`}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#475569] mb-1">
+                      Lever board slugs
+                    </label>
+                    <input
+                      type="text"
+                      value={feedConfig.leverBoards}
+                      onChange={(e) =>
+                        onSaveFeedConfig({ ...feedConfig, leverBoards: e.target.value })
+                      }
+                      placeholder="scaleai,palantir,mistral"
+                      className={`${INPUT_CLASS} text-[12px] bg-white`}
+                    />
+                  </div>
+                </div>
+              </AccordionSection>
+            </div>
+          )}
+        </motion.div>
+      </AnimatePresence>
     </div>
   );
 }

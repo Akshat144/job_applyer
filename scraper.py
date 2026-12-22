@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """ApplyDesk multi-source background opportunity scraper (zero AI API calls, zero credentials).
 
-Discovers and categorizes opportunities across 4 categories:
-  - "Internship" | "Research" | "Hackathon" | "Job"
-and 4 technical tracks:
-  - "AI/ML" | "SDE" | "Research" | "Other"
+Discovers and classifies opportunities strictly into 4 tracks:
+  - "Intern" | "Job" | "Research" | "Hackathon"
+
+Filters out excluded terms (PhD, Ph.D, postdoc, faculty, professor, senior,
+staff, principal, 5+ years, 3+ years) and unclassifiable news/blog fluff.
 
 Sources checked (each isolated in its own try/except with short timeouts):
   1. python-jobspy: LinkedIn, Indeed, Glassdoor, Google Jobs, Naukri (India & Remote)
@@ -13,7 +14,7 @@ Sources checked (each isolated in its own try/except with short timeouts):
   4. Open-web discovery (no-key RSS): Google News RSS across all 5 broad keyword sets
 
 Writes:
-  - jobs.json     (deduplicated latest ~500 entries with category + track)
+  - jobs.json     (deduplicated latest ~500 entries with strict 4-track labels)
   - run_log.json  (per-source scanned/new/skipped counts, blocked events, 0 AI calls)
 """
 
@@ -47,6 +48,7 @@ except Exception:
 ROOT = Path(__file__).resolve().parent
 JOBS_FILE = ROOT / "jobs.json"
 RUN_LOG_FILE = ROOT / "run_log.json"
+KEYWORDS_FILE = ROOT / "keywords.json"
 
 MAX_ROLES = 500
 REQUEST_TIMEOUT = 12
@@ -56,7 +58,7 @@ USER_AGENT = (
     "Mozilla/5.0 (compatible; ApplyDeskFeedBot/2.0; +https://github.com/)"
 )
 
-VALID_CATEGORIES = ("Internship", "Research", "Hackathon", "Job")
+VALID_TRACKS = ("Intern", "Job", "Research", "Hackathon")
 
 DEFAULT_GREENHOUSE_BOARDS = [
     "stripe",
@@ -93,7 +95,7 @@ JOBSPY_SEARCHES = [
         "location": "India",
         "is_remote": False,
         "tag": "India",
-        "default_category": "Internship",
+        "default_category": "Intern",
     },
     {
         "term": "software engineering intern",
@@ -101,7 +103,7 @@ JOBSPY_SEARCHES = [
         "location": "India",
         "is_remote": False,
         "tag": "India",
-        "default_category": "Internship",
+        "default_category": "Intern",
     },
     {
         "term": "computer science research intern",
@@ -117,7 +119,7 @@ JOBSPY_SEARCHES = [
         "location": "Remote",
         "is_remote": True,
         "tag": "Remote",
-        "default_category": "Internship",
+        "default_category": "Intern",
     },
     {
         "term": "software engineer AI engineer entry level",
@@ -133,12 +135,12 @@ JOBSPY_SEARCHES = [
 RSS_QUERIES = [
     (
         '"AI/ML internship" OR "machine learning internship"',
-        "Internship",
+        "Intern",
         "AI/ML Internships",
     ),
     (
         '"software engineering internship" OR "SDE internship"',
-        "Internship",
+        "Intern",
         "SDE Internships",
     ),
     (
@@ -159,11 +161,11 @@ RSS_QUERIES = [
 ]
 
 HACKATHON_RE = re.compile(
-    r"\b(hackathon|buildathon|ideathon|datathon|codefest|mlh|devpost|devfolio|unstop|makeathon)\b",
+    r"\b(hackathon|buildathon|ideathon|datathon|codefest|competition|mlh|devpost|devfolio|unstop|makeathon)\b",
     re.IGNORECASE,
 )
 RESEARCH_RE = re.compile(
-    r"\b(research|fellowship|srip|surp|lab|professor|iit|iisc|nit|iiit|paper|thesis|summer research|visiting student|ra |ml researcher|student researcher|undergraduate research)\b",
+    r"\b(research|fellowship|srip|surp|lab|iit|iisc|nit|iiit|paper|thesis|summer research|visiting student|ra |ml researcher|student researcher|undergraduate research)\b",
     re.IGNORECASE,
 )
 INTERN_RE = re.compile(
@@ -176,6 +178,57 @@ ENTRY_JOB_RE = re.compile(
 )
 TECH_RE = re.compile(
     r"\b(ai|ml|machine learning|deep learning|nlp|llm|computer vision|data scien|sde|software|backend|frontend|full[- ]?stack|developer|engineer|systems|cloud|devops|android|ios|research|computer science|cs|algorithms|distributed|security|pytorch|tensorflow|genai|coding|hackathon)\b",
+    re.IGNORECASE,
+)
+DEFAULT_EXCLUDE_TERMS = [
+    "phd",
+    "ph.d",
+    "postdoc",
+    "post-doc",
+    "faculty",
+    "professor",
+    "senior",
+    "staff",
+    "principal",
+    "5+ years",
+    "3+ years",
+]
+EXCLUDE_RE = re.compile(
+    r"(?:\bphd\b|ph\.d\.?|\bpostdoc\b|\bpost-doc\b|\bfaculty\b|\bprofessor\b|\bsenior\b|\bstaff\b|\bprincipal\b|\b5\+\s*years\b|\b3\+\s*years\b)",
+    re.IGNORECASE,
+)
+
+
+def load_keyword_rules() -> tuple[list[str], list[str]]:
+    include_kw: list[str] = []
+    exclude_kw: list[str] = list(DEFAULT_EXCLUDE_TERMS)
+
+    if KEYWORDS_FILE.exists():
+        try:
+            raw = json.loads(KEYWORDS_FILE.read_text(encoding="utf-8"))
+            if isinstance(raw, dict):
+                if isinstance(raw.get("include"), list):
+                    include_kw = [str(x).strip().lower() for x in raw["include"] if str(x).strip()]
+                if isinstance(raw.get("exclude"), list):
+                    exclude_kw = [str(x).strip().lower() for x in raw["exclude"] if str(x).strip()]
+        except Exception:
+            pass
+
+    env_inc = os.getenv("INCLUDE_KEYWORDS", "").strip()
+    if env_inc:
+        include_kw = [s.strip().lower() for s in env_inc.split(",") if s.strip()]
+
+    env_exc = os.getenv("EXCLUDE_KEYWORDS", "").strip()
+    if env_exc:
+        exclude_kw = [s.strip().lower() for s in env_exc.split(",") if s.strip()]
+
+    return include_kw, exclude_kw
+
+
+ACTIVE_INCLUDE_KEYWORDS, ACTIVE_EXCLUDE_KEYWORDS = load_keyword_rules()
+EXCLUDED_COUNTER = 0
+FLUFF_RE = re.compile(
+    r"\b(how to (?:get|land|crack|prepare|win)|top \d+ |best \d+ |salary trends|why .* failed|interview tips|career advice|opinion:|podcast:|newsletter|stock price|layoffs? at|funding round)\b",
     re.IGNORECASE,
 )
 LOC_ALLOW_RE = re.compile(
@@ -234,48 +287,58 @@ def make_job_id(company: str, role: str, url: str) -> str:
     return f"job_{digest[:12]}"
 
 
-def infer_category(title: str, summary: str = "", default: str = "Internship") -> str:
+def is_excluded(title: str, summary: str = "") -> bool:
+    global EXCLUDED_COUNTER
+    hay = f"{title} {summary}".lower()
+    if ACTIVE_EXCLUDE_KEYWORDS:
+        hit = any(kw in hay for kw in ACTIVE_EXCLUDE_KEYWORDS)
+    else:
+        hit = bool(EXCLUDE_RE.search(hay))
+    if hit:
+        EXCLUDED_COUNTER += 1
+    return hit
+
+
+def matches_include_rule(title: str, summary: str = "", track: str = "Job") -> bool:
+    if not ACTIVE_INCLUDE_KEYWORDS:
+        return True
+    if track == "Hackathon":
+        return True
+    hay = f"{title} {summary}".lower()
+    return any(kw in hay for kw in ACTIVE_INCLUDE_KEYWORDS)
+
+
+def is_fluff(title: str, summary: str = "") -> bool:
+    text = f"{title} {summary}".strip()
+    if len(title.strip()) < 4:
+        return True
+    if FLUFF_RE.search(title):
+        return True
+    return False
+
+
+def classify_track(title: str, summary: str = "", default: str = "Job") -> str:
     title_low = title.lower()
     text = f"{title} {summary}".lower()
-    if HACKATHON_RE.search(title_low) or (default == "Hackathon" and HACKATHON_RE.search(text)):
+    if default == "Hackathon" or HACKATHON_RE.search(title_low) or HACKATHON_RE.search(text):
         return "Hackathon"
-    if RESEARCH_RE.search(title_low) and (
-        "research" in title_low
-        or "fellow" in title_low
-        or "srip" in title_low
-        or "surp" in title_low
-        or "iit" in title_low
-        or "iisc" in title_low
-    ):
+    if RESEARCH_RE.search(title_low):
         return "Research"
     if INTERN_RE.search(title_low):
-        return "Internship"
-    if default in VALID_CATEGORIES and default != "Internship":
-        return default
-    if ENTRY_JOB_RE.search(text) or re.search(r"\b(software engineer|ai engineer|ml engineer|developer)\b", title_low):
-        return "Job"
-    return default if default in VALID_CATEGORIES else "Internship"
-
-
-def infer_track(title: str, summary: str = "") -> str:
-    text = f"{title} {summary}".lower()
+        return "Intern"
     if RESEARCH_RE.search(text):
         return "Research"
-    if re.search(
-        r"\b(ai|ml|machine learning|deep learning|nlp|llm|computer vision|cv|data scien|pytorch|tensorflow|genai|generative ai|artificial intelligence)\b",
-        text,
-    ):
-        return "AI/ML"
-    if re.search(
-        r"\b(sde|software|backend|frontend|full[- ]?stack|developer|engineer|devops|android|ios|react|node|systems|cloud|coding|hackathon)\b",
-        text,
-    ):
-        return "SDE"
-    return "Other"
+    if INTERN_RE.search(text):
+        return "Intern"
+    if default in VALID_TRACKS and default != "Job":
+        return default
+    return "Job"
 
 
 def is_relevant_ats_role(title: str, location: str, summary: str) -> tuple[bool, str]:
     combined = f"{title} {summary}"
+    if is_excluded(title, summary) or is_fluff(title, summary):
+        return False, ""
     if not TECH_RE.search(combined):
         return False, ""
     is_intern = bool(INTERN_RE.search(title))
@@ -289,7 +352,7 @@ def is_relevant_ats_role(title: str, location: str, summary: str) -> tuple[bool,
     if is_research:
         return True, "Research"
     if is_intern:
-        return True, "Internship"
+        return True, "Intern"
     return True, "Job"
 
 
@@ -345,17 +408,20 @@ def build_record(
     clean_company = clean_text(company, 140)
     clean_role = clean_text(role, 200)
     clean_url = normalize_url(url)
-    if not clean_company or not clean_role:
-        return None
     clean_summary = clean_text(summary, 420)
-    cat = category if category in VALID_CATEGORIES else infer_category(clean_role, clean_summary)
+    if not clean_company or not clean_role or not clean_url:
+        return None
+    if is_excluded(clean_role, clean_summary) or is_fluff(clean_role, clean_summary):
+        return None
+    track = classify_track(clean_role, clean_summary, default=category if category in VALID_TRACKS else "Job")
+    if not matches_include_rule(clean_role, clean_summary, track):
+        return None
     return {
         "id": make_job_id(clean_company, clean_role, clean_url),
         "source": clean_text(source, 48) or "Feed",
         "company": clean_company,
         "role": clean_role,
-        "category": cat,
-        "track": infer_track(clean_role, clean_summary),
+        "track": track,
         "deadlineOrPosted": format_date_str(date_raw, prefix=date_prefix),
         "url": clean_url,
         "reason": clean_text(reason, 140),
@@ -449,7 +515,7 @@ def run_jobspy(
                         skipped += 1
                         continue
 
-                    category = infer_category(title, desc, default=cfg["default_category"])
+                    category = classify_track(title, desc, default=cfg["default_category"])
                     record = build_record(
                         source=label,
                         company=company,
@@ -1057,7 +1123,10 @@ def fetch_google_news_rss(
                 if not title or not link:
                     continue
 
-                cat = infer_category(title, summary, default=default_cat)
+                if not TECH_RE.search(f"{title} {summary}"):
+                    skipped += 1
+                    continue
+                cat = classify_track(title, summary, default=default_cat)
                 record = build_record(
                     source="Web RSS",
                     company=publisher or "Web Discovery",
@@ -1166,14 +1235,26 @@ def main() -> None:
         if p["newlyAdded"] > 0:
             p["notes"] = f"+{p['newlyAdded']} new · {base_note}" if base_note else f"+{p['newlyAdded']} new"
 
-    merged = (newly_added + existing)[:MAX_ROLES]
+    # Normalize & exclude legacy items before merging
+    clean_existing: list[dict[str, Any]] = []
+    for it in existing:
+        role_txt = clean_text(it.get("role") or it.get("title") or "", 200)
+        summary_txt = clean_text(it.get("summary") or it.get("description") or "", 420)
+        if is_excluded(role_txt, summary_txt) or is_fluff(role_txt, summary_txt):
+            continue
+        it_copy = dict(it)
+        it_copy["track"] = classify_track(role_txt, summary_txt, default=str(it.get("track") or it.get("category") or "Job"))
+        it_copy.pop("category", None)
+        clean_existing.append(it_copy)
+
+    merged = (newly_added + clean_existing)[:MAX_ROLES]
     total_scanned = sum(p["scanned"] for p in platforms)
     total_skipped = sum(p["skipped"] for p in platforms)
-    category_counts = dict(Counter(str(it.get("category") or "Internship") for it in merged))
+    track_counts = dict(Counter(str(it.get("track") or "Job") for it in merged))
 
     jobs_payload: dict[str, Any] = {
         "updatedAt": utc_now_iso(),
-        "categoryCounts": category_counts,
+        "trackCounts": track_counts,
         "needsAction": merged,
     }
 
@@ -1186,12 +1267,15 @@ def main() -> None:
         "totalStored": len(merged),
         "totalSkipped": total_skipped,
         "aiCallsUsed": 0,
-        "categoryCounts": category_counts,
+        "excludedCount": EXCLUDED_COUNTER,
+        "activeIncludeKeywords": ACTIVE_INCLUDE_KEYWORDS,
+        "activeExcludeKeywords": ACTIVE_EXCLUDE_KEYWORDS,
+        "trackCounts": track_counts,
         "platforms": platforms,
         "blockedEvents": blocked[:120],
         "notes": (
             f"Newly added: {len(newly_added)} | Total stored: {len(merged)} "
-            f"| Skipped/blocked: {total_skipped} | AI calls used: 0"
+            f"| Excluded: {EXCLUDED_COUNTER} | Skipped/blocked: {total_skipped} | AI calls used: 0"
         ),
     }
 
@@ -1200,8 +1284,8 @@ def main() -> None:
 
     print(
         f"Done: scanned={total_scanned}, new={len(newly_added)}, "
-        f"stored={len(merged)}, skipped={total_skipped}, ai_calls=0, "
-        f"categories={category_counts}"
+        f"stored={len(merged)}, excluded={EXCLUDED_COUNTER}, skipped={total_skipped}, ai_calls=0, "
+        f"tracks={track_counts}"
     )
 
 

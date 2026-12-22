@@ -121,30 +121,68 @@ function extractJsonBlock<T>(text: string, fallback: T): T {
   }
 }
 
-function inferTrack(title: string, summary = ''): 'AI/ML' | 'SDE' | 'Research' | 'Other' {
+type CanonicalTrack = 'Intern' | 'Job' | 'Research' | 'Hackathon';
+
+function inferTrack(title: string, summary = ''): CanonicalTrack {
+  const titleLow = title.toLowerCase();
   const t = `${title} ${summary}`.toLowerCase();
   if (
-    /\b(research|fellowship|srip|surp|lab|professor|iit|iisc|nit|iiit|paper|thesis|summer research|visiting student|ml researcher)\b/.test(
+    /\b(hackathon|buildathon|ideathon|datathon|codefest|makeathon|competition|mlh|devpost|devfolio|unstop)\b/.test(
       t
+    )
+  ) {
+    return 'Hackathon';
+  }
+  if (
+    /\b(research|fellowship|srip|surp|lab|professor|iit|iisc|nit|iiit|paper|thesis|summer research|visiting student|student researcher|undergraduate research|ml researcher)\b/.test(
+      titleLow
     )
   ) {
     return 'Research';
   }
-  if (
-    /\b(ai|ml|machine learning|deep learning|nlp|llm|computer vision|data scien|pytorch|tensorflow|genai|generative ai)\b/.test(
-      t
-    )
-  ) {
-    return 'AI/ML';
+  if (/\b(intern|internship|apprentice|co-op|coop|trainee)\b/.test(titleLow)) {
+    return 'Intern';
   }
-  if (
-    /\b(sde|software|backend|frontend|full[- ]?stack|developer|engineer|devops|android|ios|react|node|systems|cloud|intern)\b/.test(
-      t
-    )
-  ) {
-    return 'SDE';
+  if (/\b(research|fellowship|srip|surp|summer research|undergraduate research)\b/.test(t)) {
+    return 'Research';
   }
-  return 'Other';
+  if (/\b(intern|internship)\b/.test(t)) {
+    return 'Intern';
+  }
+  return 'Job';
+}
+
+const DEFAULT_SERVER_EXCLUDES = [
+  'phd',
+  'ph.d',
+  'postdoc',
+  'faculty',
+  'professor',
+  'senior',
+  'staff',
+  'principal',
+  '5+ years',
+  '3+ years',
+];
+
+function parseKeywordList(raw: unknown): string[] {
+  if (Array.isArray(raw)) {
+    return raw.map((x) => String(x || '').trim().toLowerCase()).filter(Boolean).slice(0, 60);
+  }
+  if (typeof raw === 'string') {
+    return raw
+      .split(',')
+      .map((x) => x.trim().toLowerCase())
+      .filter(Boolean)
+      .slice(0, 60);
+  }
+  return [];
+}
+
+function matchesAnyKeyword(text: string, keywords: string[]): boolean {
+  if (!keywords.length) return false;
+  const hay = text.toLowerCase();
+  return keywords.some((kw) => hay.includes(kw));
 }
 
 function matchesQuery(text: string, tokens: string[]): boolean {
@@ -192,12 +230,29 @@ app.post('/api/jobs/public-search', async (req, res) => {
   const query = String(req.body?.query || '').trim();
   const greenhouseRaw = String(req.body?.greenhouseBoards || 'stripe,figma,databricks,vercel,anthropic');
   const leverRaw = String(req.body?.leverBoards || 'scaleai,palantir,mistral');
+  const includeKeywords = parseKeywordList(req.body?.includeKeywords);
+  const excludeKeywords =
+    req.body?.excludeKeywords === undefined
+      ? DEFAULT_SERVER_EXCLUDES
+      : parseKeywordList(req.body?.excludeKeywords);
+  let excludedCount = 0;
 
   const tokens = query
     .toLowerCase()
     .split(/[\s,]+/)
     .map((t) => t.trim())
     .filter((t) => t.length >= 2);
+
+  const allowByKeywords = (text: string): boolean => {
+    if (excludeKeywords.length > 0 && matchesAnyKeyword(text, excludeKeywords)) {
+      excludedCount++;
+      return false;
+    }
+    if (includeKeywords.length > 0 && tokens.length === 0 && !matchesAnyKeyword(text, includeKeywords)) {
+      return false;
+    }
+    return true;
+  };
 
   const ghSlugs = greenhouseRaw
     .split(',')
@@ -215,7 +270,7 @@ app.post('/api/jobs/public-search', async (req, res) => {
     source: string;
     company: string;
     role: string;
-    track: 'AI/ML' | 'SDE' | 'Research' | 'Other';
+    track: CanonicalTrack;
     deadlineOrPosted: string;
     url: string;
     reason: string;
@@ -259,7 +314,8 @@ app.post('/api/jobs/public-search', async (req, res) => {
     let matched = 0;
     for (const it of items) {
       const text = `${it.position} ${it.company || ''} ${Array.isArray(it.tags) ? it.tags.join(' ') : ''}`;
-      if (!matchesQuery(text, tokens)) continue;
+      if (!matchesQuery(text, tokens) && (includeKeywords.length === 0 || !matchesAnyKeyword(text, includeKeywords))) continue;
+      if (!allowByKeywords(text)) continue;
       if (matched >= 15) break;
       const role = String(it.position).slice(0, 160);
       const company = String(it.company || 'Unknown').slice(0, 120);
@@ -307,7 +363,8 @@ app.post('/api/jobs/public-search', async (req, res) => {
     let matched = 0;
     for (const it of items) {
       const text = `${it.title || ''} ${it.company_name || ''} ${Array.isArray(it.tags) ? it.tags.join(' ') : ''}`;
-      if (!matchesQuery(text, tokens)) continue;
+      if (!matchesQuery(text, tokens) && (includeKeywords.length === 0 || !matchesAnyKeyword(text, includeKeywords))) continue;
+      if (!allowByKeywords(text)) continue;
       if (matched >= 15) break;
       const role = String(it.title || '').slice(0, 160);
       const summary = Array.isArray(it.tags) ? it.tags.slice(0, 6).join(', ') : '';
@@ -360,7 +417,8 @@ app.post('/api/jobs/public-search', async (req, res) => {
       for (const it of r.data.jobs) {
         const locName = String(it.location?.name || '');
         const text = `${it.title || ''} ${slug} ${locName}`;
-        if (!matchesQuery(text, tokens)) continue;
+        if (!matchesQuery(text, tokens) && (includeKeywords.length === 0 || !matchesAnyKeyword(text, includeKeywords))) continue;
+        if (!allowByKeywords(text)) continue;
         if (boardCount >= 5) break;
         const role = String(it.title || '').slice(0, 160);
         const company = slug.charAt(0).toUpperCase() + slug.slice(1);
@@ -408,7 +466,8 @@ app.post('/api/jobs/public-search', async (req, res) => {
         const locName = String(it.categories?.location || '');
         const team = String(it.categories?.team || '');
         const text = `${it.text || ''} ${slug} ${team} ${locName}`;
-        if (!matchesQuery(text, tokens)) continue;
+        if (!matchesQuery(text, tokens) && (includeKeywords.length === 0 || !matchesAnyKeyword(text, includeKeywords))) continue;
+        if (!allowByKeywords(text)) continue;
         if (boardCount >= 5) break;
         const role = String(it.text || '').slice(0, 160);
         const company = slug.charAt(0).toUpperCase() + slug.slice(1);
@@ -449,6 +508,9 @@ app.post('/api/jobs/public-search', async (req, res) => {
     jobs,
     runLogPlatforms,
     blockedEvents,
+    excludedCount,
+    includeCount: includeKeywords.length,
+    excludeCount: excludeKeywords.length,
     geminiCallsUsed: 0,
   });
 });
@@ -476,18 +538,27 @@ app.post('/api/jobs/feed-proxy', async (req, res) => {
 app.post('/api/jobs/gemini-search', async (req, res) => {
   if (!requireApiKey(res)) return;
   const query = String(req.body?.query || '').trim().slice(0, 180);
+  const includeKeywords = parseKeywordList(req.body?.includeKeywords);
+  const excludeKeywords =
+    req.body?.excludeKeywords === undefined
+      ? DEFAULT_SERVER_EXCLUDES
+      : parseKeywordList(req.body?.excludeKeywords);
   if (!query) {
     res.status(400).json({ error: 'Enter a query first.' });
     return;
   }
 
   const prompt = [
-    `Search the live web for up to 10 currently open jobs or university summer research internships matching: "${query}".`,
-    'Include Greenhouse, Lever, Ashby, Internshala, Unstop, LinkedIn, Indeed, YC Work at a Startup, or IIT/university research pages.',
+    `Search the live web for up to 10 currently open jobs, internships, hackathons, or university summer research projects matching: "${query}".`,
+    includeKeywords.length ? `Prioritize opportunities matching these topics/skills: ${includeKeywords.join(', ')}.` : '',
+    excludeKeywords.length ? `STRICTLY SKIP any opportunity matching: ${excludeKeywords.join(', ')}.` : '',
+    'Include Greenhouse, Lever, Ashby, Internshala, Unstop, Devpost, Devfolio, LinkedIn, Indeed, YC Work at a Startup, or IIT/university research pages.',
     'Return ONLY a valid JSON array with exact keys:',
-    '{"source": string, "company": string, "role": string, "track": "AI/ML"|"SDE"|"Research"|"Other", "deadlineOrPosted": string, "url": string, "summary": string}',
+    '{"source": string, "company": string, "role": string, "track": "Intern"|"Job"|"Research"|"Hackathon", "deadlineOrPosted": string, "url": string, "summary": string}',
     'Use verified real URLs only. Keep summary under 140 chars.',
-  ].join('\n');
+  ]
+    .filter(Boolean)
+    .join('\n');
 
   try {
     const interaction = (await ai.interactions.create({
@@ -512,16 +583,23 @@ app.post('/api/jobs/gemini-search', async (req, res) => {
     }
 
     const parsed = extractJsonBlock<Array<Record<string, unknown>>>(interaction.output_text ?? '', []);
+    let excludedCount = 0;
     const jobs = (Array.isArray(parsed) ? parsed : [])
       .map((item, idx) => {
         const role = String(item.role || '').trim().slice(0, 160);
         const company = String(item.company || '').trim().slice(0, 140);
         const summary = String(item.summary || '').trim().slice(0, 220);
-        const rawTrack = String(item.track || '');
-        const track: 'AI/ML' | 'SDE' | 'Research' | 'Other' =
-          rawTrack === 'AI/ML' || rawTrack === 'SDE' || rawTrack === 'Research' || rawTrack === 'Other'
-            ? rawTrack
-            : inferTrack(role, summary);
+        const rawTrack = String(item.track || '').trim().toLowerCase();
+        const track: CanonicalTrack =
+          rawTrack === 'intern' || rawTrack === 'internship'
+            ? 'Intern'
+            : rawTrack === 'research' || rawTrack === 'fellowship'
+              ? 'Research'
+              : rawTrack === 'hackathon' || rawTrack === 'competition'
+                ? 'Hackathon'
+                : rawTrack === 'job'
+                  ? 'Job'
+                  : inferTrack(role, summary);
         return {
           id: `gem_${Date.now()}_${idx}`,
           source: String(item.source || 'Web').trim().slice(0, 60),
@@ -534,9 +612,16 @@ app.post('/api/jobs/gemini-search', async (req, res) => {
           summary,
         };
       })
-      .filter((j) => j.role && j.company);
+      .filter((j) => {
+        if (!j.role || !j.company) return false;
+        if (excludeKeywords.length > 0 && matchesAnyKeyword(`${j.role} ${j.summary}`, excludeKeywords)) {
+          excludedCount++;
+          return false;
+        }
+        return true;
+      });
 
-    res.json({ jobs, geminiCallsUsed: 1 });
+    res.json({ jobs, excludedCount, geminiCallsUsed: 1 });
   } catch (err) {
     const info = getApiErrorStatus(err);
     res.status(info.status).json({ error: info.message });

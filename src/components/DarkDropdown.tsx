@@ -61,8 +61,8 @@ export function DarkDropdown<T extends string>({
 
   const baseTrigger =
     size === 'xs'
-      ? 'h-6 px-2 text-[11px] rounded-full'
-      : 'h-8 px-2.5 text-[12px] rounded-md';
+      ? 'h-6.5 px-2.5 text-[11px] rounded-full'
+      : 'h-9 px-3 text-[12.5px] rounded-lg';
 
   return (
     <div ref={rootRef} className={`relative ${fullWidth ? 'w-full' : 'inline-block'}`}>
@@ -76,7 +76,7 @@ export function DarkDropdown<T extends string>({
           triggerClassName ||
           `${baseTrigger} ${
             fullWidth ? 'w-full justify-between' : 'justify-between gap-2'
-          } inline-flex items-center font-medium bg-[#161619] border border-white/[0.09] text-[#F4F4F5] hover:bg-[#1E1E22] hover:border-white/[0.15] active:scale-[0.98] transition-all duration-150 cursor-pointer whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-white/15`
+          } inline-flex items-center font-medium bg-white border border-[#CBD5E1] text-[#0F172A] shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:border-[#94A3B8] hover:bg-[#F8FAFC] active:scale-[0.985] transition-all duration-150 cursor-pointer whitespace-nowrap focus:outline-none focus:border-[#2563EB] focus:ring-3 focus:ring-[#2563EB]/15`
         }
       >
         <span className="inline-flex items-center gap-1.5 truncate">
@@ -85,14 +85,14 @@ export function DarkDropdown<T extends string>({
           )}
           <span className="truncate">{selected?.label}</span>
           {selected?.count !== undefined && (
-            <span className="font-mono text-[10.5px] text-[#8E8E93] tabular-nums ml-0.5">
+            <span className="font-mono text-[11px] text-[#64748B] tabular-nums ml-0.5">
               {selected.count}
             </span>
           )}
         </span>
         <ChevronDown
-          className={`w-3.5 h-3.5 text-[#8E8E93] shrink-0 transition-transform duration-150 ${
-            open ? 'rotate-180 text-[#F4F4F5]' : ''
+          className={`w-3.5 h-3.5 text-[#64748B] shrink-0 transition-transform duration-150 ${
+            open ? 'rotate-180 text-[#2563EB]' : ''
           }`}
         />
       </button>
@@ -110,7 +110,7 @@ export function DarkDropdown<T extends string>({
               align === 'right' ? 'right-0' : 'left-0'
             } ${popoverWidthClass} ${
               fullWidth ? 'w-full' : ''
-            } bg-[#161619] border border-white/[0.10] rounded-lg p-1 shadow-[0_14px_40px_rgba(0,0,0,0.62)]`}
+            } bg-white border border-[#E2E8F0] rounded-xl p-1.5 shadow-[0_14px_36px_rgba(15,23,42,0.14),0_2px_6px_rgba(15,23,42,0.06)]`}
           >
             {options.map((opt) => {
               const isActive = opt.value === value;
@@ -124,10 +124,10 @@ export function DarkDropdown<T extends string>({
                     onChange(opt.value);
                     setOpen(false);
                   }}
-                  className={`w-full px-2.5 py-1.5 rounded-[5px] flex items-center justify-between gap-2 text-[12px] text-left transition-colors duration-100 cursor-pointer ${
+                  className={`w-full px-2.5 py-1.5 rounded-lg flex items-center justify-between gap-2 text-[12.5px] text-left transition-colors duration-100 cursor-pointer ${
                     isActive
-                      ? 'bg-white/[0.08] text-[#F4F4F5]'
-                      : 'text-[#C8C8CE] hover:bg-white/[0.05] hover:text-[#F4F4F5]'
+                      ? 'bg-[#EFF6FF] text-[#1D4ED8]'
+                      : 'text-[#334155] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
                   }`}
                 >
                   <span className="inline-flex items-center gap-2 min-w-0 truncate">
@@ -141,13 +141,17 @@ export function DarkDropdown<T extends string>({
                   </span>
                   <span className="inline-flex items-center gap-2 shrink-0">
                     {opt.count !== undefined && (
-                      <span className="font-mono text-[10.5px] text-[#8E8E93] tabular-nums">
+                      <span
+                        className={`font-mono text-[11px] tabular-nums ${
+                          isActive ? 'text-[#2563EB]' : 'text-[#64748B]'
+                        }`}
+                      >
                         {opt.count}
                       </span>
                     )}
                     <Check
                       className={`w-3.5 h-3.5 ${
-                        isActive ? 'text-[#F4F4F5] opacity-100' : 'opacity-0'
+                        isActive ? 'text-[#2563EB] opacity-100' : 'opacity-0'
                       }`}
                     />
                   </span>

@@ -1,16 +1,18 @@
 import {
   ApiKeyEntry,
   AppliedRow,
+  DEFAULT_EXCLUDE_KEYWORDS,
+  DEFAULT_INCLUDE_KEYWORDS,
   DEFAULT_PLATFORM_LINKS,
   FeedConfig,
   GeminiUsageDaily,
   KeySwitchEvent,
+  KeywordRules,
   NeedsActionRow,
   PlatformLink,
   RunLogData,
   StudentProfile,
-  inferTrack,
-  normalizeCategory,
+  normalizeTrack,
 } from '../types';
 
 const KEYS = {
@@ -23,6 +25,7 @@ const KEYS = {
   geminiUsage: 'applydesk_v2_gemini_usage',
   apiKeys: 'applydesk_v2_api_keys',
   keySwitches: 'applydesk_v2_key_switches',
+  keywordRules: 'applydesk_v2_keyword_rules',
 };
 
 function readJson<T>(key: string, fallback: T): T {
@@ -83,7 +86,7 @@ export function saveProfile(profile: StudentProfile): StudentProfile {
 export function loadApplied(): AppliedRow[] {
   const rows = readJson<AppliedRow[]>(KEYS.applied, []);
   if (!Array.isArray(rows)) return [];
-  return rows.map((r) => ({ ...r, category: normalizeCategory(r.category) }));
+  return rows.map((r) => ({ ...r, category: normalizeTrack(r.category, r.role, r.notes || '') }));
 }
 
 export function saveApplied(rows: AppliedRow[]): void {
@@ -92,11 +95,38 @@ export function saveApplied(rows: AppliedRow[]): void {
 
 // Needs Action
 export function loadNeedsAction(): NeedsActionRow[] {
-  return readJson<NeedsActionRow[]>(KEYS.needsAction, []);
+  const rows = readJson<NeedsActionRow[]>(KEYS.needsAction, []);
+  if (!Array.isArray(rows)) return [];
+  return rows.map((r) => ({ ...r, track: normalizeTrack(r.track, r.role, r.summary || '') }));
 }
 
 export function saveNeedsAction(rows: NeedsActionRow[]): void {
   writeJson(KEYS.needsAction, rows);
+}
+
+// Include / Exclude Keyword Rules
+export function loadKeywordRules(): KeywordRules {
+  const saved = readJson<Partial<KeywordRules> | null>(KEYS.keywordRules, null);
+  if (!saved || typeof saved !== 'object') {
+    const initial: KeywordRules = {
+      include: [...DEFAULT_INCLUDE_KEYWORDS],
+      exclude: [...DEFAULT_EXCLUDE_KEYWORDS],
+    };
+    writeJson(KEYS.keywordRules, initial);
+    return initial;
+  }
+  return {
+    include: Array.isArray(saved.include)
+      ? saved.include.map((s) => String(s || '').trim()).filter(Boolean)
+      : [...DEFAULT_INCLUDE_KEYWORDS],
+    exclude: Array.isArray(saved.exclude)
+      ? saved.exclude.map((s) => String(s || '').trim()).filter(Boolean)
+      : [...DEFAULT_EXCLUDE_KEYWORDS],
+  };
+}
+
+export function saveKeywordRules(rules: KeywordRules): void {
+  writeJson(KEYS.keywordRules, rules);
 }
 
 // Platforms
@@ -231,14 +261,8 @@ export function parseJobsFeedPayload(raw: unknown): {
   const applied: AppliedRow[] = [];
   let runLog: RunLogData | null = null;
 
-  const toTrack = (val: unknown, title: string, summary = '') => {
-    const s = String(val || '').trim().toLowerCase();
-    if (s === 'ai/ml' || s === 'ai' || s === 'ml') return 'AI/ML' as const;
-    if (s === 'sde' || s === 'software' || s === 'eng') return 'SDE' as const;
-    if (s === 'research' || s === 'fellowship' || s === 'lab') return 'Research' as const;
-    if (s === 'other') return 'Other' as const;
-    return inferTrack(title, summary);
-  };
+  const toTrack = (val: unknown, title: string, summary = '') =>
+    normalizeTrack(val, title, summary);
 
   const toStatus = (val: unknown) => {
     const s = String(val || '').trim().toLowerCase();
@@ -272,6 +296,7 @@ export function parseJobsFeedPayload(raw: unknown): {
         source,
         company: company || 'Unknown',
         role: role || 'Role',
+        category: normalizeTrack(item.category || item.track, role, String(item.notes || item.reason || '')),
         dateApplied: String(item.dateApplied || item.date_applied || item.date || todayIso()).slice(0, 10),
         status: toStatus(statusRaw),
         url,
@@ -347,6 +372,7 @@ export function normalizeRunLog(raw: unknown, sourceLabel = 'Imported JSON'): Ru
 
   return {
     runDate: String(obj.runDate || obj.run_date || obj.date || todayIso()).slice(0, 32),
+    updatedAt: String(obj.updatedAt || obj.updated_at || obj.timestamp || '').slice(0, 40) || undefined,
     sourceLabel: String(obj.sourceLabel || sourceLabel),
     platforms: rawPlats.map((p) => {
       const rec = p as Record<string, unknown>;
@@ -396,7 +422,7 @@ export function buildDemoDataset(): {
         source: 'Internshala',
         company: 'Example AI Labs',
         role: 'ML Engineering Intern',
-        track: 'AI/ML',
+        track: 'Intern',
         deadlineOrPosted: `Posted ${d}`,
         url: 'https://internshala.com/',
         reason: 'Login wall / CAPTCHA',
@@ -406,12 +432,23 @@ export function buildDemoDataset(): {
         id: 'demo_n3',
         source: 'Greenhouse',
         company: 'Example Systems Inc.',
-        role: 'Software Engineer Intern (Backend)',
-        track: 'SDE',
+        role: 'Software Engineer (New Grad)',
+        track: 'Job',
         deadlineOrPosted: `Posted ${d}`,
         url: 'https://boards.greenhouse.io/',
         reason: 'Custom screening question',
         summary: 'Sample entry — use Copy Autofill Packet + Extension or Tailor Note.',
+      },
+      {
+        id: 'demo_n4',
+        source: 'Devpost',
+        company: 'Example AI Buildathon',
+        role: 'Global AI Agents Hackathon',
+        track: 'Hackathon',
+        deadlineOrPosted: `Window ${d}`,
+        url: 'https://devpost.com/',
+        reason: 'Online · Hackathon',
+        summary: 'Sample hackathon entry demonstrating the 4-track filter.',
       },
     ],
     applied: [
@@ -420,6 +457,7 @@ export function buildDemoDataset(): {
         source: 'Lever',
         company: 'Sample Cloud Co.',
         role: 'SDE Intern',
+        category: 'Intern',
         dateApplied: d,
         status: 'Applied',
         url: 'https://jobs.lever.co/',
@@ -429,6 +467,7 @@ export function buildDemoDataset(): {
     ],
     runLog: {
       runDate: d,
+      updatedAt: new Date().toISOString(),
       sourceLabel: 'Demo run_log.json',
       platforms: [
         { platform: 'Greenhouse', scanned: 24, autoSubmitted: 1, needsAction: 3, skipped: 0, notes: 'Public JSON API' },

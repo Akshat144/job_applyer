@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import {
   FeedConfig,
+  KeywordRules,
   NeedsActionRow,
   PlatformLink,
   StudentProfile,
@@ -23,12 +24,15 @@ import {
   TRACK_TYPES,
   TrackType,
   buildSearchLink,
+  matchesKeywordList,
+  normalizeTrack,
   sanitizeExternalUrl,
 } from '../types';
 import {
   buildStudentAutofillPacket,
   downloadChromeExtensionZip,
 } from '../lib/autofillExtension';
+import { DarkDropdown, DropdownOption } from './DarkDropdown';
 import { KpiStrip } from './KpiStrip';
 
 interface NeedsActionTabProps {
@@ -38,6 +42,7 @@ interface NeedsActionTabProps {
   profile: StudentProfile;
   platforms: PlatformLink[];
   feedConfig: FeedConfig;
+  keywordRules: KeywordRules;
   isSearchingFree: boolean;
   isSearchingGemini: boolean;
   searchStatus: string | null;
@@ -62,6 +67,7 @@ export function NeedsActionTab({
   profile,
   platforms,
   feedConfig,
+  keywordRules,
   isSearchingFree,
   isSearchingGemini,
   searchStatus,
@@ -73,9 +79,8 @@ export function NeedsActionTab({
   onDraftNoteWithPool,
   onNotify,
 }: NeedsActionTabProps) {
-  const [selectedTracks, setSelectedTracks] = useState<Set<TrackType>>(
-    () => new Set<TrackType>(TRACK_TYPES)
-  );
+  const [trackFilter, setTrackFilter] = useState<'All' | TrackType>('All');
+  const [includeOnly, setIncludeOnly] = useState(false);
   const [filterText, setFilterText] = useState('');
   const [searchQuery, setSearchQuery] = useState(
     () => profile.skills.split(',').slice(0, 2).join(' ').trim() || 'software engineer intern'
@@ -92,31 +97,59 @@ export function NeedsActionTab({
   const [draftMeta, setDraftMeta] = useState<string | null>(null);
   const [copiedDraft, setCopiedDraft] = useState(false);
 
-  const toggleTrack = (track: TrackType) => {
-    setSelectedTracks((prev) => {
-      const next = new Set(prev);
-      if (next.has(track)) next.delete(track);
-      else next.add(track);
-      return next;
-    });
-  };
+  const { visibleAfterExclude, hiddenByExclude, includeMatchCount } = useMemo(() => {
+    const kept: Array<NeedsActionRow & { normalizedTrack: TrackType; matchesInclude: boolean }> = [];
+    let hidden = 0;
+    let incMatches = 0;
+
+    for (const r of rows) {
+      const hay = `${r.role} ${r.summary || ''} ${r.reason || ''}`;
+      if (keywordRules.exclude.length > 0 && matchesKeywordList(hay, keywordRules.exclude)) {
+        hidden++;
+        continue;
+      }
+      const normalizedTrack = normalizeTrack(r.track, r.role, r.summary || '');
+      const matchesInclude =
+        keywordRules.include.length > 0 && matchesKeywordList(`${r.company} ${hay}`, keywordRules.include);
+      if (matchesInclude) incMatches++;
+      kept.push({ ...r, track: normalizedTrack, normalizedTrack, matchesInclude });
+    }
+    return { visibleAfterExclude: kept, hiddenByExclude: hidden, includeMatchCount: incMatches };
+  }, [rows, keywordRules]);
+
+  const trackCounts = useMemo(() => {
+    const map: Record<string, number> = { All: visibleAfterExclude.length };
+    for (const t of TRACK_TYPES) map[t] = 0;
+    for (const r of visibleAfterExclude) {
+      map[r.normalizedTrack] = (map[r.normalizedTrack] || 0) + 1;
+    }
+    return map;
+  }, [visibleAfterExclude]);
+
+  const trackFilterOptions: Array<DropdownOption<'All' | TrackType>> = useMemo(
+    () => [
+      { value: 'All', label: 'All Tracks', count: trackCounts.All },
+      ...TRACK_TYPES.map((t) => ({
+        value: t,
+        label: t,
+        dotClass: TRACK_BADGE_STYLES[t].dot,
+        count: trackCounts[t] ?? 0,
+      })),
+    ],
+    [trackCounts]
+  );
 
   const filteredRows = useMemo(() => {
     const q = filterText.trim().toLowerCase();
-    return rows.filter((r) => {
-      if (!selectedTracks.has(r.track)) return false;
+    return visibleAfterExclude.filter((r) => {
+      if (trackFilter !== 'All' && r.normalizedTrack !== trackFilter) return false;
+      if (includeOnly && keywordRules.include.length > 0 && !r.matchesInclude) return false;
       if (!q) return true;
-      return `${r.source} ${r.company} ${r.role} ${r.reason || ''} ${r.summary || ''}`
+      return `${r.source} ${r.company} ${r.role} ${r.normalizedTrack} ${r.reason || ''} ${r.summary || ''}`
         .toLowerCase()
         .includes(q);
     });
-  }, [rows, selectedTracks, filterText]);
-
-  const trackCounts = useMemo(() => {
-    const map: Record<TrackType, number> = { 'AI/ML': 0, SDE: 0, Research: 0, Other: 0 };
-    for (const r of rows) map[r.track] = (map[r.track] || 0) + 1;
-    return map;
-  }, [rows]);
+  }, [visibleAfterExclude, trackFilter, includeOnly, keywordRules.include.length, filterText]);
 
   const handleCopyPacket = async (row: NeedsActionRow) => {
     const packet = buildStudentAutofillPacket(profile, row);
@@ -177,24 +210,24 @@ export function NeedsActionTab({
   };
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       <KpiStrip
         totalApplied={totalApplied}
         activeInterviewsAssessments={activeInterviewsAssessments}
-        needsActionCount={rows.length}
+        needsActionCount={visibleAfterExclude.length}
       />
 
-      {/* Compact Discovery & Launch Bar */}
-      <div className="bg-[#161619] border border-white/[0.07] rounded-lg px-3.5 py-2.5 space-y-2">
+      {/* Discovery & Launch Bar */}
+      <div className="bg-white border border-[#E2E8F0] rounded-xl px-4 py-3 space-y-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative flex-1 min-w-[200px] max-w-sm">
-            <Search className="w-3.5 h-3.5 text-[#5C5C63] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <div className="relative flex-1 min-w-[220px] max-w-md">
+            <Search className="w-3.5 h-3.5 text-[#94A3B8] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Role / keywords (e.g. AI intern, SDE, research)"
-              className="w-full h-8 pl-8 pr-2.5 text-[12px] bg-[#0E0E10] border border-white/[0.09] rounded-md text-[#F4F4F5] placeholder-[#5C5C63] transition-all duration-150 focus:outline-none focus:border-white/[0.24] focus:ring-2 focus:ring-white/10"
+              className="w-full h-9 pl-8.5 pr-3 text-[12.5px] bg-[#F8FAFC] border border-[#CBD5E1] rounded-lg text-[#0F172A] placeholder-[#94A3B8] transition-all duration-150 focus:outline-none focus:bg-white focus:border-[#2563EB] focus:ring-3 focus:ring-[#2563EB]/15"
             />
           </div>
 
@@ -202,8 +235,8 @@ export function NeedsActionTab({
             type="button"
             disabled={isSearchingFree}
             onClick={() => void onRunFreeSearch(searchQuery)}
-            title="Queries Greenhouse, Lever, RemoteOK, and Arbeitnow public JSON APIs — 0 tokens"
-            className="h-8 inline-flex items-center gap-1.5 px-3 text-[12px] font-medium text-[#0E0E10] bg-[#F4F4F5] rounded-md hover:bg-white disabled:opacity-60 active:scale-[0.98] transition-all duration-150 cursor-pointer whitespace-nowrap"
+            title="Queries Greenhouse, Lever, RemoteOK, and Arbeitnow with your Include/Exclude rules applied server-side"
+            className="h-9 inline-flex items-center gap-1.5 px-3.5 text-[12.5px] font-semibold text-white bg-[#2563EB] rounded-lg shadow-[0_1px_3px_rgba(37,99,235,0.3)] hover:bg-[#1D4ED8] disabled:opacity-60 active:scale-[0.98] transition-all duration-150 cursor-pointer whitespace-nowrap"
           >
             {isSearchingFree ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -217,13 +250,13 @@ export function NeedsActionTab({
             type="button"
             disabled={isSearchingGemini}
             onClick={() => void onRunGeminiSearch(searchQuery)}
-            title="Explicitly runs 1 Gemini Google Search call"
-            className="h-8 inline-flex items-center gap-1.5 px-2.5 text-[12px] font-medium text-[#E4E4E7] bg-transparent border border-white/[0.10] rounded-md hover:bg-white/[0.05] hover:border-white/[0.18] disabled:opacity-60 active:scale-[0.98] transition-all duration-150 cursor-pointer whitespace-nowrap"
+            title="Explicitly runs 1 web search call with your Include/Exclude rules enforced on the server"
+            className="h-9 inline-flex items-center gap-1.5 px-3 text-[12.5px] font-semibold text-[#6D28D9] bg-[#F5F3FF] border border-[#DDD6FE] rounded-lg hover:bg-[#EDE9FE] hover:border-[#C4B5FD] disabled:opacity-60 active:scale-[0.98] transition-all duration-150 cursor-pointer whitespace-nowrap"
           >
             {isSearchingGemini ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
             ) : (
-              <Sparkles className="w-3.5 h-3.5 text-[#C4A874]" />
+              <Sparkles className="w-3.5 h-3.5 text-[#7C3AED]" />
             )}
             Web Search (1 call)
           </button>
@@ -232,16 +265,18 @@ export function NeedsActionTab({
             type="button"
             disabled={downloadingExt}
             onClick={() => void handleDownloadExtension()}
-            className="ml-auto h-8 inline-flex items-center gap-1.5 px-2.5 text-[12px] font-medium text-[#A1A1AA] bg-transparent border border-white/[0.10] rounded-md hover:text-[#F4F4F5] hover:border-white/[0.18] hover:bg-white/[0.04] active:scale-[0.98] transition-all duration-150 cursor-pointer whitespace-nowrap"
+            className="ml-auto h-9 inline-flex items-center gap-1.5 px-3 text-[12px] font-medium text-[#334155] bg-white border border-[#CBD5E1] rounded-lg hover:bg-[#F8FAFC] hover:border-[#94A3B8] active:scale-[0.98] transition-all duration-150 cursor-pointer whitespace-nowrap"
           >
-            <Download className="w-3.5 h-3.5" />
+            <Download className="w-3.5 h-3.5 text-[#64748B]" />
             Extension (.zip)
           </button>
         </div>
 
         {/* Direct Launch Links */}
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#5C5C63]">
-          <span className="uppercase tracking-[0.06em] text-[10px]">Launch</span>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-[#64748B] pt-0.5">
+          <span className="uppercase tracking-[0.05em] text-[10.5px] font-semibold text-[#94A3B8]">
+            Launch
+          </span>
           {platforms.map((p) => {
             const href = buildSearchLink(p.urlTemplate, p.domain, searchQuery);
             return href ? (
@@ -250,102 +285,108 @@ export function NeedsActionTab({
                 href={href}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-[#8E8E93] hover:text-[#F4F4F5] transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1 text-[#475569] hover:text-[#2563EB] font-medium transition-colors whitespace-nowrap"
               >
                 {p.name}
                 <ExternalLink className="w-2.5 h-2.5 opacity-60" />
               </a>
             ) : null;
           })}
-          <span className="ml-auto font-mono text-[10.5px] hidden xl:inline text-[#5C5C63]">
+          <span className="ml-auto font-mono text-[11px] hidden xl:inline text-[#94A3B8]">
             GH: {feedConfig.greenhouseBoards || '—'} · LV: {feedConfig.leverBoards || '—'}
           </span>
         </div>
       </div>
 
       {searchStatus && (
-        <div className="px-3.5 py-2 bg-[#161619] border border-white/[0.07] rounded-lg text-[11.5px] font-mono text-[#8E8E93]">
+        <div className="px-4 py-2.5 bg-[#EFF6FF] border border-[#BFDBFE] rounded-xl text-[12px] font-medium text-[#1E40AF]">
           {searchStatus}
         </div>
       )}
 
-      {/* Track Filters & Table Filter */}
-      <div className="flex flex-wrap items-center justify-between gap-2 bg-[#161619] border border-white/[0.07] rounded-lg px-3.5 py-2">
-        <div className="flex flex-wrap items-center gap-1.5 text-[12px]">
-          <span className="text-[10.5px] uppercase tracking-[0.06em] text-[#5C5C63] mr-1">Tracks</span>
-          {TRACK_TYPES.map((track) => {
-            const checked = selectedTracks.has(track);
-            const badge = TRACK_BADGE_STYLES[track];
-            return (
-              <label
-                key={track}
-                className={`h-6 inline-flex items-center gap-1.5 px-2.5 rounded-full border text-[11px] font-medium cursor-pointer select-none transition-all duration-150 active:scale-[0.97] ${
-                  checked
-                    ? `${badge.wrap} ${badge.text}`
-                    : 'bg-transparent border-white/[0.06] text-[#5C5C63] hover:text-[#8E8E93]'
+      {/* Unified Track Dropdown, Keyword Filter Indicators & Table Filter */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5 bg-white border border-[#E2E8F0] rounded-xl px-4 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+        <div className="flex flex-wrap items-center gap-2.5 text-[12.5px]">
+          <DarkDropdown
+            value={trackFilter}
+            options={trackFilterOptions}
+            onChange={setTrackFilter}
+            align="left"
+            ariaLabel="Filter queue by track"
+            popoverWidthClass="min-w-[184px]"
+          />
+
+          {keywordRules.include.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setIncludeOnly((v) => !v)}
+              className={`h-9 inline-flex items-center gap-1.5 px-3 rounded-lg border text-[12px] font-semibold transition-all duration-150 cursor-pointer active:scale-[0.98] whitespace-nowrap ${
+                includeOnly
+                  ? 'bg-[#059669] border-[#059669] text-white shadow-[0_1px_2px_rgba(5,150,105,0.28)]'
+                  : 'bg-[#ECFDF5] border-[#A7F3D0] text-[#047857] hover:bg-[#D1FAE5]'
+              }`}
+              title="Only show rows matching your Include keywords in Profile & Feed"
+            >
+              <span>Include match</span>
+              <span
+                className={`font-mono text-[11px] tabular-nums ${
+                  includeOnly ? 'text-[#ECFDF5]' : 'text-[#059669]'
                 }`}
               >
-                <input
-                  type="checkbox"
-                  checked={checked}
-                  onChange={() => toggleTrack(track)}
-                  className="sr-only"
-                />
-                <span
-                  className={`w-1.5 h-1.5 rounded-full ${checked ? badge.dot : 'bg-[#3F3F46]'}`}
-                  aria-hidden="true"
-                />
-                <span>{track}</span>
-                <span className="font-mono text-[10.5px] opacity-70 tabular-nums">
-                  {trackCounts[track]}
-                </span>
-              </label>
-            );
-          })}
+                {includeMatchCount}
+              </span>
+            </button>
+          )}
+
+          {hiddenByExclude > 0 && (
+            <span className="text-[11.5px] font-mono text-[#64748B] tabular-nums whitespace-nowrap">
+              {hiddenByExclude} hidden by exclude filter
+            </span>
+          )}
         </div>
 
         <div className="relative">
-          <Search className="w-3.5 h-3.5 text-[#5C5C63] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="w-3.5 h-3.5 text-[#94A3B8] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={filterText}
             onChange={(e) => setFilterText(e.target.value)}
             placeholder="Filter queue..."
-            className="h-8 pl-8 pr-2.5 w-44 text-[12px] bg-[#0E0E10] border border-white/[0.09] rounded-md text-[#F4F4F5] placeholder-[#5C5C63] transition-all duration-150 focus:outline-none focus:border-white/[0.24] focus:ring-2 focus:ring-white/10"
+            className="h-9 pl-8.5 pr-3 w-52 text-[12.5px] bg-[#F8FAFC] border border-[#CBD5E1] rounded-lg text-[#0F172A] placeholder-[#94A3B8] transition-all duration-150 focus:outline-none focus:bg-white focus:border-[#2563EB] focus:ring-3 focus:ring-[#2563EB]/15"
           />
         </div>
       </div>
 
-      {/* Editorial Table */}
-      <div className="bg-[#161619] border border-white/[0.07] rounded-lg overflow-hidden">
-        <div className="overflow-x-auto max-h-[calc(100vh-286px)] overflow-y-auto">
-          <table className="w-full text-left border-collapse text-[12.5px]">
-            <thead className="sticky top-0 z-10 bg-[#161619]/92 backdrop-blur-md">
-              <tr className="border-b border-white/[0.07] text-[10.5px] uppercase tracking-[0.06em] text-[#8E8E93]">
-                <th className="py-2.5 px-4 font-medium w-28">Source</th>
-                <th className="py-2.5 px-4 font-medium">Company / Institute</th>
-                <th className="py-2.5 px-4 font-medium">Role / Project</th>
-                <th className="py-2.5 px-4 font-medium w-28">Track</th>
-                <th className="py-2.5 px-4 font-medium w-32">Deadline / Posted</th>
-                <th className="py-2.5 px-4 font-medium text-right w-[345px]">Actions</th>
+      {/* Queue Data Table */}
+      <div className="bg-white border border-[#E2E8F0] rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+        <div className="overflow-x-auto max-h-[calc(100vh-305px)] overflow-y-auto">
+          <table className="w-full text-left border-collapse text-[13px]">
+            <thead className="sticky top-0 z-10 bg-[#F8FAFC]/95 backdrop-blur-md">
+              <tr className="border-b border-[#E2E8F0] text-[11px] uppercase tracking-[0.05em] text-[#64748B]">
+                <th className="py-2.5 px-4 font-semibold w-28">Source</th>
+                <th className="py-2.5 px-4 font-semibold">Company / Institute</th>
+                <th className="py-2.5 px-4 font-semibold">Role / Project</th>
+                <th className="py-2.5 px-4 font-semibold w-28">Track</th>
+                <th className="py-2.5 px-4 font-semibold w-32">Deadline / Posted</th>
+                <th className="py-2.5 px-4 font-semibold text-right w-[355px]">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-white/[0.05]">
+            <tbody className="divide-y divide-[#F1F5F9]">
               {filteredRows.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-16 px-4 text-center">
                     <div className="inline-flex flex-col items-center gap-2.5">
-                      <div className="w-9 h-9 rounded-lg bg-white/[0.03] border border-white/[0.07] flex items-center justify-center text-[#5C5C63]">
-                        <Layers className="w-4 h-4 stroke-[1.5]" />
+                      <div className="w-10 h-10 rounded-xl bg-[#FFFBEB] border border-[#FDE68A] flex items-center justify-center text-[#D97706]">
+                        <Layers className="w-5 h-5 stroke-[1.7]" />
                       </div>
-                      <p className="text-[12.5px] text-[#8E8E93]">
+                      <p className="text-[13px] font-medium text-[#475569]">
                         Queue is empty. Sync your jobs.json feed or search public boards.
                       </p>
                       <button
                         type="button"
                         disabled={isSearchingFree}
                         onClick={() => void onRunFreeSearch(searchQuery)}
-                        className="mt-0.5 h-8 inline-flex items-center gap-1.5 px-3 text-[12px] font-medium text-[#0E0E10] bg-[#F4F4F5] rounded-md hover:bg-white active:scale-[0.98] transition-all cursor-pointer"
+                        className="mt-1 h-9 inline-flex items-center gap-1.5 px-4 text-[12.5px] font-semibold text-white bg-[#2563EB] rounded-lg shadow-[0_1px_3px_rgba(37,99,235,0.3)] hover:bg-[#1D4ED8] active:scale-[0.98] transition-all cursor-pointer"
                       >
                         <Search className="w-3.5 h-3.5" />
                         Search Free APIs
@@ -357,36 +398,38 @@ export function NeedsActionTab({
                 filteredRows.map((row) => {
                   const href = sanitizeExternalUrl(row.url);
                   const isCopied = copiedId === row.id;
-                  const badge = TRACK_BADGE_STYLES[row.track];
+                  const badge = TRACK_BADGE_STYLES[row.normalizedTrack];
                   return (
                     <tr
                       key={row.id}
-                      className="hover:bg-white/[0.03] transition-colors duration-100"
+                      className="hover:bg-[#F8FAFC] transition-colors duration-100"
                     >
-                      <td className="py-2.5 px-4 text-[#8E8E93] whitespace-nowrap">{row.source}</td>
-                      <td className="py-2.5 px-4 font-medium text-[#F4F4F5] max-w-[210px] truncate">
+                      <td className="py-2.5 px-4 text-[#64748B] font-medium text-[12.5px] whitespace-nowrap">
+                        {row.source}
+                      </td>
+                      <td className="py-2.5 px-4 font-semibold text-[#0F172A] max-w-[210px] truncate">
                         {row.company}
                       </td>
                       <td
-                        className="py-2.5 px-4 text-[#D4D4D8] max-w-[320px] truncate"
+                        className="py-2.5 px-4 text-[#334155] max-w-[320px] truncate"
                         title={row.reason || row.summary}
                       >
                         {row.role}
                         {row.reason && (
-                          <span className="ml-2 text-[10.5px] font-mono text-[#5C5C63]">
+                          <span className="ml-2 text-[11px] font-mono text-[#94A3B8]">
                             ({row.reason})
                           </span>
                         )}
                       </td>
                       <td className="py-2 px-4 whitespace-nowrap">
                         <span
-                          className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border text-[11px] font-medium ${badge.wrap} ${badge.text}`}
+                          className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border text-[11px] font-semibold ${badge.wrap} ${badge.text}`}
                         >
                           <span className={`w-1.5 h-1.5 rounded-full ${badge.dot}`} aria-hidden="true" />
-                          {row.track}
+                          {row.normalizedTrack}
                         </span>
                       </td>
-                      <td className="py-2.5 px-4 font-mono tabular-nums text-[11.5px] text-[#8E8E93] whitespace-nowrap">
+                      <td className="py-2.5 px-4 font-mono tabular-nums text-[11.5px] text-[#64748B] whitespace-nowrap">
                         {row.deadlineOrPosted || '—'}
                       </td>
                       <td className="py-2 px-4 text-right whitespace-nowrap">
@@ -396,7 +439,7 @@ export function NeedsActionTab({
                               href={href}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="h-7 inline-flex items-center gap-1 px-2 text-[11px] font-medium text-[#A1A1AA] border border-white/[0.08] rounded-md hover:text-[#F4F4F5] hover:border-white/[0.16] hover:bg-white/[0.04] active:scale-[0.98] transition-all"
+                              className="h-7 inline-flex items-center gap-1 px-2 text-[11.5px] font-medium text-[#2563EB] bg-[#EFF6FF] border border-[#BFDBFE] rounded-md hover:bg-[#2563EB] hover:text-white hover:border-[#2563EB] active:scale-[0.98] transition-all"
                             >
                               Open
                               <ExternalLink className="w-2.5 h-2.5" />
@@ -405,10 +448,10 @@ export function NeedsActionTab({
                           <button
                             type="button"
                             onClick={() => void handleCopyPacket(row)}
-                            className={`h-7 inline-flex items-center gap-1 px-2 text-[11px] font-medium border rounded-md active:scale-[0.98] transition-all cursor-pointer ${
+                            className={`h-7 inline-flex items-center gap-1 px-2 text-[11.5px] font-medium border rounded-md active:scale-[0.98] transition-all cursor-pointer ${
                               isCopied
-                                ? 'text-[#A6CFC0] border-[#6B9E8A]/35 bg-[#6B9E8A]/14'
-                                : 'text-[#A1A1AA] border-white/[0.08] hover:text-[#F4F4F5] hover:border-white/[0.16] hover:bg-white/[0.04]'
+                                ? 'text-[#047857] border-[#6EE7B7] bg-[#ECFDF5]'
+                                : 'text-[#334155] bg-white border-[#CBD5E1] hover:bg-[#F1F5F9]'
                             }`}
                           >
                             {isCopied ? <Check className="w-2.5 h-2.5" /> : <Copy className="w-2.5 h-2.5" />}
@@ -418,10 +461,10 @@ export function NeedsActionTab({
                             type="button"
                             onClick={() => openTailorDrawer(row)}
                             title="Optional short answer drawer (Key Pool)"
-                            className={`h-7 inline-flex items-center gap-1 px-2 text-[11px] font-medium border rounded-md active:scale-[0.98] transition-all cursor-pointer ${
+                            className={`h-7 inline-flex items-center gap-1 px-2 text-[11.5px] font-medium border rounded-md active:scale-[0.98] transition-all cursor-pointer ${
                               row.tailoredNote
-                                ? 'text-[#A6CFC0] border-[#6B9E8A]/30 bg-[#6B9E8A]/12'
-                                : 'text-[#A1A1AA] border-white/[0.08] hover:text-[#F4F4F5] hover:border-white/[0.16] hover:bg-white/[0.04]'
+                                ? 'text-[#6D28D9] border-[#DDD6FE] bg-[#F5F3FF]'
+                                : 'text-[#334155] bg-white border-[#CBD5E1] hover:bg-[#F1F5F9]'
                             }`}
                           >
                             <PenLine className="w-2.5 h-2.5" />
@@ -430,7 +473,7 @@ export function NeedsActionTab({
                           <button
                             type="button"
                             onClick={() => onMarkApplied(row)}
-                            className="h-7 inline-flex items-center gap-1 px-2.5 text-[11px] font-medium text-[#0E0E10] bg-[#F4F4F5] rounded-md hover:bg-white active:scale-[0.98] transition-all cursor-pointer"
+                            className="h-7 inline-flex items-center gap-1 px-2.5 text-[11.5px] font-semibold text-white bg-[#059669] rounded-md shadow-[0_1px_2px_rgba(5,150,105,0.28)] hover:bg-[#047857] active:scale-[0.98] transition-all cursor-pointer"
                           >
                             <CheckCircle2 className="w-2.5 h-2.5" />
                             Applied
@@ -439,7 +482,7 @@ export function NeedsActionTab({
                             type="button"
                             onClick={() => onDeleteRow(row.id)}
                             aria-label={`Dismiss ${row.company} ${row.role}`}
-                            className="p-1 text-[#5C5C63] hover:text-[#D4A6AC] transition-colors cursor-pointer"
+                            className="p-1.5 rounded-md text-[#94A3B8] hover:text-[#E11D48] hover:bg-[#FFF1F2] transition-colors cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -452,9 +495,10 @@ export function NeedsActionTab({
             </tbody>
           </table>
         </div>
-        <div className="px-4 py-2 border-t border-white/[0.07] bg-[#0E0E10]/50 text-[11px] font-mono text-[#5C5C63] flex flex-wrap items-center justify-between gap-2 tabular-nums">
+        <div className="px-4 py-2.5 border-t border-[#E2E8F0] bg-[#F8FAFC] text-[11.5px] font-mono text-[#64748B] flex flex-wrap items-center justify-between gap-2 tabular-nums">
           <span>
-            {filteredRows.length} of {rows.length} queued
+            {filteredRows.length} of {visibleAfterExclude.length} queued
+            {hiddenByExclude > 0 ? ` · ${hiddenByExclude} excluded` : ''}
           </span>
           <span>Packet → Open → Extension autofill → Submit → Applied</span>
         </div>
@@ -469,7 +513,7 @@ export function NeedsActionTab({
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.16 }}
-              className="fixed inset-0 bg-black/60 backdrop-blur-[2px]"
+              className="fixed inset-0 bg-[#0F172A]/35 backdrop-blur-[2px]"
               onClick={() => setDrawerRow(null)}
             />
             <motion.div
@@ -477,37 +521,37 @@ export function NeedsActionTab({
               animate={{ x: 0, opacity: 1 }}
               exit={{ x: 24, opacity: 0 }}
               transition={{ duration: 0.2, ease: EASE }}
-              className="relative w-full max-w-md bg-[#161619] border-l border-white/[0.08] h-full p-5 flex flex-col gap-4 z-10 overflow-y-auto shadow-[0_0_50px_rgba(0,0,0,0.72)]"
+              className="relative w-full max-w-md bg-white border-l border-[#E2E8F0] h-full p-6 flex flex-col gap-4 z-10 overflow-y-auto shadow-[0_0_50px_rgba(15,23,42,0.18)]"
             >
-              <div className="flex items-start justify-between gap-3 border-b border-white/[0.07] pb-3.5">
+              <div className="flex items-start justify-between gap-3 border-b border-[#E2E8F0] pb-4">
                 <div className="min-w-0">
-                  <div className="text-[10.5px] font-medium uppercase tracking-[0.06em] text-[#8E8E93]">
+                  <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#2563EB]">
                     Tailor Note / Short Answer
                   </div>
-                  <div className="text-[14px] font-semibold text-[#F4F4F5] mt-1 truncate">
+                  <div className="text-[15px] font-bold text-[#0F172A] mt-1 truncate">
                     {drawerRow.role}
                   </div>
-                  <div className="text-[12px] text-[#8E8E93] truncate">{drawerRow.company}</div>
+                  <div className="text-[12.5px] text-[#64748B] truncate">{drawerRow.company}</div>
                 </div>
                 <button
                   type="button"
                   onClick={() => setDrawerRow(null)}
                   aria-label="Close drawer"
-                  className="p-1 text-[#5C5C63] hover:text-[#F4F4F5] transition-colors cursor-pointer"
+                  className="p-1.5 rounded-lg text-[#94A3B8] hover:text-[#0F172A] hover:bg-[#F1F5F9] transition-colors cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
-              <div className="p-3 rounded-lg border border-white/[0.08] bg-[#0E0E10]/70">
-                <label className="block text-[10.5px] font-medium uppercase tracking-[0.06em] text-[#8E8E93] mb-1.5">
+              <div className="p-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC]">
+                <label className="block text-[11px] font-semibold uppercase tracking-[0.05em] text-[#475569] mb-1.5">
                   Custom form question or prompt
                 </label>
                 <textarea
                   value={questionInput}
                   onChange={(e) => setQuestionInput(e.target.value)}
                   rows={3}
-                  className="w-full px-2.5 py-2 text-[12.5px] bg-[#0E0E10] border border-white/[0.08] rounded-md text-[#F4F4F5] transition-all focus:outline-none focus:border-white/[0.24] focus:ring-2 focus:ring-white/10"
+                  className="w-full px-3 py-2 text-[13px] bg-white border border-[#CBD5E1] rounded-lg text-[#0F172A] transition-all focus:outline-none focus:border-[#2563EB] focus:ring-3 focus:ring-[#2563EB]/15"
                 />
               </div>
 
@@ -515,34 +559,34 @@ export function NeedsActionTab({
                 type="button"
                 disabled={drafting || !questionInput.trim()}
                 onClick={() => void handleGenerateDraft()}
-                className="h-9 inline-flex items-center justify-center gap-1.5 px-3 text-[12px] font-medium text-[#0E0E10] bg-[#F4F4F5] rounded-md hover:bg-white disabled:opacity-60 active:scale-[0.98] transition-all cursor-pointer"
+                className="h-10 inline-flex items-center justify-center gap-1.5 px-4 text-[12.5px] font-semibold text-white bg-[#2563EB] rounded-lg shadow-[0_2px_6px_rgba(37,99,235,0.28)] hover:bg-[#1D4ED8] disabled:opacity-60 active:scale-[0.98] transition-all cursor-pointer"
               >
                 {drafting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
                 {drafting ? 'Generating...' : 'Generate via Key Pool (Gemini → Groq → OpenRouter)'}
               </button>
 
               {draftMeta && (
-                <div className="inline-flex items-center gap-1.5 self-start px-2.5 py-1 rounded-full bg-[#6B9E8A]/14 border border-[#6B9E8A]/25 text-[11px] font-mono text-[#A6CFC0]">
+                <div className="inline-flex items-center gap-1.5 self-start px-2.5 py-1 rounded-full bg-[#ECFDF5] border border-[#A7F3D0] text-[11px] font-mono font-semibold text-[#047857]">
                   {draftMeta}
                 </div>
               )}
               {draftError && (
-                <div className="px-2.5 py-1.5 rounded-md bg-[#A86B72]/14 border border-[#A86B72]/25 text-[11.5px] font-mono text-[#D4A6AC]">
+                <div className="px-3 py-2 rounded-lg bg-[#FFF1F2] border border-[#FECDD3] text-[12px] font-medium text-[#BE123C]">
                   {draftError}
                 </div>
               )}
 
               <div className="flex-1 flex flex-col gap-1.5">
                 <div className="flex items-center justify-between">
-                  <label className="text-[10.5px] font-medium uppercase tracking-[0.06em] text-[#8E8E93]">
+                  <label className="text-[11px] font-semibold uppercase tracking-[0.05em] text-[#475569]">
                     Draft answer (included in packet)
                   </label>
                   <button
                     type="button"
                     onClick={() => void handleCopyDraft()}
-                    className="inline-flex items-center gap-1 text-[11px] text-[#D4D4D8] hover:text-white transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#2563EB] hover:text-[#1D4ED8] transition-colors cursor-pointer"
                   >
-                    {copiedDraft ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                    {copiedDraft ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                     {copiedDraft ? 'Copied' : 'Copy text'}
                   </button>
                 </div>
@@ -554,7 +598,7 @@ export function NeedsActionTab({
                   }}
                   rows={10}
                   placeholder="Type manually (0 API calls) or click Generate above..."
-                  className="w-full px-2.5 py-2 text-[12.5px] leading-relaxed bg-[#0E0E10] border border-white/[0.08] rounded-md text-[#F4F4F5] placeholder-[#5C5C63] transition-all focus:outline-none focus:border-white/[0.24] focus:ring-2 focus:ring-white/10"
+                  className="w-full px-3 py-2.5 text-[13px] leading-relaxed bg-[#F8FAFC] border border-[#CBD5E1] rounded-lg text-[#0F172A] placeholder-[#94A3B8] transition-all focus:outline-none focus:bg-white focus:border-[#2563EB] focus:ring-3 focus:ring-[#2563EB]/15"
                 />
               </div>
             </motion.div>

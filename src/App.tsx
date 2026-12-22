@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
+import { Compass } from 'lucide-react';
 import {
   ApiKeyEntry,
   ApiProvider,
@@ -8,12 +9,14 @@ import {
   FeedConfig,
   GeminiUsageDaily,
   KeySwitchEvent,
+  KeywordRules,
   NeedsActionRow,
   PROVIDER_META,
   PlatformLink,
   RunLogData,
   StudentProfile,
   formatMaskedKeyLabel,
+  normalizeTrack,
   sanitizeExternalUrl,
 } from './types';
 import {
@@ -24,6 +27,7 @@ import {
   loadFeedConfig,
   loadGeminiUsage,
   loadKeySwitches,
+  loadKeywordRules,
   loadNeedsAction,
   loadPlatforms,
   loadProfile,
@@ -36,6 +40,7 @@ import {
   saveApplied,
   saveFeedConfig,
   saveKeySwitches,
+  saveKeywordRules,
   saveNeedsAction,
   savePlatforms,
   saveProfile,
@@ -100,6 +105,7 @@ function CommandCenter() {
   const [geminiUsage, setGeminiUsage] = useState<GeminiUsageDaily>(() => loadGeminiUsage());
   const [apiKeys, setApiKeys] = useState<ApiKeyEntry[]>(() => loadApiKeys());
   const [keySwitches, setKeySwitches] = useState<KeySwitchEvent[]>(() => loadKeySwitches());
+  const [keywordRules, setKeywordRules] = useState<KeywordRules>(() => loadKeywordRules());
 
   // Optional in-memory Gmail OAuth state (never persisted to localStorage)
   const [gmailEmail, setGmailEmail] = useState('');
@@ -159,6 +165,11 @@ function CommandCenter() {
   const persistApiKeys = (next: ApiKeyEntry[]) => {
     setApiKeys(next);
     saveApiKeys(next);
+  };
+
+  const persistKeywordRules = (next: KeywordRules) => {
+    setKeywordRules(next);
+    saveKeywordRules(next);
   };
 
   const appendSwitches = (events: KeySwitchEvent[]) => {
@@ -285,7 +296,7 @@ function CommandCenter() {
       source: row.source,
       company: row.company,
       role: row.role,
-      category: row.track === 'Research' ? 'Research' : 'Internship',
+      category: normalizeTrack(row.track, row.role, row.summary || ''),
       dateApplied: todayIso(),
       status: 'Applied',
       url: row.url,
@@ -512,27 +523,32 @@ function CommandCenter() {
           query,
           greenhouseBoards: feedConfig.greenhouseBoards,
           leverBoards: feedConfig.leverBoards,
+          includeKeywords: keywordRules.include,
+          excludeKeywords: keywordRules.exclude,
         }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Public search failed.');
 
       const incoming = (Array.isArray(data.jobs) ? data.jobs : []) as NeedsActionRow[];
+      const backendExcluded = Number(data.excludedCount || 0);
       const { merged, added } = dedupeNeeds(needsRows, incoming);
       persistNeeds(merged);
 
       persistRunLog({
         runDate: todayIso(),
+        updatedAt: new Date().toISOString(),
         sourceLabel: 'Free Public JSON APIs',
         platforms: Array.isArray(data.runLogPlatforms) ? data.runLogPlatforms : [],
         blockedEvents: Array.isArray(data.blockedEvents) ? data.blockedEvents : [],
-        notes: '0 Gemini API calls used.',
+        notes: `0 AI calls used · ${backendExcluded} blocked on backend by exclude keywords.`,
       });
 
+      const excNote = backendExcluded > 0 ? ` · ${backendExcluded} blocked by exclude keywords` : '';
       setSearchStatus(
-        `Found ${incoming.length} roles across RemoteOK, Arbeitnow, Greenhouse, Lever (${added} new added) · 0 Gemini calls`
+        `Found ${incoming.length} roles across RemoteOK, Arbeitnow, Greenhouse, Lever (${added} new)${excNote} · 0 tokens`
       );
-      notify(`Found ${incoming.length} roles (${added} new) · 0 tokens.`, 'success');
+      notify(`Found ${incoming.length} roles (${added} new)${excNote}.`, 'success');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Free API search failed.';
       setSearchStatus(msg);
@@ -554,16 +570,22 @@ function CommandCenter() {
       const res = await fetch('/api/jobs/gemini-search', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query: query.trim() }),
+        body: JSON.stringify({
+          query: query.trim(),
+          includeKeywords: keywordRules.include,
+          excludeKeywords: keywordRules.exclude,
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Gemini search failed.');
       if (data.geminiCallsUsed) setGeminiUsage(incrementGeminiUsage('search', Number(data.geminiCallsUsed)));
 
       const incoming = (Array.isArray(data.jobs) ? data.jobs : []) as NeedsActionRow[];
+      const backendExcluded = Number(data.excludedCount || 0);
       const { merged, added } = dedupeNeeds(needsRows, incoming);
       persistNeeds(merged);
-      setSearchStatus(`Gemini web search returned ${incoming.length} roles (${added} new added) · 1 Gemini call used.`);
+      const excNote = backendExcluded > 0 ? ` · ${backendExcluded} blocked by exclude keywords` : '';
+      setSearchStatus(`Web search returned ${incoming.length} roles (${added} new)${excNote} · 1 call used.`);
     } catch (err) {
       setSearchStatus(err instanceof Error ? err.message : 'Gemini web search failed.');
     } finally {
@@ -696,17 +718,25 @@ function CommandCenter() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="min-h-screen bg-[#0E0E10] text-[#F4F4F5] flex flex-col">
-        {/* Ultra-clean matte top navigation bar — strictly 4 tabs */}
-        <header className="sticky top-0 z-30 bg-[#0E0E10]/85 backdrop-blur-md border-b border-white/[0.07]">
-          <div className="max-w-[1440px] mx-auto px-3 sm:px-5 h-12 flex items-center justify-between gap-4">
+      <div className="min-h-screen text-[#0F172A] flex flex-col">
+        {/* Crisp production top navigation bar — strictly 4 tabs */}
+        <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-[#E2E8F0] shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+          <div className="max-w-[1440px] mx-auto px-3 sm:px-6 h-14 flex items-center justify-between gap-4">
             <div className="flex items-center gap-5 min-w-0 overflow-x-auto">
-              <span className="text-[13.5px] font-semibold tracking-[-0.02em] text-[#F4F4F5] whitespace-nowrap shrink-0">
-                ApplyDesk
-              </span>
+              <div className="flex items-center gap-2 shrink-0">
+                <span
+                  className="w-7 h-7 rounded-lg bg-[#2563EB] text-white flex items-center justify-center shadow-[0_2px_6px_rgba(37,99,235,0.32)]"
+                  aria-hidden="true"
+                >
+                  <Compass className="w-4 h-4 stroke-[2.2]" />
+                </span>
+                <span className="text-[14.5px] font-bold tracking-[-0.025em] text-[#0F172A] whitespace-nowrap">
+                  ApplyDesk
+                </span>
+              </div>
 
               <nav
-                className="flex items-center gap-0.5 bg-[#161619] border border-white/[0.07] rounded-lg p-0.5"
+                className="flex items-center gap-1 bg-[#F1F5F9] border border-[#E2E8F0] rounded-xl p-1"
                 aria-label="Workspace tabs"
               >
                 {tabs.map((t) => {
@@ -716,15 +746,15 @@ function CommandCenter() {
                       key={t.key}
                       type="button"
                       onClick={() => setTab(t.key)}
-                      className={`relative h-7 px-3 text-[12px] font-medium rounded-md transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer active:scale-[0.98] ${
-                        active ? 'text-[#F4F4F5]' : 'text-[#8E8E93] hover:text-[#D4D4D8]'
+                      className={`relative h-8 px-3.5 text-[12.5px] font-semibold rounded-lg transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer active:scale-[0.98] ${
+                        active ? 'text-[#1D4ED8]' : 'text-[#475569] hover:text-[#0F172A]'
                       }`}
                     >
                       {active && (
                         <motion.span
                           layoutId="header-active-tab"
                           transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-                          className="absolute inset-0 rounded-md bg-white/[0.08] border border-white/[0.08]"
+                          className="absolute inset-0 rounded-lg bg-white border border-[#E2E8F0] shadow-[0_1px_3px_rgba(15,23,42,0.08)]"
                           aria-hidden="true"
                         />
                       )}
@@ -732,8 +762,10 @@ function CommandCenter() {
                         <span>{t.label}</span>
                         {t.count !== undefined && (
                           <span
-                            className={`font-mono text-[10.5px] tabular-nums ${
-                              active ? 'text-[#A1A1AA]' : 'text-[#5C5C63]'
+                            className={`font-mono text-[11px] tabular-nums px-1.5 py-0.5 rounded-md ${
+                              active
+                                ? 'bg-[#EFF6FF] text-[#2563EB]'
+                                : 'text-[#64748B]'
                             }`}
                           >
                             {t.count}
@@ -748,7 +780,7 @@ function CommandCenter() {
           </div>
         </header>
 
-        <main className="flex-1 max-w-[1440px] w-full mx-auto px-3 sm:px-5 py-4">
+        <main className="flex-1 max-w-[1440px] w-full mx-auto px-3 sm:px-6 py-5">
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
               key={tab}
@@ -775,6 +807,7 @@ function CommandCenter() {
                   profile={profile}
                   platforms={platforms}
                   feedConfig={feedConfig}
+                  keywordRules={keywordRules}
                   isSearchingFree={isSearchingFree}
                   isSearchingGemini={isSearchingGemini}
                   searchStatus={searchStatus}
@@ -793,10 +826,12 @@ function CommandCenter() {
                   profile={profile}
                   platforms={platforms}
                   feedConfig={feedConfig}
+                  keywordRules={keywordRules}
                   apiKeys={apiKeys}
                   isSyncingFeed={isSyncingFeed}
                   feedStatus={feedStatus}
                   onSaveProfile={persistProfile}
+                  onSaveKeywordRules={persistKeywordRules}
                   onAddPlatformUrl={(raw) => {
                     const parsed = parsePlatformFromUrl(raw);
                     if (!parsed.ok) return parsed;
@@ -826,6 +861,7 @@ function CommandCenter() {
                   appliedCount={appliedRows.length}
                   needsActionCount={needsRows.length}
                   lastFeedSyncText={lastFeedSyncText}
+                  lastSyncedAt={feedConfig.lastSyncedAt}
                   gmailEmail={gmailEmail}
                   gmailConnected={Boolean(gmailToken)}
                   isSyncingGmail={isSyncingGmail}

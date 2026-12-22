@@ -1,8 +1,9 @@
 export type AppStatus = 'Applied' | 'Assessment' | 'Interview' | 'Offer' | 'Rejected';
 
-export type TrackType = 'AI/ML' | 'SDE' | 'Research' | 'Other';
+export type TrackType = 'Intern' | 'Job' | 'Research' | 'Hackathon';
 
-export type AppCategory = 'Internship' | 'Research' | 'Hackathon' | 'Job';
+// AppCategory is strictly unified with TrackType
+export type AppCategory = TrackType;
 
 export const APP_STATUSES: AppStatus[] = [
   'Applied',
@@ -12,30 +13,30 @@ export const APP_STATUSES: AppStatus[] = [
   'Rejected',
 ];
 
-export const TRACK_TYPES: TrackType[] = ['AI/ML', 'SDE', 'Research', 'Other'];
+export const TRACK_TYPES: TrackType[] = ['Intern', 'Job', 'Research', 'Hackathon'];
 
-export const APP_CATEGORIES: AppCategory[] = ['Internship', 'Research', 'Hackathon', 'Job'];
+export const APP_CATEGORIES: AppCategory[] = TRACK_TYPES;
 
-export const CATEGORY_LABELS: Record<AppCategory, string> = {
-  Internship: 'Internships',
+export const CATEGORY_LABELS: Record<TrackType, string> = {
+  Intern: 'Intern',
+  Job: 'Job',
   Research: 'Research',
-  Hackathon: 'Hackathons',
-  Job: 'Jobs',
+  Hackathon: 'Hackathon',
 };
 
-export const CATEGORY_BADGE_STYLES: Record<AppCategory, string> = {
-  Internship: 'bg-white/[0.04] border-white/[0.08] text-[#D4D4D8]',
-  Research: 'bg-[#8E89A6]/12 border-[#8E89A6]/25 text-[#C3BED6]',
-  Hackathon: 'bg-[#B59A6B]/12 border-[#B59A6B]/25 text-[#D6BE93]',
-  Job: 'bg-[#6F8EA3]/12 border-[#6F8EA3]/25 text-[#AFC6D6]',
+export const CATEGORY_BADGE_STYLES: Record<TrackType, string> = {
+  Intern: 'bg-[#EFF6FF] border-[#BFDBFE] text-[#1D4ED8]',
+  Job: 'bg-[#ECFDF5] border-[#A7F3D0] text-[#047857]',
+  Research: 'bg-[#FFFBEB] border-[#FDE68A] text-[#B45309]',
+  Hackathon: 'bg-[#F5F3FF] border-[#DDD6FE] text-[#6D28D9]',
 };
 
 export const STATUS_COLORS: Record<AppStatus, string> = {
-  Applied: 'text-[#D4D4D8]',
-  Assessment: 'text-[#D6BE93]',
-  Interview: 'text-[#9DC4B4]',
-  Offer: 'text-[#B8D9CB]',
-  Rejected: 'text-[#CFA0A6]',
+  Applied: 'text-[#334155]',
+  Assessment: 'text-[#B45309]',
+  Interview: 'text-[#0F766E]',
+  Offer: 'text-[#047857]',
+  Rejected: 'text-[#BE123C]',
 };
 
 export const STATUS_BADGE_STYLES: Record<
@@ -43,71 +44,178 @@ export const STATUS_BADGE_STYLES: Record<
   { wrap: string; dot: string; text: string }
 > = {
   Applied: {
-    wrap: 'bg-white/[0.045] border-white/[0.08]',
-    dot: 'bg-[#8E8E93]',
-    text: 'text-[#D4D4D8]',
+    wrap: 'bg-[#F1F5F9] border-[#CBD5E1]',
+    dot: 'bg-[#64748B]',
+    text: 'text-[#334155]',
   },
   Assessment: {
-    wrap: 'bg-[#B59A6B]/12 border-[#B59A6B]/25',
-    dot: 'bg-[#C4A874]',
-    text: 'text-[#D6BE93]',
+    wrap: 'bg-[#FFFBEB] border-[#FCD34D]',
+    dot: 'bg-[#D97706]',
+    text: 'text-[#B45309]',
   },
   Interview: {
-    wrap: 'bg-[#6B9E8A]/14 border-[#6B9E8A]/25',
-    dot: 'bg-[#7BB09B]',
-    text: 'text-[#A6CFC0]',
+    wrap: 'bg-[#F0FDFA] border-[#99F6E4]',
+    dot: 'bg-[#0D9488]',
+    text: 'text-[#0F766E]',
   },
   Offer: {
-    wrap: 'bg-[#6B9E8A]/20 border-[#6B9E8A]/35',
-    dot: 'bg-[#94C4B0]',
-    text: 'text-[#C2E0D3]',
+    wrap: 'bg-[#ECFDF5] border-[#6EE7B7]',
+    dot: 'bg-[#059669]',
+    text: 'text-[#047857]',
   },
   Rejected: {
-    wrap: 'bg-[#A86B72]/14 border-[#A86B72]/25',
-    dot: 'bg-[#B57A81]',
-    text: 'text-[#D4A6AC]',
+    wrap: 'bg-[#FFF1F2] border-[#FECDD3]',
+    dot: 'bg-[#E11D48]',
+    text: 'text-[#BE123C]',
   },
 };
 
 export const TRACK_COLORS: Record<TrackType, string> = {
-  'AI/ML': 'text-[#D4D4D8]',
-  SDE: 'text-[#D4D4D8]',
-  Research: 'text-[#D6BE93]',
-  Other: 'text-[#8E8E93]',
+  Intern: 'text-[#1D4ED8]',
+  Job: 'text-[#047857]',
+  Research: 'text-[#B45309]',
+  Hackathon: 'text-[#6D28D9]',
 };
 
 export const TRACK_BADGE_STYLES: Record<
   TrackType,
   { wrap: string; dot: string; text: string }
 > = {
-  'AI/ML': {
-    wrap: 'bg-[#6B9E8A]/12 border-[#6B9E8A]/25',
-    dot: 'bg-[#7BB09B]',
-    text: 'text-[#A6CFC0]',
+  Intern: {
+    wrap: 'bg-[#EFF6FF] border-[#BFDBFE]',
+    dot: 'bg-[#2563EB]',
+    text: 'text-[#1D4ED8]',
   },
-  SDE: {
-    wrap: 'bg-white/[0.045] border-white/[0.08]',
-    dot: 'bg-[#A1A1AA]',
-    text: 'text-[#D4D4D8]',
+  Job: {
+    wrap: 'bg-[#ECFDF5] border-[#A7F3D0]',
+    dot: 'bg-[#059669]',
+    text: 'text-[#047857]',
   },
   Research: {
-    wrap: 'bg-[#B59A6B]/12 border-[#B59A6B]/25',
-    dot: 'bg-[#C4A874]',
-    text: 'text-[#D6BE93]',
+    wrap: 'bg-[#FFFBEB] border-[#FDE68A]',
+    dot: 'bg-[#D97706]',
+    text: 'text-[#B45309]',
   },
-  Other: {
-    wrap: 'bg-white/[0.03] border-white/[0.07]',
-    dot: 'bg-[#636369]',
-    text: 'text-[#8E8E93]',
+  Hackathon: {
+    wrap: 'bg-[#F5F3FF] border-[#DDD6FE]',
+    dot: 'bg-[#7C3AED]',
+    text: 'text-[#6D28D9]',
   },
 };
 
-export function normalizeCategory(val?: unknown): AppCategory {
+export function normalizeTrack(val?: unknown, title = '', summary = ''): TrackType {
   const s = String(val || '').trim().toLowerCase();
-  if (s === 'research') return 'Research';
-  if (s === 'hackathon') return 'Hackathon';
-  if (s === 'job') return 'Job';
-  return 'Internship';
+  const hay = `${title} ${summary}`.toLowerCase();
+  const titleLow = title.toLowerCase();
+
+  // Direct canonical matches
+  if (s === 'hackathon' || s === 'hackathons' || s === 'competition' || s === 'buildathon' || s === 'ideathon' || s === 'datathon') {
+    return 'Hackathon';
+  }
+  if (s === 'research' || s === 'fellowship' || s === 'lab') {
+    return 'Research';
+  }
+  if (s === 'intern' || s === 'internship' || s === 'internships') {
+    return 'Intern';
+  }
+
+  // Content-based classification for legacy values (AI/ML, SDE, Other, empty) and Job verification
+  if (
+    /\b(hackathon|buildathon|ideathon|datathon|codefest|makeathon|competition|mlh|devpost|devfolio|unstop)\b/.test(
+      hay
+    )
+  ) {
+    return 'Hackathon';
+  }
+  if (
+    /\b(research|fellowship|srip|surp|lab|professor|iit|iisc|nit|iiit|paper|thesis|summer research|visiting student|student researcher|undergraduate research|ml researcher)\b/.test(
+      titleLow
+    )
+  ) {
+    return 'Research';
+  }
+  if (/\b(intern|internship|apprentice|co-op|coop|trainee)\b/.test(titleLow)) {
+    return 'Intern';
+  }
+  if (
+    /\b(research|fellowship|srip|surp|summer research|undergraduate research)\b/.test(hay)
+  ) {
+    return 'Research';
+  }
+  if (/\b(intern|internship)\b/.test(hay)) {
+    return 'Intern';
+  }
+  if (s === 'job' || s === 'jobs') {
+    return 'Job';
+  }
+  return 'Job';
+}
+
+export function normalizeCategory(val?: unknown, title = '', summary = ''): TrackType {
+  return normalizeTrack(val, title, summary);
+}
+
+export function inferTrack(title: string, summary = ''): TrackType {
+  return normalizeTrack('', title, summary);
+}
+
+export interface KeywordRules {
+  include: string[];
+  exclude: string[];
+}
+
+export const DEFAULT_INCLUDE_KEYWORDS: string[] = [];
+
+export const DEFAULT_EXCLUDE_KEYWORDS: string[] = [
+  'PhD',
+  'Ph.D',
+  'postdoc',
+  'faculty',
+  'professor',
+  'senior',
+  'staff',
+  'principal',
+  '5+ years',
+  '3+ years',
+];
+
+export function matchesKeywordList(text: string, keywords: string[]): boolean {
+  if (!keywords.length) return false;
+  const hay = text.toLowerCase();
+  return keywords.some((kw) => {
+    const clean = kw.trim().toLowerCase();
+    return clean.length > 0 && hay.includes(clean);
+  });
+}
+
+export function formatLocalDateTime(raw?: string): string {
+  const s = String(raw || '').trim();
+  if (!s) return 'Never';
+
+  // Normalize "2026-12-22 04:40 UTC" -> ISO string for reliable local conversion
+  const utcMatch = s.match(/^(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2})(?::(\d{2}))?\s*UTC$/i);
+  const dateOnlyMatch = s.match(/^(\d{4}-\d{2}-\d{2})$/);
+  const candidate = utcMatch
+    ? `${utcMatch[1]}T${utcMatch[2]}:${utcMatch[3] || '00'}Z`
+    : s;
+
+  const d = new Date(dateOnlyMatch ? `${dateOnlyMatch[1]}T00:00:00` : candidate);
+  if (Number.isNaN(d.getTime())) return s;
+
+  const datePart = new Intl.DateTimeFormat(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  }).format(d);
+
+  if (dateOnlyMatch) return datePart;
+
+  const timePart = new Intl.DateTimeFormat(undefined, {
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(d);
+
+  return `${datePart} · ${timePart}`;
 }
 
 export interface StudentProfile {
@@ -134,7 +242,7 @@ export interface AppliedRow {
   source: string;
   company: string;
   role: string;
-  category?: AppCategory;
+  category?: TrackType;
   dateApplied: string;
   status: AppStatus;
   url: string;
@@ -241,6 +349,7 @@ export interface RunLogBlockedEntry {
 
 export interface RunLogData {
   runDate: string;
+  updatedAt?: string;
   sourceLabel: string;
   platforms: RunLogPlatformEntry[];
   blockedEvents: RunLogBlockedEntry[];
@@ -327,30 +436,4 @@ export function buildSearchLink(template: string, domain: string, query: string)
     return sanitizeExternalUrl(template.trim());
   }
   return sanitizeExternalUrl(`https://www.google.com/search?q=site:${encodeURIComponent(domain)}+${q}`);
-}
-
-export function inferTrack(title: string, summary = ''): TrackType {
-  const text = `${title} ${summary}`.toLowerCase();
-  if (
-    /\b(research|fellowship|srip|surp|lab|professor|iit|iisc|nit|iiit|paper|thesis|summer research|visiting student|ra |ml researcher)\b/.test(
-      text
-    )
-  ) {
-    return 'Research';
-  }
-  if (
-    /\b(ai|ml|machine learning|deep learning|nlp|llm|computer vision|cv|data scien|pytorch|tensorflow|genai|generative ai)\b/.test(
-      text
-    )
-  ) {
-    return 'AI/ML';
-  }
-  if (
-    /\b(sde|software|backend|frontend|full[- ]?stack|developer|engineer|devops|android|ios|react|node|systems|cloud)\b/.test(
-      text
-    )
-  ) {
-    return 'SDE';
-  }
-  return 'Other';
 }
