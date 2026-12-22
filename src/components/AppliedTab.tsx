@@ -612,11 +612,11 @@ export function AppliedTab({
         </div>
 
         {/* Desktop & Tablet Table (md+) */}
-        <div className="hidden md:block overflow-x-auto lg:overflow-visible">
-          <table className="w-full text-left border-collapse text-[13px] table-fixed min-w-[820px]">
+        <div className="hidden md:block overflow-x-auto xl:overflow-visible">
+          <table className="w-full text-left border-collapse text-[13px] table-fixed min-w-[960px]">
             <thead className="sticky top-14 z-10 bg-[#F8FAFC]/95 backdrop-blur-md">
               <tr className="border-b border-[#E2E8F0] text-[11px] uppercase tracking-[0.05em] text-[#64748B]">
-                <th className="py-2.5 px-4 font-semibold w-[220px]">
+                <th className="py-2.5 px-4 font-semibold w-[180px] xl:w-[210px]">
                   <button
                     type="button"
                     onClick={() => toggleHeaderSort('company')}
@@ -636,7 +636,7 @@ export function AppliedTab({
                     {renderSortIcon('role')}
                   </button>
                 </th>
-                <th className="py-2.5 px-4 font-semibold w-[168px]">
+                <th className="py-2.5 px-3 xl:px-4 font-semibold w-[136px] xl:w-[160px]">
                   <button
                     type="button"
                     onClick={() => toggleHeaderSort('location')}
@@ -646,7 +646,7 @@ export function AppliedTab({
                     {renderSortIcon('location')}
                   </button>
                 </th>
-                <th className="py-2.5 px-4 font-semibold w-[120px]">
+                <th className="py-2.5 px-3 xl:px-4 font-semibold w-[104px] xl:w-[116px]">
                   <button
                     type="button"
                     onClick={() => toggleHeaderSort('track')}
@@ -656,7 +656,7 @@ export function AppliedTab({
                     {renderSortIcon('track')}
                   </button>
                 </th>
-                <th className="py-2.5 px-4 font-semibold w-[118px]">
+                <th className="py-2.5 px-3 xl:px-4 font-semibold w-[102px] xl:w-[116px]">
                   <button
                     type="button"
                     onClick={() => toggleHeaderSort('date')}
@@ -666,7 +666,7 @@ export function AppliedTab({
                     {renderSortIcon('date')}
                   </button>
                 </th>
-                <th className="py-2.5 px-4 font-semibold w-[138px]">
+                <th className="py-2.5 px-3 xl:px-4 font-semibold w-[126px] xl:w-[138px]">
                   <button
                     type="button"
                     onClick={() => toggleHeaderSort('status')}
@@ -676,7 +676,7 @@ export function AppliedTab({
                     {renderSortIcon('status')}
                   </button>
                 </th>
-                <th className="py-2.5 px-4 font-semibold w-[156px] text-right">Actions</th>
+                <th className="py-2.5 px-3 xl:px-4 font-semibold w-[132px] xl:w-[152px] text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#EEF2F6]">

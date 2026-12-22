@@ -164,6 +164,7 @@ export interface KeywordRules {
   exclude: string[];
   matchResumeKeywords?: boolean;
   resumeSyncedKeywords?: string[];
+  keywordsUpdatedAt?: string;
 }
 
 export const DEFAULT_INCLUDE_KEYWORDS: string[] = [];

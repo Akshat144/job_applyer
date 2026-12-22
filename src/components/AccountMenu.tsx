@@ -150,7 +150,7 @@ export function AccountMenu({
             initial
           )}
         </span>
-        <span className="text-[12.5px] font-semibold text-[#0F172A] max-w-[100px] truncate hidden sm:inline">
+        <span className="text-[12.5px] font-semibold text-[#0F172A] max-w-[100px] truncate hidden lg:inline">
           {shortName}
         </span>
         <span

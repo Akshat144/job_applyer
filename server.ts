@@ -1775,45 +1775,232 @@ const GMAIL_KEYWORDS = [
   'interview',
   'assessment',
   'shortlisted',
+  'shortlist',
   'offer',
   'unfortunately',
   'thank you for applying',
+  'thanks for applying',
   'research',
+  'hackerrank',
+  'codesignal',
+  'codility',
+  'coding test',
+  'online test',
+  'internship',
+  'fellowship',
+  'next steps',
+  'rejected',
+  'not moving forward',
+  'regret to inform',
+  'candidacy',
+  'hiring',
+  'round',
+  'waitlist',
+  'selected',
+  'congratulations',
 ];
+
+const GMAIL_DIGEST_RE =
+  /\b(job alert|jobs matching|new jobs for you|daily digest|weekly digest|recommended jobs|career newsletter|unsubscribe from job alerts|people also viewed|who viewed your profile|sponsored|promoted|top picks for you)\b/i;
 
 function getHeader(headers: Array<{ name?: string; value?: string }> | undefined, name: string): string {
   if (!Array.isArray(headers)) return '';
   return headers.find((h) => h.name?.toLowerCase() === name.toLowerCase())?.value || '';
 }
 
+function safeIsoDate(rawDate: string): string {
+  if (rawDate) {
+    const dt = new Date(rawDate);
+    if (!Number.isNaN(dt.getTime())) {
+      return dt.toISOString().slice(0, 10);
+    }
+  }
+  return new Date().toISOString().slice(0, 10);
+}
+
+function inferCompanyFromEmail(sender: string, subject: string): string {
+  const fromMatch = sender.match(/^"?([^"<]+)"?\s*</);
+  if (fromMatch?.[1]) {
+    const name = fromMatch[1]
+      .replace(/\b(careers?|recruiting|talent|jobs?|hr|team|no-?reply|noreply|notifications?|admissions?)\b/gi, '')
+      .replace(/[-–—|]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (name && name.length >= 2 && name.length <= 60) {
+      return name;
+    }
+  }
+  const domainMatch = sender.match(/@([a-z0-9.-]+)\.[a-z]{2,}/i);
+  if (domainMatch?.[1]) {
+    const parts = domainMatch[1].toLowerCase().split('.').filter(Boolean);
+    const ignored = new Set([
+      'mail',
+      'email',
+      'notify',
+      'notifications',
+      'noreply',
+      'jobs',
+      'careers',
+      'greenhouse',
+      'lever',
+      'workday',
+      'ashbyhq',
+      'smartrecruiters',
+      'icims',
+      'myworkday',
+      'gmail',
+      'outlook',
+      'yahoo',
+    ]);
+    const core = parts.find((p) => !ignored.has(p) && p.length > 1) || parts[0];
+    if (core) return core.charAt(0).toUpperCase() + core.slice(1);
+  }
+  const subjMatch = subject.match(/\b(?:at|from|with|for)\s+([A-Z][A-Za-z0-9&.\- ]{1,40})/);
+  if (subjMatch?.[1]) return subjMatch[1].trim();
+  return 'Unknown';
+}
+
+function classifyEmailHeuristic(m: {
+  id: string;
+  sender: string;
+  subject: string;
+  date: string;
+  snippet: string;
+}): {
+  id: string;
+  sender: string;
+  subject: string;
+  date: string;
+  status: 'Applied' | 'Assessment' | 'Interview' | 'Offer' | 'Rejected';
+  company: string;
+  role: string;
+} | null {
+  const hay = `${m.subject} ${m.snippet}`.toLowerCase();
+  const fullHay = `${m.sender} ${hay}`.toLowerCase();
+  if (GMAIL_DIGEST_RE.test(fullHay)) return null;
+
+  let status: 'Applied' | 'Assessment' | 'Interview' | 'Offer' | 'Rejected' | null = null;
+
+  if (/\b(offer letter|job offer|pleased to offer|delighted to offer|congratulations.*offer|selected for the)\b/.test(hay)) {
+    status = 'Offer';
+  } else if (
+    /\b(unfortunately|regret to inform|not moving forward|not selected|decided not to proceed|won't be moving forward|will not be moving forward|application was unsuccessful|rejected|other candidates)\b/.test(
+      hay
+    )
+  ) {
+    status = 'Rejected';
+  } else if (
+    /\b(interview|schedule a call|phone screen|technical round|hiring manager call|zoom call|google meet|panel round|shortlisted.*interview|next round)\b/.test(
+      hay
+    )
+  ) {
+    status = 'Interview';
+  } else if (
+    /\b(assessment|hackerrank|codesignal|codility|coding test|online test|take-home|assignment|technical challenge|aptitude test|complete your test)\b/.test(
+      hay
+    )
+  ) {
+    status = 'Assessment';
+  } else if (
+    /\b(thank you for applying|thanks for applying|application received|received your application|application submitted|application confirmation|your application to|your application for|we have received your|applied for|shortlisted)\b/.test(
+      hay
+    )
+  ) {
+    status = 'Applied';
+  }
+
+  if (!status) return null;
+
+  const roleMatch =
+    m.subject.match(/\b(?:for|to|position|role)\s*[:\-–]?\s*([A-Za-z0-9/+.,()\- ]{3,80})/i)?.[1] ||
+    m.subject;
+
+  return {
+    id: m.id,
+    sender: m.sender,
+    subject: m.subject,
+    date: m.date,
+    status,
+    company: inferCompanyFromEmail(m.sender, m.subject).slice(0, 120),
+    role: roleMatch.trim().slice(0, 140),
+  };
+}
+
 app.post('/api/gmail/sync-batch', async (req, res) => {
   const authHeader = req.headers.authorization || '';
-  if (!authHeader.startsWith('Bearer ')) {
-    res.status(401).json({ error: 'Gmail not connected. Click Connect Gmail first.' });
+  if (!authHeader.startsWith('Bearer ') || authHeader.slice(7).trim().length < 10) {
+    res.status(401).json({ error: 'Gmail not connected. Click Add Gmail first.' });
     return;
   }
 
   try {
     const listUrl = new URL('https://gmail.googleapis.com/gmail/v1/users/me/messages');
-    listUrl.searchParams.set('maxResults', '40');
+    listUrl.searchParams.set('maxResults', '50');
     listUrl.searchParams.set('q', 'newer_than:14d');
 
     const listRes = await fetch(listUrl.toString(), {
       headers: { Authorization: authHeader },
     });
-    if (listRes.status === 401 || listRes.status === 403) {
-      res.status(401).json({ error: 'Gmail session expired. Reconnect Gmail and try again.' });
-      return;
-    }
     if (!listRes.ok) {
-      res.status(listRes.status).json({ error: `Gmail API HTTP ${listRes.status}` });
+      let apiReason = '';
+      let apiMessage = '';
+      try {
+        const errJson = (await listRes.json()) as {
+          error?: { message?: string; errors?: Array<{ reason?: string }> };
+        };
+        apiMessage = String(errJson?.error?.message || '').trim();
+        apiReason = String(errJson?.error?.errors?.[0]?.reason || '').trim();
+      } catch {
+        // ignore non-JSON body
+      }
+
+      if (listRes.status === 401) {
+        res.status(401).json({
+          code: 'gmail_expired',
+          error: 'Gmail session expired. Click Add Gmail to reconnect.',
+        });
+        return;
+      }
+      if (listRes.status === 403) {
+        if (apiReason === 'insufficientPermissions' || /insufficient.*scope|insufficient.*permission/i.test(apiMessage)) {
+          res.status(403).json({
+            code: 'gmail_scope_missing',
+            error:
+              'Gmail read permission was not granted. Click Add Gmail and check the box allowing read-only Gmail access.',
+          });
+          return;
+        }
+        if (apiReason === 'accessNotConfigured' || /has not been used in project|disabled/i.test(apiMessage)) {
+          res.status(403).json({
+            code: 'gmail_api_disabled',
+            error:
+              'Gmail API is not enabled for this Google Cloud project yet. Enable "Gmail API" in Google Cloud Console and retry.',
+          });
+          return;
+        }
+        res.status(403).json({
+          code: 'gmail_forbidden',
+          error: apiMessage || 'Gmail access denied (HTTP 403). Reconnect Gmail and allow read-only access.',
+        });
+        return;
+      }
+      res.status(listRes.status).json({
+        error: apiMessage || `Gmail API returned HTTP ${listRes.status}.`,
+      });
       return;
     }
 
     const listData = (await listRes.json()) as { messages?: Array<{ id: string }> };
     const refs = listData.messages ?? [];
     if (refs.length === 0) {
-      res.json({ events: [], snippets: [], scannedCount: 0, filteredCount: 0, geminiCallsUsed: 0 });
+      res.json({
+        events: [],
+        snippets: [],
+        scannedCount: 0,
+        filteredCount: 0,
+        geminiCallsUsed: 0,
+        classifierMode: 'rules',
+      });
       return;
     }
 
@@ -1840,12 +2027,11 @@ app.post('/api/gmail/sync-batch', async (req, res) => {
           const m = (await r.json()) as any;
           const headers = m.payload?.headers;
           const rawDate = getHeader(headers, 'Date');
-          const date = rawDate ? new Date(rawDate).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10);
           return {
             id: String(m.id || ref.id),
             sender: getHeader(headers, 'From').slice(0, 120),
             subject: getHeader(headers, 'Subject').slice(0, 180) || '(No subject)',
-            date,
+            date: safeIsoDate(rawDate),
             snippet: String(m.snippet || '').slice(0, 260),
           };
         })
@@ -1853,9 +2039,10 @@ app.post('/api/gmail/sync-batch', async (req, res) => {
       for (const item of batch) if (item) allMessages.push(item);
     }
 
-    // Strict plain-JS keyword filtering BEFORE touching any LLM
+    // Plain-JS keyword filtering + skip job-alert digests BEFORE touching any LLM
     const matched = allMessages.filter((m) => {
       const hay = `${m.subject} ${m.snippet} ${m.sender}`.toLowerCase();
+      if (GMAIL_DIGEST_RE.test(hay)) return false;
       return GMAIL_KEYWORDS.some((kw) => hay.includes(kw));
     });
 
@@ -1866,6 +2053,7 @@ app.post('/api/gmail/sync-batch', async (req, res) => {
         scannedCount: allMessages.length,
         filteredCount: 0,
         geminiCallsUsed: 0,
+        classifierMode: 'rules',
       });
       return;
     }
@@ -1883,87 +2071,109 @@ app.post('/api/gmail/sync-batch', async (req, res) => {
         scannedCount: allMessages.length,
         filteredCount: matched.length,
         geminiCallsUsed: 0,
+        classifierMode: 'rules',
       });
       return;
     }
 
-    if (!requireApiKey(res)) return;
+    const candidates = matched.slice(0, 25);
+    const hasGeminiKey = Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim());
 
-    const batchInput = matched.slice(0, 25).map((m) => ({
-      id: m.id,
-      from: m.sender,
-      subject: m.subject,
-      date: m.date,
-      snippet: m.snippet.slice(0, 200),
-    }));
-
-    const prompt = [
-      'Classify each job/research application email snippet into one status:',
-      '"Applied", "Assessment", "Interview", "Offer", "Rejected", or "Ignore" (for digests, newsletters, promotions, unrelated).',
-      'Return ONLY JSON: {"results": [{"id": string, "status": string, "company": string, "role": string}]}.',
-      JSON.stringify(batchInput),
-    ].join('\n');
-
-    const interaction = (await ai.interactions.create({
-      model: FAST_MODEL,
-      input: prompt,
-      generation_config: { thinking_level: 'minimal' },
-      store: false,
-      response_format: {
-        type: 'text',
-        mime_type: 'application/json',
-        schema: {
-          type: 'object',
-          properties: {
-            results: {
-              type: 'array',
-              items: {
-                type: 'object',
-                properties: {
-                  id: { type: 'string' },
-                  status: {
-                    type: 'string',
-                    enum: ['Applied', 'Assessment', 'Interview', 'Offer', 'Rejected', 'Ignore'],
-                  },
-                  company: { type: 'string' },
-                  role: { type: 'string' },
-                },
-                required: ['id', 'status', 'company', 'role'],
-              },
-            },
-          },
-          required: ['results'],
-        },
-      },
-    } as unknown as Parameters<typeof ai.interactions.create>[0])) as unknown as InteractionResult;
-
-    const parsed = extractJsonBlock<{
-      results?: Array<{ id: string; status: string; company: string; role: string }>;
-    }>(interaction.output_text ?? '', { results: [] });
-
-    const byId = new Map((parsed.results ?? []).map((r) => [r.id, r]));
-    const events = matched
-      .slice(0, 25)
-      .map((m) => {
-        const cls = byId.get(m.id);
-        if (!cls || cls.status === 'Ignore') return null;
-        return {
+    if (hasGeminiKey) {
+      try {
+        const batchInput = candidates.map((m) => ({
           id: m.id,
-          sender: m.sender,
+          from: m.sender,
           subject: m.subject,
           date: m.date,
-          status: cls.status as 'Applied' | 'Assessment' | 'Interview' | 'Offer' | 'Rejected',
-          company: String(cls.company || '').trim().slice(0, 120),
-          role: String(cls.role || '').trim().slice(0, 140),
-        };
-      })
-      .filter(Boolean);
+          snippet: m.snippet.slice(0, 200),
+        }));
 
+        const prompt = [
+          'Classify each job/research application email snippet into one status:',
+          '"Applied", "Assessment", "Interview", "Offer", "Rejected", or "Ignore" (for digests, newsletters, promotions, unrelated).',
+          'Return ONLY JSON: {"results": [{"id": string, "status": string, "company": string, "role": string}]}.',
+          JSON.stringify(batchInput),
+        ].join('\n');
+
+        const interaction = (await ai.interactions.create({
+          model: FAST_MODEL,
+          input: prompt,
+          generation_config: { thinking_level: 'minimal' },
+          store: false,
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+            schema: {
+              type: 'object',
+              properties: {
+                results: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    properties: {
+                      id: { type: 'string' },
+                      status: {
+                        type: 'string',
+                        enum: ['Applied', 'Assessment', 'Interview', 'Offer', 'Rejected', 'Ignore'],
+                      },
+                      company: { type: 'string' },
+                      role: { type: 'string' },
+                    },
+                    required: ['id', 'status', 'company', 'role'],
+                  },
+                },
+              },
+              required: ['results'],
+            },
+          },
+        } as unknown as Parameters<typeof ai.interactions.create>[0])) as unknown as InteractionResult;
+
+        const parsed = extractJsonBlock<{
+          results?: Array<{ id: string; status: string; company: string; role: string }>;
+        }>(interaction.output_text ?? '', { results: [] });
+
+        const byId = new Map((parsed.results ?? []).map((r) => [r.id, r]));
+        const events = candidates
+          .map((m) => {
+            const cls = byId.get(m.id);
+            if (!cls || cls.status === 'Ignore') return null;
+            return {
+              id: m.id,
+              sender: m.sender,
+              subject: m.subject,
+              date: m.date,
+              status: cls.status as 'Applied' | 'Assessment' | 'Interview' | 'Offer' | 'Rejected',
+              company: String(cls.company || '').trim().slice(0, 120),
+              role: String(cls.role || '').trim().slice(0, 140),
+            };
+          })
+          .filter(Boolean);
+
+        res.json({
+          events,
+          scannedCount: allMessages.length,
+          filteredCount: matched.length,
+          geminiCallsUsed: 1,
+          classifierMode: 'gemini',
+        });
+        return;
+      } catch (aiErr) {
+        console.warn('Gemini Gmail classification failed, using rule-based fallback:', aiErr);
+      }
+    }
+
+    // Rule-based fallback classifier (works reliably without GEMINI_API_KEY or when AI quota is hit)
+    const fallbackEvents = candidates.map(classifyEmailHeuristic).filter(Boolean);
     res.json({
-      events,
+      events: fallbackEvents,
       scannedCount: allMessages.length,
       filteredCount: matched.length,
-      geminiCallsUsed: 1,
+      geminiCallsUsed: 0,
+      classifierMode: 'rules',
+      warning: hasGeminiKey
+        ? 'Used built-in rule matcher (AI classifier unavailable).'
+        : 'Used built-in rule matcher (no AI key configured).',
     });
   } catch (err) {
     const info = getApiErrorStatus(err);

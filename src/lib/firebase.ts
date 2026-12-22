@@ -20,7 +20,10 @@ signInProvider.setCustomParameters({ prompt: 'select_account' });
 // Dedicated provider for Gmail read-only scanning (requested only when scanning Gmail)
 const gmailProvider = new GoogleAuthProvider();
 gmailProvider.addScope('https://www.googleapis.com/auth/gmail.readonly');
-gmailProvider.setCustomParameters({ prompt: 'select_account' });
+gmailProvider.setCustomParameters({
+  prompt: 'select_account consent',
+  include_granted_scopes: 'true',
+});
 
 export enum OperationType {
   CREATE = 'create',
@@ -149,7 +152,12 @@ export function describeAuthError(err: unknown, context: 'signin' | 'gmail' = 'g
       return `Network error during ${label} (${code}). Check blockers/firewall and try again.`;
     case 'auth/internal-error':
       return `${label} internal error (${code}): Verify Google sign-in and OAuth setup for this app.${message ? ` (${message.slice(0, 120)})` : ''}`;
+    case 'auth/popup-blocked-by-browser':
+      return `Popup blocked (${code}): Allow pop-ups for ${host || 'this site'} and try again.`;
     default:
+      if (/gmail read access|permission|scope/i.test(message)) {
+        return 'Gmail read permission was not granted. Click Add Gmail and check the Gmail read-only access box in Google’s prompt.';
+      }
       if (code) {
         return `Could not complete ${label} (${code}): ${message.slice(0, 140) || 'Please try again.'}`;
       }
@@ -174,53 +182,29 @@ export async function signInWithGoogle(): Promise<User> {
   }
 }
 
-const GMAIL_SESSION_KEY = 'applydesk_v2_gmail_session';
-const GMAIL_TOKEN_TTL_MS = 50 * 60 * 1000;
+const LEGACY_GMAIL_SESSION_KEY = 'applydesk_v2_gmail_session';
 
-export function saveGmailSession(accessToken: string, email: string): void {
+function purgeLegacyGmailStorage(): void {
   try {
-    const payload = {
-      accessToken,
-      email,
-      expiresAt: Date.now() + GMAIL_TOKEN_TTL_MS,
-    };
-    localStorage.setItem(GMAIL_SESSION_KEY, JSON.stringify(payload));
+    localStorage.removeItem(LEGACY_GMAIL_SESSION_KEY);
   } catch {
     // ignore storage errors
   }
 }
 
+// Keep Gmail OAuth tokens strictly in memory; purge any legacy localStorage token on load
+export function saveGmailSession(_accessToken: string, _email: string): void {
+  purgeLegacyGmailStorage();
+}
+
 export function loadSavedGmailSession(): { accessToken: string; email: string } | null {
-  try {
-    const raw = localStorage.getItem(GMAIL_SESSION_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as {
-      accessToken?: string;
-      email?: string;
-      expiresAt?: number;
-    };
-    if (
-      !parsed?.accessToken ||
-      typeof parsed.expiresAt !== 'number' ||
-      Date.now() >= parsed.expiresAt
-    ) {
-      localStorage.removeItem(GMAIL_SESSION_KEY);
-      return null;
-    }
-    cachedGmailAccessToken = parsed.accessToken;
-    return { accessToken: parsed.accessToken, email: String(parsed.email || '') };
-  } catch {
-    return null;
-  }
+  purgeLegacyGmailStorage();
+  return null;
 }
 
 export async function signOutUser(): Promise<void> {
   cachedGmailAccessToken = null;
-  try {
-    localStorage.removeItem(GMAIL_SESSION_KEY);
-  } catch {
-    // ignore
-  }
+  purgeLegacyGmailStorage();
   if (auth.currentUser) {
     await auth.signOut();
   }
@@ -236,7 +220,11 @@ export async function connectGmail(
   }
   try {
     isSigningIn = true;
-    const params: Record<string, string> = { prompt: 'select_account' };
+    purgeLegacyGmailStorage();
+    const params: Record<string, string> = {
+      prompt: 'select_account consent',
+      include_granted_scopes: 'true',
+    };
     if (loginHint && loginHint.includes('@')) {
       params.login_hint = loginHint.trim();
     }
@@ -250,7 +238,6 @@ export async function connectGmail(
       );
     }
     cachedGmailAccessToken = credential.accessToken;
-    saveGmailSession(cachedGmailAccessToken, result.user.email || loginHint || '');
     return { user: result.user, accessToken: cachedGmailAccessToken };
   } finally {
     isSigningIn = false;
@@ -259,11 +246,7 @@ export async function connectGmail(
 
 export function clearGmailToken(): void {
   cachedGmailAccessToken = null;
-  try {
-    localStorage.removeItem(GMAIL_SESSION_KEY);
-  } catch {
-    // ignore
-  }
+  purgeLegacyGmailStorage();
 }
 
 export async function disconnectGmail(): Promise<void> {

@@ -55,7 +55,6 @@ import {
   describeAuthError,
   disconnectGmail,
   isQuotaExceededError,
-  loadSavedGmailSession,
   onAuthUserChanged,
   signInWithGoogle,
   signOutUser,
@@ -136,13 +135,12 @@ function CommandCenter() {
   const [keywordRules, setKeywordRules] = useState<KeywordRules>(() => loadKeywordRules());
   const [dismissedStore, setDismissedStore] = useState<DismissedStore>(() => loadDismissedStore());
 
-  // Gmail OAuth session (kept for the lifetime of the short-lived Google access token)
-  const [gmailEmail, setGmailEmail] = useState(() => loadSavedGmailSession()?.email || '');
-  const [gmailToken, setGmailToken] = useState<string | null>(
-    () => loadSavedGmailSession()?.accessToken || null
-  );
+  // Gmail OAuth session (held strictly in memory; never persisted to localStorage)
+  const [gmailEmail, setGmailEmail] = useState('');
+  const [gmailToken, setGmailToken] = useState<string | null>(null);
   const [isSyncingGmail, setIsSyncingGmail] = useState(false);
   const [gmailMessage, setGmailMessage] = useState<string | null>(null);
+  const [gmailMessageTone, setGmailMessageTone] = useState<'info' | 'warning' | 'error'>('info');
   const [gmailLastScannedAt, setGmailLastScannedAt] = useState<string>(() => {
     try {
       return localStorage.getItem('applydesk_v2_gmail_last_scanned') || '';
@@ -198,6 +196,7 @@ function CommandCenter() {
   const dismissedStoreRef = useRef(dismissedStore);
   const runLogRef = useRef(runLog);
   const geminiUsageRef = useRef(geminiUsage);
+  const gmailTokenRef = useRef<string | null>(gmailToken);
 
   useEffect(() => {
     cloudUserRef.current = cloudUser;
@@ -229,6 +228,9 @@ function CommandCenter() {
   useEffect(() => {
     geminiUsageRef.current = geminiUsage;
   }, [geminiUsage]);
+  useEffect(() => {
+    gmailTokenRef.current = gmailToken;
+  }, [gmailToken]);
 
   const dismissToast = (id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -429,8 +431,11 @@ function CommandCenter() {
           unsubCloudRef.current();
           unsubCloudRef.current = null;
         }
+        gmailTokenRef.current = null;
         setGmailToken(null);
         setGmailEmail('');
+        setGmailMessage(null);
+        setGmailMessageTone('info');
         setSyncStatus('local');
         setSyncMessage(null);
       } else {
@@ -572,23 +577,44 @@ function CommandCenter() {
   };
 
   const persistKeywordRules = (next: KeywordRules) => {
-    keywordRulesRef.current = next;
-    setKeywordRules(next);
-    saveKeywordRules(next);
+    const prev = keywordRulesRef.current;
+    const toggleChanged =
+      Boolean(prev.matchResumeKeywords) !== Boolean(next.matchResumeKeywords);
+    const stamped: KeywordRules = {
+      ...next,
+      keywordsUpdatedAt: new Date().toISOString(),
+    };
+    keywordRulesRef.current = stamped;
+    setKeywordRules(stamped);
+    saveKeywordRules(stamped);
     const uid = cloudUserRef.current?.uid;
     if (uid && cloudReadyRef.current) {
-      if (feedSyncTimerRef.current) window.clearTimeout(feedSyncTimerRef.current);
+      if (feedSyncTimerRef.current) {
+        window.clearTimeout(feedSyncTimerRef.current);
+        feedSyncTimerRef.current = null;
+      }
       setSyncStatus('syncing');
-      feedSyncTimerRef.current = window.setTimeout(() => {
+      if (toggleChanged) {
         void syncFeedSettingsDoc(
           uid,
           knownCloudIdsRef.current,
           feedConfigRef.current,
-          keywordRulesRef.current
+          stamped
         )
           .then(markCloudSynced)
           .catch(reportCloudError);
-      }, 500);
+      } else {
+        feedSyncTimerRef.current = window.setTimeout(() => {
+          void syncFeedSettingsDoc(
+            uid,
+            knownCloudIdsRef.current,
+            feedConfigRef.current,
+            keywordRulesRef.current
+          )
+            .then(markCloudSynced)
+            .catch(reportCloudError);
+        }, 400);
+      }
     }
   };
 
@@ -746,18 +772,23 @@ function CommandCenter() {
     silent?: boolean;
   }): Promise<{ ok: boolean; added: number; updated: number }> => {
     const silent = opts?.silent === true;
-    if (!silent) setGmailMessage(null);
-    let token = gmailToken;
+    if (!silent) {
+      setGmailMessage(null);
+      setGmailMessageTone('info');
+    }
+    let token = gmailTokenRef.current;
     if (!token) {
       if (silent) return { ok: false, added: 0, updated: 0 };
       try {
-        const res = await connectGmail(profile.email || cloudUser?.email || undefined);
+        const res = await connectGmail(profileRef.current.email || cloudUserRef.current?.email || undefined);
         token = res.accessToken;
+        gmailTokenRef.current = res.accessToken;
         setGmailToken(res.accessToken);
         setGmailEmail(res.user.email || '');
       } catch (err) {
-        const msg = describeAuthError(err);
+        const msg = describeAuthError(err, 'gmail');
         setGmailMessage(msg);
+        setGmailMessageTone('error');
         notify(msg, 'error');
         return { ok: false, added: 0, updated: 0 };
       }
@@ -773,14 +804,31 @@ function CommandCenter() {
         },
         body: JSON.stringify({}),
       });
-      const data = await res.json();
-      if (res.status === 401) {
+      const rawText = await res.text();
+      let data: Record<string, any> = {};
+      try {
+        data = rawText ? (JSON.parse(rawText) as Record<string, any>) : {};
+      } catch {
+        data = {};
+      }
+
+      if (res.status === 401 || (res.status === 403 && data.code === 'gmail_scope_missing')) {
         clearGmailToken();
+        gmailTokenRef.current = null;
         setGmailToken(null);
-        setGmailMessage('Gmail session expired — click Add Gmail to reconnect.');
+        const msg =
+          String(data.error || '').trim() ||
+          (res.status === 403
+            ? 'Gmail read permission was not granted. Click Add Gmail and check the Gmail read-only access box.'
+            : 'Gmail session expired — click Add Gmail to reconnect.');
+        setGmailMessage(msg);
+        setGmailMessageTone('error');
+        notify(msg, 'error');
         return { ok: false, added: 0, updated: 0 };
       }
-      if (!res.ok) throw new Error(data.error || 'Gmail sync failed.');
+      if (!res.ok) {
+        throw new Error(String(data.error || `Gmail sync failed (HTTP ${res.status}).`));
+      }
       if (data.geminiCallsUsed) {
         persistUsage(incrementGeminiUsage('gmail', Number(data.geminiCallsUsed)));
       }
@@ -799,19 +847,27 @@ function CommandCenter() {
       let updatedCount = 0;
       let addedCount = 0;
       const nextRows = [...appliedRowsRef.current];
+      const existingIds = new Set(nextRows.map((r) => r.id));
 
       for (const ev of events) {
         if (!validStatuses.has(ev.status)) continue;
+        const gmailRowId = `gm_${ev.id}`;
         const company = String(ev.company || '').trim();
         const role = String(ev.role || '').trim();
         const compKey = company.toLowerCase();
-        const matchIdx = compKey
-          ? nextRows.findIndex(
-              (r) =>
-                r.company.toLowerCase().includes(compKey) ||
-                compKey.includes(r.company.toLowerCase())
-            )
-          : -1;
+        const idIdx = nextRows.findIndex((r) => r.id === gmailRowId);
+        const matchIdx =
+          idIdx >= 0
+            ? idIdx
+            : compKey && compKey !== 'unknown'
+              ? nextRows.findIndex((r) => {
+                  const existingComp = r.company.toLowerCase();
+                  return (
+                    existingComp.length >= 2 &&
+                    (existingComp.includes(compKey) || compKey.includes(existingComp))
+                  );
+                })
+              : -1;
         if (matchIdx >= 0) {
           nextRows[matchIdx] = {
             ...nextRows[matchIdx],
@@ -819,12 +875,14 @@ function CommandCenter() {
             lastEmailSubject: ev.subject,
           };
           updatedCount++;
-        } else {
+        } else if (!existingIds.has(gmailRowId)) {
+          existingIds.add(gmailRowId);
           nextRows.unshift({
-            id: `gm_${ev.id}`,
+            id: gmailRowId,
             source: 'Gmail',
             company: company || ev.sender.split('<')[0].trim().slice(0, 60) || 'Unknown',
             role: role || ev.subject.slice(0, 90),
+            category: normalizeTrack(undefined, role, ev.subject),
             dateApplied: ev.date || todayIso(),
             status: ev.status,
             url: `https://mail.google.com/mail/u/0/#inbox/${ev.id}`,
@@ -843,15 +901,19 @@ function CommandCenter() {
       } catch {
         // ignore quota errors
       }
-      setGmailMessage(
-        `Scanned ${data.scannedCount ?? 0} email(s) (14d) · ${data.filteredCount ?? events.length} matched · Updated ${updatedCount}, Added ${addedCount}.`
-      );
+      const modeSuffix = data.classifierMode === 'rules' ? ' (rule matcher)' : '';
+      const summaryMsg = `Scanned ${data.scannedCount ?? 0} email(s) (14d) · ${data.filteredCount ?? events.length} matched · Updated ${updatedCount}, Added ${addedCount}${modeSuffix}.`;
+      setGmailMessage(summaryMsg);
+      setGmailMessageTone(data.warning ? 'warning' : 'info');
       if (!silent) {
-        notify(`Gmail connected and scanned (${updatedCount} updated, ${addedCount} added).`, 'success');
+        notify(`Gmail scanned (${updatedCount} updated, ${addedCount} added).`, 'success');
       }
       return { ok: true, added: addedCount, updated: updatedCount };
     } catch (err) {
-      setGmailMessage(err instanceof Error ? err.message : 'Gmail scan failed.');
+      const msg = err instanceof Error ? err.message : 'Gmail scan failed.';
+      setGmailMessage(msg);
+      setGmailMessageTone('error');
+      notify(msg, 'error');
       return { ok: false, added: 0, updated: 0 };
     } finally {
       setIsSyncingGmail(false);
@@ -860,9 +922,11 @@ function CommandCenter() {
 
   const handleDisconnectGmail = async () => {
     await disconnectGmail();
+    gmailTokenRef.current = null;
     setGmailToken(null);
     setGmailEmail('');
     setGmailMessage('Browser Gmail disconnected.');
+    setGmailMessageTone('info');
   };
 
   // On-demand Tailor Note / Short Answer via backend server GEMINI_API_KEY
@@ -1555,7 +1619,7 @@ function CommandCenter() {
       }
       persistFeedConfig({ ...feedConfigRef.current, lastSyncedAt: completedIso });
 
-      if (gmailToken && !isSyncingGmail) {
+      if (gmailTokenRef.current && !isSyncingGmail) {
         setScanProgress({
           active: true,
           step: 'Scanning Gmail for application updates...',
@@ -1614,11 +1678,11 @@ function CommandCenter() {
     }
   };
 
-  const tabs: Array<{ key: TabKey; label: string; count?: number }> = [
-    { key: 'applied', label: 'Applied & Status', count: appliedRows.length },
-    { key: 'needs', label: 'Needs Action', count: needsRows.length },
-    { key: 'profile', label: 'Profile & Feed' },
-    { key: 'log', label: 'Run Log' },
+  const tabs: Array<{ key: TabKey; label: string; shortLabel: string; count?: number }> = [
+    { key: 'applied', label: 'Applied & Status', shortLabel: 'Applied', count: appliedRows.length },
+    { key: 'needs', label: 'Needs Action', shortLabel: 'Queue', count: needsRows.length },
+    { key: 'profile', label: 'Profile & Feed', shortLabel: 'Profile' },
+    { key: 'log', label: 'Run Log', shortLabel: 'Run Log' },
   ];
 
   const mobileTabs: Array<{
@@ -1641,10 +1705,10 @@ function CommandCenter() {
   return (
     <MotionConfig reducedMotion="user">
       <div className="min-h-screen text-[#0F172A] flex flex-col">
-        {/* Responsive top navigation bar — compact on mobile, full segmented tabs on md+ */}
+        {/* Responsive top navigation bar — bottom bar on mobile, compact labels on tablet, full labels on lg+ */}
         <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#E2E8F0] shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-          <div className="w-full px-3 sm:px-5 h-13 md:h-14 flex items-center justify-between gap-3 md:gap-4">
-            <div className="flex items-center gap-4 lg:gap-5 min-w-0">
+          <div className="w-full px-3 sm:px-5 h-13 md:h-14 flex items-center justify-between gap-2 md:gap-3 lg:gap-4">
+            <div className="flex items-center gap-3 lg:gap-5 min-w-0">
               <div className="flex items-center gap-2 shrink-0">
                 <span
                   className="w-7 h-7 rounded-lg bg-[#2563EB] text-white flex items-center justify-center shadow-[0_2px_6px_rgba(37,99,235,0.32)]"
@@ -1658,7 +1722,7 @@ function CommandCenter() {
               </div>
 
               <nav
-                className="hidden md:flex items-center gap-1 bg-[#F1F5F9] border border-[#E2E8F0] rounded-xl p-1"
+                className="hidden md:flex items-center gap-0.5 lg:gap-1 bg-[#F1F5F9] border border-[#E2E8F0] rounded-xl p-1 min-w-0"
                 aria-label="Workspace tabs"
               >
                 {tabs.map((t) => {
@@ -1668,7 +1732,7 @@ function CommandCenter() {
                       key={t.key}
                       type="button"
                       onClick={() => setTab(t.key)}
-                      className={`relative h-8 px-3 lg:px-3.5 text-[12.5px] font-semibold rounded-lg transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer active:scale-[0.98] ${
+                      className={`relative h-8 px-2.5 lg:px-3.5 text-[12px] lg:text-[12.5px] font-semibold rounded-lg transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer active:scale-[0.98] ${
                         active ? 'text-[#1D4ED8]' : 'text-[#475569] hover:text-[#0F172A]'
                       }`}
                     >
@@ -1680,11 +1744,12 @@ function CommandCenter() {
                           aria-hidden="true"
                         />
                       )}
-                      <span className="relative z-10 inline-flex items-center gap-1.5">
-                        <span>{t.label}</span>
+                      <span className="relative z-10 inline-flex items-center gap-1 lg:gap-1.5">
+                        <span className="lg:hidden">{t.shortLabel}</span>
+                        <span className="hidden lg:inline">{t.label}</span>
                         {t.count !== undefined && (
                           <span
-                            className={`font-mono text-[11px] tabular-nums px-1.5 py-0.5 rounded-md ${
+                            className={`font-mono text-[10.5px] lg:text-[11px] tabular-nums px-1.5 py-0.5 rounded-md ${
                               active
                                 ? 'bg-[#EFF6FF] text-[#2563EB]'
                                 : 'text-[#64748B]'
@@ -1700,7 +1765,7 @@ function CommandCenter() {
               </nav>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
               <button
                 type="button"
                 disabled={downloadingExt}
@@ -1710,7 +1775,9 @@ function CommandCenter() {
                 className="h-9 md:h-8 min-w-[36px] inline-flex items-center justify-center gap-1.5 px-2.5 text-[12px] font-medium text-[#334155] bg-white border border-[#CBD5E1] rounded-lg hover:bg-[#F8FAFC] hover:border-[#94A3B8] disabled:opacity-60 active:scale-[0.98] transition-all duration-150 cursor-pointer whitespace-nowrap"
               >
                 <Download className="w-3.5 h-3.5 text-[#64748B]" />
-                <span className="hidden sm:inline">Extension (.zip)</span>
+                <span className="hidden lg:inline">
+                  Extension<span className="hidden xl:inline"> (.zip)</span>
+                </span>
               </button>
 
               <AccountMenu
@@ -1799,6 +1866,7 @@ function CommandCenter() {
                   gmailConnected={Boolean(gmailToken)}
                   isSyncingGmail={isSyncingGmail}
                   gmailMessage={gmailMessage}
+                  gmailMessageTone={gmailMessageTone}
                   onScanGmail={async () => {
                     await handleScanGmail({ silent: false });
                   }}

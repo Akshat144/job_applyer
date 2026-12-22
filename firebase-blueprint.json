@@ -64,6 +64,9 @@
         "lastSyncedAt": { "type": "string", "maxLength": 60 },
         "includeKeywords": { "type": "array" },
         "excludeKeywords": { "type": "array" },
+        "matchResumeKeywords": { "type": "boolean" },
+        "resumeSyncedKeywords": { "type": "array" },
+        "keywordsUpdatedAt": { "type": "string", "maxLength": 60 },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["ownerId", "feedUrl", "runLogUrl", "includeKeywords", "excludeKeywords", "updatedAt"]

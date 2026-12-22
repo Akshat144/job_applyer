@@ -134,7 +134,8 @@ service cloud.firestore {
       return data.keys().hasAll(['ownerId', 'feedUrl', 'runLogUrl', 'includeKeywords', 'excludeKeywords', 'updatedAt'])
         && data.keys().hasOnly([
           'ownerId', 'feedUrl', 'runLogUrl', 'greenhouseBoards', 'leverBoards',
-          'lastSyncedAt', 'includeKeywords', 'excludeKeywords', 'updatedAt'
+          'lastSyncedAt', 'includeKeywords', 'excludeKeywords',
+          'matchResumeKeywords', 'resumeSyncedKeywords', 'keywordsUpdatedAt', 'updatedAt'
         ])
         && data.ownerId is string && data.ownerId == userId
         && data.feedUrl is string && data.feedUrl.size() <= 600
@@ -144,6 +145,9 @@ service cloud.firestore {
         && isOptionalString(data, 'lastSyncedAt', 60)
         && isValidStringList(data.includeKeywords, 80, 120)
         && isValidStringList(data.excludeKeywords, 80, 120)
+        && isOptionalBool(data, 'matchResumeKeywords')
+        && (!('resumeSyncedKeywords' in data) || isValidStringList(data.resumeSyncedKeywords, 80, 120))
+        && isOptionalString(data, 'keywordsUpdatedAt', 60)
         && data.updatedAt is timestamp;
     }
 
@@ -314,7 +318,8 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'feedUrl', 'runLogUrl', 'greenhouseBoards', 'leverBoards',
-            'lastSyncedAt', 'includeKeywords', 'excludeKeywords', 'updatedAt'
+            'lastSyncedAt', 'includeKeywords', 'excludeKeywords',
+            'matchResumeKeywords', 'resumeSyncedKeywords', 'keywordsUpdatedAt', 'updatedAt'
           ]);
         allow delete: if isValidId(userId) && isVerifiedOwner(userId);
       }

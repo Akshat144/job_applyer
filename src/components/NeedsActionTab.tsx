@@ -460,7 +460,7 @@ export function NeedsActionTab({
           <div
             role="tablist"
             aria-label="Filter queue by track"
-            className="inline-flex items-center gap-0.5 bg-[#F1F5F9] border border-[#E2E8F0] rounded-lg p-0.5"
+            className="inline-flex items-center gap-0.5 bg-[#F1F5F9] border border-[#E2E8F0] rounded-lg p-0.5 overflow-x-auto max-w-full no-scrollbar"
           >
             {(['All', ...TRACK_TYPES] as Array<'All' | TrackType>).map((t) => {
               const active = trackFilter === t;
@@ -786,11 +786,11 @@ export function NeedsActionTab({
         </div>
 
         {/* Desktop & Tablet Table (md+) */}
-        <div className="hidden md:block overflow-x-auto lg:overflow-visible">
-          <table className="w-full text-left border-collapse text-[13px] table-fixed min-w-[820px]">
+        <div className="hidden md:block overflow-x-auto xl:overflow-visible">
+          <table className="w-full text-left border-collapse text-[13px] table-fixed min-w-[920px]">
             <thead className="sticky top-14 z-10 bg-[#F8FAFC]/95 backdrop-blur-md">
               <tr className="border-b border-[#E2E8F0] text-[11px] uppercase tracking-[0.05em] text-[#64748B]">
-                <th className="py-2.5 px-4 font-semibold w-[220px]">
+                <th className="py-2.5 px-4 font-semibold w-[180px] xl:w-[215px]">
                   <button
                     type="button"
                     onClick={() => toggleHeaderSort('company')}
@@ -810,7 +810,7 @@ export function NeedsActionTab({
                     {renderSortIcon('role')}
                   </button>
                 </th>
-                <th className="py-2.5 px-4 font-semibold w-[176px]">
+                <th className="py-2.5 px-3 xl:px-4 font-semibold w-[140px] xl:w-[172px]">
                   <button
                     type="button"
                     onClick={() => toggleHeaderSort('location')}
@@ -820,7 +820,7 @@ export function NeedsActionTab({
                     {renderSortIcon('location')}
                   </button>
                 </th>
-                <th className="py-2.5 px-4 font-semibold w-[124px]">
+                <th className="py-2.5 px-3 xl:px-4 font-semibold w-[106px] xl:w-[122px]">
                   <button
                     type="button"
                     onClick={() => toggleHeaderSort('track')}
@@ -830,7 +830,7 @@ export function NeedsActionTab({
                     {renderSortIcon('track')}
                   </button>
                 </th>
-                <th className="py-2.5 px-4 font-semibold w-[144px]">
+                <th className="py-2.5 px-3 xl:px-4 font-semibold w-[122px] xl:w-[140px]">
                   <button
                     type="button"
                     onClick={() => toggleHeaderSort('date')}
@@ -840,7 +840,7 @@ export function NeedsActionTab({
                     {renderSortIcon('date')}
                   </button>
                 </th>
-                <th className="py-2.5 px-4 font-semibold text-right w-[156px]">Actions</th>
+                <th className="py-2.5 px-3 xl:px-4 font-semibold text-right w-[140px] xl:w-[154px]">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#EEF2F6]">

@@ -140,6 +140,9 @@ function sanitizeFeedSettingsPayload(
     lastSyncedAt: clamp(feedConfig.lastSyncedAt, 60),
     includeKeywords: clampStringList(keywordRules.include, 80, 120),
     excludeKeywords: clampStringList(keywordRules.exclude, 80, 120),
+    matchResumeKeywords: Boolean(keywordRules.matchResumeKeywords),
+    resumeSyncedKeywords: clampStringList(keywordRules.resumeSyncedKeywords, 80, 120),
+    keywordsUpdatedAt: clamp(keywordRules.keywordsUpdatedAt, 60),
     updatedAt: serverTimestamp(),
   };
   if (isCreate) payload.ownerId = uid;
@@ -687,6 +690,12 @@ async function loadAndMergeWorkspaceInner(
       cloudKeywordRules = {
         include: Array.isArray(d.includeKeywords) ? d.includeKeywords.map(String) : [],
         exclude: Array.isArray(d.excludeKeywords) ? d.excludeKeywords.map(String) : [],
+        matchResumeKeywords:
+          typeof d.matchResumeKeywords === 'boolean' ? d.matchResumeKeywords : undefined,
+        resumeSyncedKeywords: Array.isArray(d.resumeSyncedKeywords)
+          ? d.resumeSyncedKeywords.map(String)
+          : undefined,
+        keywordsUpdatedAt: typeof d.keywordsUpdatedAt === 'string' ? d.keywordsUpdatedAt : '',
       };
     }
     if (dismSnap.exists()) {
@@ -787,38 +796,81 @@ async function loadAndMergeWorkspaceInner(
     });
   }
 
-  // 3. Merge feedConfig + keywordRules (prefer cloud if set and local feedUrl empty, else newer lastSyncedAt)
+  // 3. Merge feedConfig + keywordRules independently using lastSyncedAt and keywordsUpdatedAt
   let mergedFeedConfig = local.feedConfig;
   let mergedKeywords = local.keywordRules;
   if (cloudFeedConfig) {
+    let shouldPushFeedSettings = false;
     const localHasFeed = Boolean(local.feedConfig.feedUrl.trim());
     const cloudHasFeed = Boolean(cloudFeedConfig.feedUrl.trim());
     if (cloudHasFeed && !localHasFeed) {
       mergedFeedConfig = cloudFeedConfig;
-      mergedKeywords = cloudKeywordRules || local.keywordRules;
     } else if (localHasFeed && !cloudHasFeed) {
-      writeOps.push({
-        ref: doc(db, 'users', uid, 'private', 'feedSettings'),
-        data: sanitizeFeedSettingsPayload(uid, local.feedConfig, local.keywordRules, false),
-        recreateData: sanitizeFeedSettingsPayload(uid, local.feedConfig, local.keywordRules, true),
-        isUpdate: true,
-        onSuccess: () => knownIds.privateDocs.add('feedSettings'),
-      });
+      mergedFeedConfig = local.feedConfig;
+      shouldPushFeedSettings = true;
     } else {
       const cloudSyncTs = isoTime(cloudFeedConfig.lastSyncedAt);
       const localSyncTs = isoTime(local.feedConfig.lastSyncedAt);
       if (cloudSyncTs >= localSyncTs) {
         mergedFeedConfig = cloudFeedConfig;
-        mergedKeywords = cloudKeywordRules || local.keywordRules;
       } else {
-        writeOps.push({
-          ref: doc(db, 'users', uid, 'private', 'feedSettings'),
-          data: sanitizeFeedSettingsPayload(uid, local.feedConfig, local.keywordRules, false),
-          recreateData: sanitizeFeedSettingsPayload(uid, local.feedConfig, local.keywordRules, true),
-          isUpdate: true,
-          onSuccess: () => knownIds.privateDocs.add('feedSettings'),
-        });
+        mergedFeedConfig = local.feedConfig;
+        shouldPushFeedSettings = true;
       }
+    }
+
+    if (cloudKeywordRules) {
+      const cloudKwHasFlag = typeof cloudKeywordRules.matchResumeKeywords === 'boolean';
+      const cloudKwTs = isoTime(cloudKeywordRules.keywordsUpdatedAt);
+      const localKwTs = isoTime(local.keywordRules.keywordsUpdatedAt);
+      if (cloudKwTs > 0 || localKwTs > 0) {
+        if (cloudKwTs >= localKwTs) {
+          mergedKeywords = {
+            ...cloudKeywordRules,
+            matchResumeKeywords: cloudKwHasFlag
+              ? cloudKeywordRules.matchResumeKeywords
+              : Boolean(local.keywordRules.matchResumeKeywords),
+            resumeSyncedKeywords:
+              cloudKeywordRules.resumeSyncedKeywords !== undefined
+                ? cloudKeywordRules.resumeSyncedKeywords
+                : local.keywordRules.resumeSyncedKeywords || [],
+          };
+          if (!cloudKwHasFlag) shouldPushFeedSettings = true;
+        } else {
+          mergedKeywords = local.keywordRules;
+          shouldPushFeedSettings = true;
+        }
+      } else if (cloudKwHasFlag) {
+        const cloudSyncTs = isoTime(cloudFeedConfig.lastSyncedAt);
+        const localSyncTs = isoTime(local.feedConfig.lastSyncedAt);
+        if (cloudSyncTs >= localSyncTs) {
+          mergedKeywords = cloudKeywordRules;
+        } else {
+          mergedKeywords = local.keywordRules;
+          shouldPushFeedSettings = true;
+        }
+      } else {
+        // Legacy cloud doc without matchResumeKeywords yet — preserve local flag and backfill
+        mergedKeywords = {
+          ...cloudKeywordRules,
+          matchResumeKeywords: Boolean(local.keywordRules.matchResumeKeywords),
+          resumeSyncedKeywords: local.keywordRules.resumeSyncedKeywords || [],
+        };
+        shouldPushFeedSettings = true;
+      }
+    } else {
+      mergedKeywords = local.keywordRules;
+      shouldPushFeedSettings = true;
+    }
+
+    if (shouldPushFeedSettings) {
+      writeOps.push({
+        ref: doc(db, 'users', uid, 'private', 'feedSettings'),
+        data: sanitizeFeedSettingsPayload(uid, mergedFeedConfig, mergedKeywords, false),
+        recreateData: sanitizeFeedSettingsPayload(uid, mergedFeedConfig, mergedKeywords, true),
+        isUpdate: true,
+        onSuccess: () => knownIds.privateDocs.add('feedSettings'),
+      });
     }
   } else {
     writeOps.push({
@@ -1051,6 +1103,12 @@ export function subscribeToWorkspace(
           {
             include: Array.isArray(d.includeKeywords) ? d.includeKeywords.map(String) : [],
             exclude: Array.isArray(d.excludeKeywords) ? d.excludeKeywords.map(String) : [],
+            matchResumeKeywords:
+              typeof d.matchResumeKeywords === 'boolean' ? d.matchResumeKeywords : undefined,
+            resumeSyncedKeywords: Array.isArray(d.resumeSyncedKeywords)
+              ? d.resumeSyncedKeywords.map(String)
+              : undefined,
+            keywordsUpdatedAt: typeof d.keywordsUpdatedAt === 'string' ? d.keywordsUpdatedAt : '',
           }
         );
       },

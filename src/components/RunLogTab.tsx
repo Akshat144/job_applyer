@@ -19,6 +19,7 @@ interface RunLogTabProps {
   gmailConnected: boolean;
   isSyncingGmail: boolean;
   gmailMessage: string | null;
+  gmailMessageTone?: 'info' | 'warning' | 'error';
   onScanGmail: () => Promise<void>;
   onDisconnectGmail: () => Promise<void>;
   isSyncingFeed: boolean;
@@ -41,6 +42,7 @@ export function RunLogTab({
   gmailConnected,
   isSyncingGmail,
   gmailMessage,
+  gmailMessageTone = 'info',
   onScanGmail,
   onDisconnectGmail,
   isSyncingFeed,
@@ -206,7 +208,7 @@ export function RunLogTab({
         </div>
 
         {/* 7-Metric Scan Verification Strip */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 border-t border-[#E2E8F0] rounded-b-xl gap-px bg-[#E2E8F0]">
+        <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 border-t border-[#E2E8F0] rounded-b-xl gap-px bg-[#E2E8F0]">
           {[
             { label: 'Scanned', value: totalScanned, tone: 'text-[#0F172A]' },
             { label: 'Newly Added', value: newlyAddedCount, tone: 'text-[#047857]' },
@@ -214,13 +216,13 @@ export function RunLogTab({
             { label: 'Closed / Expired', value: droppedClosedCount, tone: 'text-[#B45309]' },
             { label: 'Exclude Filter', value: droppedExcludedCount, tone: 'text-[#6D28D9]' },
             { label: 'Platforms Scanned', value: scannedPlatformsCount, tone: 'text-[#2563EB]', isPlatforms: true },
-            { label: 'Anti-bot (403/429/999)', value: blockedAntiBotCount, tone: 'text-[#D97706]' },
+            { label: 'Anti-bot (403/429/999)', value: blockedAntiBotCount, tone: 'text-[#D97706]', spanWide: true },
           ].map((stat) =>
             stat.isPlatforms ? (
               <div
                 key={stat.label}
                 tabIndex={0}
-                className="group relative bg-[#F8FAFC] px-3.5 py-2.5 flex flex-col gap-0.5 min-w-0 cursor-default focus:outline-none hover:bg-[#EFF6FF]/60 transition-colors"
+                className="group relative bg-[#F8FAFC] px-3 sm:px-3.5 py-2.5 flex flex-col gap-0.5 min-w-0 cursor-default focus:outline-none hover:bg-[#EFF6FF]/60 transition-colors"
               >
                 <span className="text-[10px] font-semibold uppercase tracking-[0.04em] text-[#64748B] truncate" title={stat.label}>
                   {stat.label}
@@ -232,7 +234,7 @@ export function RunLogTab({
                 {/* Floating hover popover showing scanned platforms */}
                 <div
                   role="tooltip"
-                  className="pointer-events-none opacity-0 invisible translate-y-1 group-hover:opacity-100 group-hover:visible group-hover:translate-y-0 group-focus:opacity-100 group-focus:visible group-focus:translate-y-0 transition-all duration-150 absolute right-0 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 bottom-full mb-2 lg:bottom-auto lg:top-full lg:mt-2 z-40 w-[min(15rem,calc(100vw-2rem))] rounded-xl bg-[#0F172A] text-white border border-[#334155] shadow-[0_12px_32px_rgba(15,23,42,0.28)] p-3"
+                  className="pointer-events-none opacity-0 invisible translate-y-1 group-hover:opacity-100 group-hover:visible group-hover:translate-y-0 group-focus:opacity-100 group-focus:visible group-focus:translate-y-0 transition-all duration-150 absolute right-0 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 bottom-full mb-2 xl:bottom-auto xl:top-full xl:mt-2 z-40 w-[min(15rem,calc(100vw-2rem))] rounded-xl bg-[#0F172A] text-white border border-[#334155] shadow-[0_12px_32px_rgba(15,23,42,0.28)] p-3"
                 >
                   <div className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[#94A3B8] mb-2">
                     Platforms in Previous Scan
@@ -263,7 +265,12 @@ export function RunLogTab({
                 </div>
               </div>
             ) : (
-              <div key={stat.label} className="bg-[#F8FAFC] px-3.5 py-2.5 flex flex-col gap-0.5 min-w-0">
+              <div
+                key={stat.label}
+                className={`bg-[#F8FAFC] px-3 sm:px-3.5 py-2.5 flex flex-col gap-0.5 min-w-0 ${
+                  stat.spanWide ? 'col-span-2 xl:col-span-1' : ''
+                }`}
+              >
                 <span className="text-[10px] font-semibold uppercase tracking-[0.04em] text-[#64748B] truncate" title={stat.label}>
                   {stat.label}
                 </span>
@@ -278,7 +285,7 @@ export function RunLogTab({
 
       {/* Dedicated System & Sync Status Home */}
       <section className="bg-white border border-[#E2E8F0] rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-        <div className="px-3.5 sm:px-4 py-3 border-b border-[#E2E8F0] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 bg-[#F8FAFC]/60">
+        <div className="px-3.5 sm:px-4 py-3 border-b border-[#E2E8F0] flex flex-col md:flex-row md:items-center md:justify-between gap-2.5 bg-[#F8FAFC]/60">
           <div>
             <h2 className="text-[13.5px] font-bold text-[#0F172A]">System &amp; Sync Status</h2>
             <p className="text-[11.5px] text-[#64748B]">
@@ -286,12 +293,21 @@ export function RunLogTab({
             </p>
           </div>
           {gmailConnected ? (
-            <div className="flex items-center justify-between sm:justify-end gap-2">
+            <div className="flex flex-wrap items-center justify-start md:justify-end gap-2">
               {gmailEmail && (
-                <span className="text-[11.5px] font-mono text-[#047857] bg-[#ECFDF5] border border-[#A7F3D0] rounded-lg px-2.5 py-1 truncate max-w-[200px]">
+                <span className="text-[11.5px] font-mono text-[#047857] bg-[#ECFDF5] border border-[#A7F3D0] rounded-lg px-2.5 py-1 truncate max-w-full sm:max-w-[220px]">
                   {gmailEmail}
                 </span>
               )}
+              <button
+                type="button"
+                disabled={isSyncingGmail}
+                onClick={() => void onScanGmail()}
+                className="h-9 sm:h-8 inline-flex items-center justify-center gap-1.5 px-3 text-[12px] font-semibold text-white bg-[#2563EB] rounded-lg hover:bg-[#1D4ED8] disabled:opacity-60 active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Mail className="w-3.5 h-3.5" />
+                {isSyncingGmail ? 'Scanning...' : 'Scan Gmail'}
+              </button>
               <button
                 type="button"
                 onClick={() => void onDisconnectGmail()}
@@ -306,7 +322,7 @@ export function RunLogTab({
               type="button"
               disabled={isSyncingGmail}
               onClick={() => void onScanGmail()}
-              className="h-9 sm:h-8 w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3 text-[12.5px] sm:text-[12px] font-semibold text-[#1D4ED8] bg-[#EFF6FF] border border-[#BFDBFE] rounded-lg hover:bg-[#2563EB] hover:text-white hover:border-[#2563EB] disabled:opacity-60 active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap shrink-0"
+              className="h-9 sm:h-8 w-full md:w-auto inline-flex items-center justify-center gap-1.5 px-3 text-[12.5px] sm:text-[12px] font-semibold text-[#1D4ED8] bg-[#EFF6FF] border border-[#BFDBFE] rounded-lg hover:bg-[#2563EB] hover:text-white hover:border-[#2563EB] disabled:opacity-60 active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap shrink-0"
             >
               <Mail className="w-3.5 h-3.5" />
               {isSyncingGmail ? 'Connecting Gmail...' : 'Add Gmail'}
@@ -367,7 +383,15 @@ export function RunLogTab({
         </div>
 
         {gmailMessage && (
-          <div className="px-4 py-2.5 border-t border-[#E2E8F0] bg-[#EFF6FF] text-[12px] font-medium text-[#1E40AF]">
+          <div
+            className={`px-4 py-2.5 border-t border-[#E2E8F0] text-[12px] font-medium ${
+              gmailMessageTone === 'error'
+                ? 'bg-[#FFF1F2] text-[#BE123C]'
+                : gmailMessageTone === 'warning'
+                  ? 'bg-[#FFFBEB] text-[#B45309]'
+                  : 'bg-[#EFF6FF] text-[#1E40AF]'
+            }`}
+          >
             {gmailMessage}
           </div>
         )}

@@ -176,6 +176,7 @@ export function loadKeywordRules(): KeywordRules {
     resumeSyncedKeywords: Array.isArray(saved.resumeSyncedKeywords)
       ? saved.resumeSyncedKeywords.map((s) => String(s || '').trim()).filter(Boolean)
       : [],
+    keywordsUpdatedAt: typeof saved.keywordsUpdatedAt === 'string' ? saved.keywordsUpdatedAt : '',
   };
 }
 
