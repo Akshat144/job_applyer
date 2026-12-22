@@ -254,7 +254,6 @@ export function ProfileFeedTab({
   const resumeInputRef = useRef<HTMLInputElement>(null);
 
   const [subTab, setSubTab] = useState<SubTabKey>('profile');
-  const [showResumeText, setShowResumeText] = useState(false);
   const [showCustomPlatforms, setShowCustomPlatforms] = useState(true);
   const [showAtsSlugs, setShowAtsSlugs] = useState(false);
 
@@ -424,21 +423,6 @@ export function ProfileFeedTab({
     onNotify?.('Custom platform board added.', 'success');
   };
 
-  const handleExportKeywordsJson = () => {
-    const blob = new Blob([JSON.stringify(keywordRules, null, 2) + '\n'], {
-      type: 'application/json',
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'keywords.json';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
-    onNotify?.('Exported keyword rules as keywords.json.', 'success');
-  };
-
   const subTabs: Array<{ key: SubTabKey; label: string; icon: React.ReactNode; meta?: string }> = [
     {
       key: 'profile',
@@ -450,7 +434,6 @@ export function ProfileFeedTab({
       key: 'feed',
       label: 'Keywords',
       icon: <SlidersHorizontal className="w-3.5 h-3.5" />,
-      meta: `${keywordRules.exclude.length} excl`,
     },
     {
       key: 'platforms',
@@ -510,7 +493,7 @@ export function ProfileFeedTab({
 
         {savedFlash && (
           <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#ECFDF5] border border-[#A7F3D0] text-[11.5px] font-semibold text-[#047857]">
-            <Check className="w-3.5 h-3.5" /> Saved locally
+            <Check className="w-3.5 h-3.5" /> Saved
           </span>
         )}
       </div>
@@ -530,7 +513,7 @@ export function ProfileFeedTab({
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] pb-3">
                 <div>
                   <h2 className="text-[14px] font-bold text-[#0F172A]">
-                    Student Profile &amp; Local Resume Parser
+                    Student Profile &amp; Resume
                   </h2>
                 </div>
                 {profile.updatedAt && (
@@ -581,7 +564,7 @@ export function ProfileFeedTab({
                   <div className="min-w-0">
                     <div className="text-[13.5px] font-bold text-[#0F172A] truncate">
                       {parsing
-                        ? 'Parsing resume locally...'
+                        ? 'Reading resume...'
                         : profile.resumeFileName
                           ? `Loaded: ${profile.resumeFileName}`
                           : 'Drop PDF, DOCX, or TXT resume here'}
@@ -745,58 +728,6 @@ export function ProfileFeedTab({
                 />
               </div>
 
-              {/* Collapsed-by-default Extracted Resume Text */}
-              <div className="border border-[#E2E8F0] rounded-xl bg-[#F8FAFC] overflow-hidden">
-                <button
-                  type="button"
-                  onClick={() => setShowResumeText((v) => !v)}
-                  aria-expanded={showResumeText}
-                  className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-[#F1F5F9] transition-colors cursor-pointer"
-                >
-                  <span className="inline-flex items-center gap-2 text-[12.5px] font-semibold text-[#334155]">
-                    <FileText className="w-4 h-4 text-[#2563EB]" />
-                    <span>
-                      {showResumeText ? 'Hide' : 'View'} parsed resume text (
-                      <span className="font-mono tabular-nums">
-                        {profile.resumeText.length.toLocaleString()}
-                      </span>{' '}
-                      chars)
-                    </span>
-                    {profile.resumeFileName && (
-                      <span className="text-[11.5px] font-mono font-normal text-[#64748B] truncate hidden sm:inline">
-                        · {profile.resumeFileName}
-                      </span>
-                    )}
-                  </span>
-                  <ChevronDown
-                    className={`w-4 h-4 text-[#64748B] shrink-0 transition-transform duration-150 ${
-                      showResumeText ? 'rotate-180 text-[#2563EB]' : ''
-                    }`}
-                  />
-                </button>
-
-                <AnimatePresence initial={false}>
-                  {showResumeText && (
-                    <motion.div
-                      initial={{ height: 0, opacity: 0 }}
-                      animate={{ height: 'auto', opacity: 1 }}
-                      exit={{ height: 0, opacity: 0 }}
-                      transition={{ duration: 0.18, ease: EASE }}
-                      className="overflow-hidden border-t border-[#E2E8F0]"
-                    >
-                      <div className="p-3.5 bg-white">
-                        <textarea
-                          value={profile.resumeText}
-                          onChange={(e) => updateField('resumeText', e.target.value)}
-                          rows={9}
-                          placeholder="Upload a PDF/DOCX/TXT above or paste plain text..."
-                          className="w-full px-3 py-2.5 text-[12px] font-mono leading-relaxed bg-[#F8FAFC] border border-[#CBD5E1] rounded-lg text-[#0F172A] placeholder-[#94A3B8] transition-all duration-150 focus:outline-none focus:bg-white focus:border-[#2563EB] focus:ring-3 focus:ring-[#2563EB]/15"
-                        />
-                      </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
             </section>
           )}
 
@@ -809,23 +740,14 @@ export function ProfileFeedTab({
                     Keyword Rules
                   </h2>
                   <p className="text-[12px] text-[#64748B]">
-                    Applied automatically to live scans and the Needs Action queue.
+                    Applied automatically to scans and your queue.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleExportKeywordsJson}
-                  className="h-8 inline-flex items-center gap-1.5 px-3 text-[12px] font-semibold text-[#1D4ED8] bg-[#EFF6FF] border border-[#BFDBFE] rounded-lg hover:bg-[#2563EB] hover:text-white hover:border-[#2563EB] active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
-                  title="Download keyword rules as JSON"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  Export Keywords
-                </button>
               </div>
 
               <KeywordChipEditor
                 title="Include keywords"
-                subtitle="Prioritized during scans and used for quick filtering in Needs Action (press Enter or comma)"
+                subtitle="Prioritized during scans and used for quick filtering (press Enter or comma)"
                 placeholder="AI/ML, machine learning, generative AI, Python, React, SDE..."
                 keywords={keywordRules.include}
                 tone="include"
@@ -834,7 +756,7 @@ export function ProfileFeedTab({
 
               <KeywordChipEditor
                 title="Exclude keywords"
-                subtitle="Case-insensitive filter enforced on backend API searches and Needs Action titles/descriptions"
+                subtitle="Automatically hides matching opportunities from your queue"
                 placeholder="Add term to exclude (e.g. sales, unpaid, 4+ years)..."
                 keywords={keywordRules.exclude}
                 tone="exclude"
@@ -924,9 +846,8 @@ export function ProfileFeedTab({
               </AccordionSection>
 
               <AccordionSection
-                title="Free Public API Board Slugs (Greenhouse / Lever)"
-                subtitle="Public JSON boards synced for engineering internships and jobs"
-                countLabel="ATS"
+                title="Company Career Boards"
+                subtitle="Direct Greenhouse and Lever career pages included in scans"
                 open={showAtsSlugs}
                 onToggle={() => setShowAtsSlugs((v) => !v)}
               >

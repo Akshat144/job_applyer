@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Check, Cloud, CloudOff, Loader2, LogOut, RefreshCw } from 'lucide-react';
+import { Loader2, LogOut } from 'lucide-react';
 import type { User } from 'firebase/auth';
 
 export type CloudSyncStatus = 'local' | 'syncing' | 'synced' | 'error';
@@ -15,19 +15,6 @@ interface AccountMenuProps {
   onSignIn: () => void;
   onSyncNow: () => void;
   onSignOut: () => void;
-}
-
-function formatCloudTime(iso: string): string {
-  if (!iso) return 'Not yet synced';
-  const ts = new Date(iso).getTime();
-  if (Number.isNaN(ts)) return 'Not yet synced';
-  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
-  if (diffSec < 60) return 'Synced just now';
-  const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return `Synced ${diffMin}m ago`;
-  const diffHr = Math.floor(diffMin / 60);
-  if (diffHr < 24) return `Synced ${diffHr}h ago`;
-  return `Synced ${Math.floor(diffHr / 24)}d ago`;
 }
 
 function GoogleIcon() {
@@ -57,11 +44,7 @@ export function AccountMenu({
   user,
   authReady,
   isSigningIn,
-  syncStatus,
-  syncMessage,
-  lastCloudSyncAt,
   onSignIn,
-  onSyncNow,
   onSignOut,
 }: AccountMenuProps) {
   const [open, setOpen] = useState(false);
@@ -103,7 +86,6 @@ export function AccountMenu({
         onClick={onSignIn}
         disabled={isSigningIn}
         className="h-8 px-3 rounded-lg bg-white border border-[#CBD5E1] text-[#0F172A] text-[12.5px] font-semibold inline-flex items-center gap-2 hover:bg-[#F8FAFC] hover:border-[#94A3B8] active:scale-[0.98] transition-all cursor-pointer shrink-0 shadow-[0_1px_2px_rgba(15,23,42,0.04)] disabled:opacity-60"
-        title="Sign in with Google to sync your scans, saved jobs, and profile across Chrome profiles"
       >
         {isSigningIn ? (
           <Loader2 className="w-3.5 h-3.5 animate-spin text-[#2563EB]" />
@@ -118,15 +100,6 @@ export function AccountMenu({
   const displayName = user.displayName || user.email?.split('@')[0] || 'Account';
   const shortName = displayName.split(/\s+/)[0];
   const initial = (displayName.charAt(0) || 'U').toUpperCase();
-
-  const dotClass =
-    syncStatus === 'synced'
-      ? 'bg-[#059669]'
-      : syncStatus === 'syncing'
-        ? 'bg-[#2563EB] animate-pulse'
-        : syncStatus === 'error'
-          ? 'bg-[#E11D48]'
-          : 'bg-[#94A3B8]';
 
   return (
     <div ref={containerRef} className="relative shrink-0">
@@ -153,18 +126,6 @@ export function AccountMenu({
         <span className="text-[12.5px] font-semibold text-[#0F172A] max-w-[100px] truncate hidden lg:inline">
           {shortName}
         </span>
-        <span
-          className={`w-2 h-2 rounded-full shrink-0 ${dotClass}`}
-          title={
-            syncStatus === 'synced'
-              ? 'Cloud synced'
-              : syncStatus === 'syncing'
-                ? 'Syncing'
-                : syncStatus === 'error'
-                  ? 'Sync error'
-                  : 'Local mode'
-          }
-        />
       </button>
 
       <AnimatePresence>
@@ -175,7 +136,7 @@ export function AccountMenu({
             exit={{ opacity: 0, y: 2, scale: 0.97 }}
             transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
             role="menu"
-            className="absolute right-0 mt-2 w-[min(18rem,calc(100vw-1.5rem))] rounded-xl bg-white border border-[#E2E8F0] shadow-[0_12px_32px_rgba(15,23,42,0.14)] p-3 z-50"
+            className="absolute right-0 mt-2 w-[min(17rem,calc(100vw-1.5rem))] rounded-xl bg-white border border-[#E2E8F0] shadow-[0_12px_32px_rgba(15,23,42,0.14)] p-3 z-50"
           >
             <div className="flex items-center gap-2.5 pb-3 border-b border-[#F1F5F9]">
               <span className="w-9 h-9 rounded-full overflow-hidden bg-[#EFF6FF] border border-[#BFDBFE] flex items-center justify-center text-[13px] font-bold text-[#1D4ED8] shrink-0">
@@ -197,55 +158,14 @@ export function AccountMenu({
               </div>
             </div>
 
-            <div className="py-2.5 space-y-2 border-b border-[#F1F5F9]">
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#334155]">
-                  {syncStatus === 'syncing' ? (
-                    <Loader2 className="w-3.5 h-3.5 text-[#2563EB] animate-spin" />
-                  ) : syncStatus === 'error' ? (
-                    <CloudOff className="w-3.5 h-3.5 text-[#E11D48]" />
-                  ) : syncStatus === 'synced' ? (
-                    <Cloud className="w-3.5 h-3.5 text-[#059669]" />
-                  ) : (
-                    <Cloud className="w-3.5 h-3.5 text-[#64748B]" />
-                  )}
-                  <span>
-                    {syncStatus === 'syncing'
-                      ? 'Syncing cloud data…'
-                      : syncStatus === 'error'
-                        ? 'Sync issue'
-                        : 'Cloud sync active'}
-                  </span>
-                </span>
-                {syncStatus === 'synced' && <Check className="w-3.5 h-3.5 text-[#059669]" />}
-              </div>
-
-              <p className="text-[11.5px] text-[#64748B] font-mono">
-                {syncMessage || formatCloudTime(lastCloudSyncAt)}
-              </p>
-            </div>
-
-            <div className="pt-2 flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => {
-                  onSyncNow();
-                }}
-                disabled={syncStatus === 'syncing'}
-                className="flex-1 h-8 px-2.5 rounded-lg bg-[#EFF6FF] hover:bg-[#DBEAFE] text-[#1D4ED8] text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
-              >
-                <RefreshCw
-                  className={`w-3.5 h-3.5 ${syncStatus === 'syncing' ? 'animate-spin' : ''}`}
-                />
-                <span>Sync now</span>
-              </button>
+            <div className="pt-2">
               <button
                 type="button"
                 onClick={() => {
                   setOpen(false);
                   onSignOut();
                 }}
-                className="h-8 px-3 rounded-lg bg-white border border-[#E2E8F0] hover:bg-[#FFF1F2] hover:border-[#FECDD3] hover:text-[#BE123C] text-[#475569] text-[12px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                className="w-full h-8 px-3 rounded-lg bg-white border border-[#E2E8F0] hover:bg-[#FFF1F2] hover:border-[#FECDD3] hover:text-[#BE123C] text-[#475569] text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
               >
                 <LogOut className="w-3.5 h-3.5" />
                 <span>Sign out</span>

@@ -78,6 +78,9 @@ function getShortOpenLabel(primaryLabel: string, isDirectCareerOnly: boolean): s
   return primaryLabel.replace(/^Open on\s+/i, '').trim() || 'Open';
 }
 
+const BACKEND_META_RE =
+  /^(public\s*api|ats\s*form(?:\s*\+\s*resume\s*upload)?|rss\s*discovery|open-?web\s*discovery|live\s*html\s*scrape.*|manual\s*apply|external\s*form|web\s*search|manual\s*gemini\s*search|custom\s*institute\s*form)$/i;
+
 function getCleanSubMeta(reason: string, locFull: string, locLabel: string): string {
   const r = String(reason || '').trim();
   if (!r) return '';
@@ -89,6 +92,7 @@ function getCleanSubMeta(reason: string, locFull: string, locLabel: string): str
       const pl = p.toLowerCase();
       if (locFull && pl === locFull.toLowerCase()) return false;
       if (locLabel && pl === locLabel.toLowerCase()) return false;
+      if (BACKEND_META_RE.test(p)) return false;
       return true;
     });
   return parts.join(' · ');
@@ -138,7 +142,6 @@ export function NeedsActionTab({
   const [draftOutput, setDraftOutput] = useState('');
   const [drafting, setDrafting] = useState(false);
   const [draftError, setDraftError] = useState<string | null>(null);
-  const [draftMeta, setDraftMeta] = useState<string | null>(null);
   const [copiedDraft, setCopiedDraft] = useState(false);
 
   useEffect(() => {
@@ -160,7 +163,7 @@ export function NeedsActionTab({
     };
   }, [openMenuId]);
 
-  const { visibleAfterExclude, hiddenByExclude, includeMatchCount } = useMemo(() => {
+  const { visibleAfterExclude, includeMatchCount } = useMemo(() => {
     const kept: Array<
       NeedsActionRow & {
         normalizedTrack: TrackType;
@@ -208,7 +211,7 @@ export function NeedsActionTab({
         valueInfo,
       });
     }
-    return { visibleAfterExclude: kept, hiddenByExclude: hidden, includeMatchCount: incMatches };
+    return { visibleAfterExclude: kept, includeMatchCount: incMatches };
   }, [rows, keywordRules]);
 
   const trackCounts = useMemo(() => {
@@ -433,7 +436,6 @@ export function NeedsActionTab({
     setDraftOutput(row.tailoredNote || '');
     setQuestionInput('Why are you interested in this role/project and how does your background fit?');
     setDraftError(null);
-    setDraftMeta(null);
     setCopiedDraft(false);
   };
 
@@ -441,7 +443,6 @@ export function NeedsActionTab({
     if (!drawerRow || !questionInput.trim()) return;
     setDrafting(true);
     setDraftError(null);
-    setDraftMeta(null);
     try {
       const result = await onDraftNote(drawerRow, questionInput.trim());
       if (!result.ok) {
@@ -451,7 +452,6 @@ export function NeedsActionTab({
       const text = String(result.answer || '');
       setDraftOutput(text);
       onUpdateRowNote(drawerRow.id, text);
-      if (result.meta) setDraftMeta(result.meta);
       onNotify?.('Short answer drafted and saved to packet.', 'success');
     } catch (err) {
       setDraftError(err instanceof Error ? err.message : 'Draft failed.');
@@ -538,12 +538,6 @@ export function NeedsActionTab({
           </button>
         </div>
 
-        {hiddenByExclude > 0 && (
-          <div className="text-[11.5px] font-mono text-[#64748B] tabular-nums sm:hidden text-center">
-            {hiddenByExclude} hidden by exclude keywords
-          </div>
-        )}
-
         {/* Tablet & Desktop Toolbar */}
         <div className="hidden sm:flex flex-wrap items-center gap-2 text-[12.5px]">
           <div
@@ -610,12 +604,6 @@ export function NeedsActionTab({
                 {includeMatchCount}
               </span>
             </button>
-          )}
-
-          {hiddenByExclude > 0 && (
-            <span className="text-[11.5px] font-mono text-[#64748B] tabular-nums whitespace-nowrap">
-              {hiddenByExclude} excluded
-            </span>
           )}
         </div>
 
@@ -1308,7 +1296,6 @@ export function NeedsActionTab({
           totalItems={filteredRows.length}
           onPageChange={handlePageChange}
           itemLabel="queued"
-          extraMeta={hiddenByExclude > 0 ? `${hiddenByExclude} excluded` : undefined}
           onResetSort={sortKey !== 'default' ? () => setSortKey('default') : undefined}
         />
       </div>
@@ -1377,11 +1364,6 @@ export function NeedsActionTab({
                 {drafting ? 'Generating...' : 'Generate Draft Answer'}
               </button>
 
-              {draftMeta && (
-                <div className="inline-flex items-center gap-1.5 self-start px-2.5 py-1 rounded-full bg-[#ECFDF5] border border-[#A7F3D0] text-[11px] font-mono font-semibold text-[#047857]">
-                  {draftMeta}
-                </div>
-              )}
               {draftError && (
                 <div className="px-3 py-2 rounded-lg bg-[#FFF1F2] border border-[#FECDD3] text-[12px] font-medium text-[#BE123C]">
                   {draftError}

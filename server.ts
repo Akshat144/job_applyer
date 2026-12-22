@@ -467,7 +467,7 @@ app.post('/api/jobs/public-search', async (req, res) => {
           location: locName.slice(0, 120),
           deadlineOrPosted: String(it.updated_at || '').slice(0, 10) || 'Open',
           url: safeUrl(it.absolute_url),
-          reason: 'ATS form + resume upload',
+          reason: '',
           summary: locName,
         });
         boardCount++;
@@ -518,7 +518,7 @@ app.post('/api/jobs/public-search', async (req, res) => {
           location: locName.slice(0, 120),
           deadlineOrPosted: posted,
           url: safeUrl(it.hostedUrl || it.applyUrl),
-          reason: 'ATS form + resume upload',
+          reason: '',
           summary: [team, locName].filter(Boolean).join(' · '),
         });
         boardCount++;
@@ -992,7 +992,7 @@ app.post('/api/scan/live', async (req, res) => {
             deadlineOrPosted: String(it?.updated_at || '').slice(0, 10) || todayStr,
             url,
             platform_url: url,
-            reason: `${loc || 'Remote'} · ATS form`,
+            reason: loc || 'Remote',
             summary: `${company} — ${loc || 'Remote'}`,
             link_status: 'verified',
           });
@@ -1053,7 +1053,7 @@ app.post('/api/scan/live', async (req, res) => {
             deadlineOrPosted: posted,
             url,
             platform_url: url,
-            reason: `${loc || 'Remote'} · ATS form`,
+            reason: loc || 'Remote',
             summary: [team, loc].filter(Boolean).join(' · '),
             link_status: 'verified',
           });
@@ -1109,7 +1109,7 @@ app.post('/api/scan/live', async (req, res) => {
             deadlineOrPosted: String(it.date || '').slice(0, 10) || todayStr,
             url,
             platform_url: url,
-            reason: 'Remote · Public API',
+            reason: 'Remote',
             summary: tags,
             link_status: 'verified',
           });
@@ -1151,7 +1151,7 @@ app.post('/api/scan/live', async (req, res) => {
             deadlineOrPosted: posted,
             url,
             platform_url: url,
-            reason: 'Public API',
+            reason: '',
             summary: tags || loc,
             link_status: 'verified',
           });
@@ -1502,7 +1502,7 @@ app.post('/api/scan/live', async (req, res) => {
         ishKept = Math.max(0, ishKept - ishDroppedIds.size);
       }
     }
-    platforms.push({ platform: 'Internshala', scanned: ishScanned, autoSubmitted: 0, needsAction: ishKept, skipped: ishSkipped, notes: 'Live HTML scrape (3 categories)' });
+    platforms.push({ platform: 'Internshala', scanned: ishScanned, autoSubmitted: 0, needsAction: ishKept, skipped: ishSkipped, notes: '' });
 
     // STAGE 5: Open-web Google News RSS (5 queries)
     sendEvent({
@@ -1555,7 +1555,7 @@ app.post('/api/scan/live', async (req, res) => {
           deadlineOrPosted: rssDl ? `Last date ${rssDl}` : it.pubDate || todayStr,
           url,
           platform_url: url,
-          reason: `${label} · Open-web discovery`,
+          reason: label,
           summary: it.summary,
           link_status: 'verified',
         });
@@ -1622,7 +1622,7 @@ app.post('/api/scan/live', async (req, res) => {
           deadlineOrPosted: portalDl ? `Last date ${portalDl}` : it.pubDate || todayStr,
           url,
           platform_url: url,
-          reason: `${src.domain} · RSS discovery`,
+          reason: src.domain,
           summary: it.summary,
           link_status: 'verified',
         });
