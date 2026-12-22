@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Check, Clock, Copy, FileJson, Loader2, Mail, RotateCcw } from 'lucide-react';
+import { Check, Clock, Copy, FileJson, Loader2, Mail, RefreshCw, RotateCcw } from 'lucide-react';
 import {
   ApiKeyEntry,
   ApiProvider,
@@ -28,6 +28,9 @@ interface RunLogTabProps {
   gmailMessage: string | null;
   onScanGmail: () => Promise<void>;
   onDisconnectGmail: () => Promise<void>;
+  isSyncingFeed: boolean;
+  hasFeedUrl: boolean;
+  onScanNow: () => Promise<void>;
   onImportRunLogFile: (file: File) => Promise<void>;
   onResetGeminiCounter: () => void;
   onClearSwitches: () => void;
@@ -54,6 +57,9 @@ export function RunLogTab({
   gmailMessage,
   onScanGmail,
   onDisconnectGmail,
+  isSyncingFeed,
+  hasFeedUrl,
+  onScanNow,
   onImportRunLogFile,
   onResetGeminiCounter,
   onClearSwitches,
@@ -214,13 +220,29 @@ export function RunLogTab({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 text-[11.5px] font-mono tabular-nums">
-            <span className="text-[#64748B] uppercase tracking-[0.05em] text-[10.5px] font-sans font-semibold">
-              Last Manual Sync
-            </span>
-            <span className="px-2 py-0.5 rounded-md bg-[#F1F5F9] border border-[#E2E8F0] text-[#334155] font-medium">
-              {lastManualSyncFormatted}
-            </span>
+          <div className="flex flex-wrap items-center gap-2.5 text-[11.5px] font-mono tabular-nums">
+            <div className="flex items-center gap-2">
+              <span className="text-[#64748B] uppercase tracking-[0.05em] text-[10.5px] font-sans font-semibold">
+                Last Manual Sync
+              </span>
+              <span className="px-2 py-0.5 rounded-md bg-[#F1F5F9] border border-[#E2E8F0] text-[#334155] font-medium">
+                {lastManualSyncFormatted}
+              </span>
+            </div>
+            <button
+              type="button"
+              disabled={isSyncingFeed}
+              onClick={() => void onScanNow()}
+              title={
+                hasFeedUrl
+                  ? 'Fetch latest jobs.json and run_log.json now (bypasses cache)'
+                  : 'Configure your jobs.json URL in Profile & Feed'
+              }
+              className="h-8 inline-flex items-center gap-1.5 px-3 font-sans text-[12px] font-semibold text-white bg-[#2563EB] rounded-lg shadow-[0_1px_2px_rgba(37,99,235,0.28)] hover:bg-[#1D4ED8] disabled:opacity-60 active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isSyncingFeed ? 'animate-spin' : ''}`} />
+              {isSyncingFeed ? 'Scanning...' : 'Scan Now'}
+            </button>
           </div>
         </div>
 

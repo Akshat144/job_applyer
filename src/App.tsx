@@ -1085,7 +1085,7 @@ function CommandCenter() {
         const res = await fetch('/api/jobs/feed-proxy', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ url: feedConfig.feedUrl.trim() }),
+          body: JSON.stringify({ url: feedConfig.feedUrl.trim(), bustCache: !silent }),
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Could not fetch jobs.json feed.');
@@ -1112,7 +1112,7 @@ function CommandCenter() {
         const res = await fetch('/api/jobs/feed-proxy', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ url: feedConfig.runLogUrl.trim() }),
+          body: JSON.stringify({ url: feedConfig.runLogUrl.trim(), bustCache: !silent }),
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Could not fetch run_log.json.');
@@ -1385,6 +1385,16 @@ function CommandCenter() {
                   gmailMessage={gmailMessage}
                   onScanGmail={handleScanGmail}
                   onDisconnectGmail={handleDisconnectGmail}
+                  isSyncingFeed={isSyncingFeed}
+                  hasFeedUrl={Boolean(feedConfig.feedUrl.trim() || feedConfig.runLogUrl.trim())}
+                  onScanNow={async () => {
+                    if (!feedConfig.feedUrl.trim() && !feedConfig.runLogUrl.trim()) {
+                      setTab('profile');
+                      notify('Add your jobs.json / run_log.json feed URL in Profile & Feed first.', 'warning');
+                      return;
+                    }
+                    await handleSyncFeedNow({ silent: false });
+                  }}
                   onImportRunLogFile={handleImportRunLogFile}
                   onResetGeminiCounter={() => {
                     persistUsage(resetGeminiUsage());

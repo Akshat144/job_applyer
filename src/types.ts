@@ -241,9 +241,11 @@ export function formatLocalDateTime(raw?: string): string {
   const datePart = toDMY(date);
   if (dateOnly) return datePart;
 
-  const hh = String(date.getHours()).padStart(2, '0');
+  const rawHours = date.getHours();
+  const period = rawHours >= 12 ? 'PM' : 'AM';
+  const hours12 = rawHours % 12 || 12;
   const min = String(date.getMinutes()).padStart(2, '0');
-  return `${datePart} · ${hh}:${min}`;
+  return `${datePart} · ${hours12}:${min} ${period}`;
 }
 
 const GENERIC_REASON_RE =
@@ -464,18 +466,6 @@ export interface FeedConfig {
 
 export const DEFAULT_PLATFORM_LINKS: PlatformLink[] = [
   {
-    id: 'plat_linkedin',
-    name: 'LinkedIn',
-    domain: 'linkedin.com',
-    urlTemplate: 'https://www.linkedin.com/jobs/search/?keywords={query}',
-  },
-  {
-    id: 'plat_indeed',
-    name: 'Indeed',
-    domain: 'indeed.com',
-    urlTemplate: 'https://www.indeed.com/jobs?q={query}',
-  },
-  {
     id: 'plat_internshala',
     name: 'Internshala',
     domain: 'internshala.com',
@@ -488,10 +478,112 @@ export const DEFAULT_PLATFORM_LINKS: PlatformLink[] = [
     urlTemplate: 'https://unstop.com/internships?searchTerm={query}',
   },
   {
+    id: 'plat_linkedin',
+    name: 'LinkedIn Jobs',
+    domain: 'linkedin.com',
+    urlTemplate: 'https://www.linkedin.com/jobs/search/?keywords={query}',
+  },
+  {
+    id: 'plat_aicte',
+    name: 'AICTE Internship',
+    domain: 'aicte-india.org',
+    urlTemplate: 'https://internship.aicte-india.org/',
+  },
+  {
+    id: 'plat_pmis',
+    name: 'PM Internship Scheme',
+    domain: 'mca.gov.in',
+    urlTemplate: 'https://pminternship.mca.gov.in/',
+  },
+  {
+    id: 'plat_wellfound',
+    name: 'Wellfound',
+    domain: 'wellfound.com',
+    urlTemplate: 'https://wellfound.com/jobs?query={query}',
+  },
+  {
+    id: 'plat_naukri',
+    name: 'Naukri Campus',
+    domain: 'naukri.com',
+    urlTemplate: 'https://www.naukri.com/campus/jobs?k={query}',
+  },
+  {
+    id: 'plat_indeed',
+    name: 'Indeed India',
+    domain: 'indeed.com',
+    urlTemplate: 'https://in.indeed.com/jobs?q={query}',
+  },
+  {
+    id: 'plat_prosple',
+    name: 'Prosple India',
+    domain: 'prosple.com',
+    urlTemplate: 'https://in.prosple.com/search-jobs?keywords={query}',
+  },
+  {
+    id: 'plat_cuvette',
+    name: 'Cuvette',
+    domain: 'cuvette.tech',
+    urlTemplate: 'https://cuvette.tech/',
+  },
+  {
+    id: 'plat_myinternships',
+    name: 'MyInternships.in',
+    domain: 'myinternships.in',
+    urlTemplate: 'https://myinternships.in/',
+  },
+  {
+    id: 'plat_skillindia',
+    name: 'Skill India Digital',
+    domain: 'skillindiadigital.gov.in',
+    urlTemplate: 'https://www.skillindiadigital.gov.in/home',
+  },
+  {
+    id: 'plat_meity',
+    name: 'Digital India (MeitY)',
+    domain: 'meity.gov.in',
+    urlTemplate: 'https://www.meity.gov.in/',
+  },
+  {
+    id: 'plat_mea',
+    name: 'MEA Internship',
+    domain: 'mea.gov.in',
+    urlTemplate: 'https://internship.mea.gov.in/',
+  },
+  {
+    id: 'plat_mospi',
+    name: 'MoSPI Internship',
+    domain: 'mospi.gov.in',
+    urlTemplate: 'https://www.mospi.gov.in/',
+  },
+  {
     id: 'plat_yc',
-    name: 'YC Jobs',
+    name: 'YC Work at a Startup',
     domain: 'workatastartup.com',
     urlTemplate: 'https://www.workatastartup.com/jobs?query={query}',
+  },
+  {
+    id: 'plat_glassdoor',
+    name: 'Glassdoor India',
+    domain: 'glassdoor.co.in',
+    urlTemplate: 'https://www.glassdoor.co.in/Job/jobs.htm?sc.keyword={query}',
+  },
+  {
+    id: 'plat_cutshort',
+    name: 'Cutshort',
+    domain: 'cutshort.io',
+    urlTemplate: 'https://cutshort.io/jobs?search={query}',
+  },
+  {
+    id: 'plat_hellointern',
+    name: 'HelloIntern',
+    domain: 'hellointern.in',
+    urlTemplate: 'https://www.hellointern.in/',
+  },
+  {
+    id: 'plat_developersindia',
+    name: 'developersIndia',
+    domain: 'developersindia.in',
+    urlTemplate: 'https://developersindia.in/jobs/',
   },
   {
     id: 'plat_google',
@@ -623,6 +715,18 @@ const KNOWN_PLATFORM_RULES: Array<{ match: (host: string) => boolean; label: str
   { match: (h) => h.includes('devfolio.co'), label: 'Devfolio' },
   { match: (h) => h === 'mlh.io' || h.endsWith('.mlh.io'), label: 'MLH' },
   { match: (h) => h.includes('internshala.com'), label: 'Internshala' },
+  { match: (h) => h.includes('aicte-india.org'), label: 'AICTE Internship' },
+  { match: (h) => h.includes('mca.gov.in'), label: 'PM Internship Scheme' },
+  { match: (h) => h.includes('prosple.com'), label: 'Prosple India' },
+  { match: (h) => h.includes('cuvette.tech'), label: 'Cuvette' },
+  { match: (h) => h.includes('myinternships.in'), label: 'MyInternships.in' },
+  { match: (h) => h.includes('skillindiadigital.gov.in'), label: 'Skill India Digital' },
+  { match: (h) => h.includes('meity.gov.in'), label: 'Digital India (MeitY)' },
+  { match: (h) => h.includes('mea.gov.in'), label: 'MEA Internship' },
+  { match: (h) => h.includes('mospi.gov.in'), label: 'MoSPI Internship' },
+  { match: (h) => h.includes('cutshort.io'), label: 'Cutshort' },
+  { match: (h) => h.includes('hellointern.in'), label: 'HelloIntern' },
+  { match: (h) => h.includes('developersindia.in'), label: 'developersIndia' },
   { match: (h) => h.includes('greenhouse.io'), label: 'Greenhouse' },
   { match: (h) => h.includes('lever.co'), label: 'Lever' },
   { match: (h) => h.includes('ashbyhq.com'), label: 'Ashby' },

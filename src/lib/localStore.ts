@@ -182,7 +182,18 @@ export function saveKeywordRules(rules: KeywordRules): void {
 // Platforms
 export function loadPlatforms(): PlatformLink[] {
   const saved = readJson<PlatformLink[] | null>(KEYS.platforms, null);
-  if (saved && Array.isArray(saved) && saved.length > 0) return saved;
+  if (saved && Array.isArray(saved) && saved.length > 0) {
+    const seenDomains = new Set(saved.map((p) => String(p.domain || '').toLowerCase()));
+    const missing = DEFAULT_PLATFORM_LINKS.filter(
+      (d) => !seenDomains.has(d.domain.toLowerCase())
+    );
+    if (missing.length > 0) {
+      const merged = [...saved, ...missing];
+      writeJson(KEYS.platforms, merged);
+      return merged;
+    }
+    return saved;
+  }
   writeJson(KEYS.platforms, DEFAULT_PLATFORM_LINKS);
   return DEFAULT_PLATFORM_LINKS;
 }

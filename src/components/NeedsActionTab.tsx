@@ -87,6 +87,7 @@ export function NeedsActionTab({
   );
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [downloadingExt, setDownloadingExt] = useState(false);
+  const [showAllPlatforms, setShowAllPlatforms] = useState(false);
 
   // Optional Tailor Note / Short Answer drawer
   const [drawerRow, setDrawerRow] = useState<NeedsActionRow | null>(null);
@@ -274,11 +275,11 @@ export function NeedsActionTab({
         </div>
 
         {/* Direct Launch Links */}
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-[#64748B] pt-0.5">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11.5px] text-[#64748B] pt-0.5">
           <span className="uppercase tracking-[0.05em] text-[10.5px] font-semibold text-[#94A3B8]">
-            Launch
+            Launch ({platforms.length})
           </span>
-          {platforms.map((p) => {
+          {(showAllPlatforms ? platforms : platforms.slice(0, 7)).map((p) => {
             const href = buildSearchLink(p.urlTemplate, p.domain, searchQuery);
             return href ? (
               <a
@@ -293,6 +294,15 @@ export function NeedsActionTab({
               </a>
             ) : null;
           })}
+          {platforms.length > 7 && (
+            <button
+              type="button"
+              onClick={() => setShowAllPlatforms((v) => !v)}
+              className="text-[11.5px] font-semibold text-[#2563EB] hover:text-[#1D4ED8] transition-colors cursor-pointer whitespace-nowrap"
+            >
+              {showAllPlatforms ? 'Show less' : `+${platforms.length - 7} more`}
+            </button>
+          )}
         </div>
       </div>
 

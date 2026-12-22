@@ -171,6 +171,134 @@ RSS_QUERIES = [
     ),
 ]
 
+INTERNSHALA_PATHS = [
+    ("https://internshala.com/internships/computer-science-internship/", "Intern", "CS Internships"),
+    ("https://internshala.com/internships/machine-learning-internship/", "Intern", "ML Internships"),
+    ("https://internshala.com/internships/software-development-internship/", "Intern", "Software Internships"),
+]
+
+# 14 curated/gov/startup portals discovered via zero-key Google News site: RSS
+# (many use login walls, heavy JS, or bot protection on GitHub Actions IPs).
+PORTAL_RSS_SOURCES = [
+    {
+        "label": "AICTE Internship",
+        "domain": "aicte-india.org",
+        "query": "site:aicte-india.org (internship OR intern OR stipend)",
+        "default_cat": "Intern",
+        "scope": "Intern",
+        "require_tech": False,
+    },
+    {
+        "label": "PM Internship Scheme",
+        "domain": "mca.gov.in",
+        "query": 'site:mca.gov.in ("PM Internship" OR internship OR PMIS)',
+        "default_cat": "Intern",
+        "scope": "Intern",
+        "require_tech": False,
+    },
+    {
+        "label": "Wellfound",
+        "domain": "wellfound.com",
+        "query": "site:wellfound.com (intern OR software OR engineer OR developer OR AI OR ML)",
+        "default_cat": "Job",
+        "scope": "Intern / Job",
+        "require_tech": True,
+    },
+    {
+        "label": "Prosple India",
+        "domain": "prosple.com",
+        "query": "site:prosple.com (India OR remote) (intern OR graduate OR software OR data)",
+        "default_cat": "Intern",
+        "scope": "Intern / Job",
+        "require_tech": True,
+    },
+    {
+        "label": "Cuvette",
+        "domain": "cuvette.tech",
+        "query": "site:cuvette.tech (internship OR intern OR job OR software OR developer)",
+        "default_cat": "Intern",
+        "scope": "Intern / Job",
+        "require_tech": False,
+    },
+    {
+        "label": "MyInternships.in",
+        "domain": "myinternships.in",
+        "query": "site:myinternships.in (internship OR intern OR software OR AI OR data)",
+        "default_cat": "Intern",
+        "scope": "Intern",
+        "require_tech": False,
+    },
+    {
+        "label": "Skill India Digital",
+        "domain": "skillindiadigital.gov.in",
+        "query": "site:skillindiadigital.gov.in (internship OR apprenticeship OR software OR IT)",
+        "default_cat": "Intern",
+        "scope": "Intern",
+        "require_tech": False,
+    },
+    {
+        "label": "Digital India (MeitY)",
+        "domain": "meity.gov.in",
+        "query": 'site:meity.gov.in (internship OR "Digital India Internship" OR fellowship)',
+        "default_cat": "Intern",
+        "scope": "Intern / Research",
+        "require_tech": False,
+    },
+    {
+        "label": "MEA Internship",
+        "domain": "mea.gov.in",
+        "query": "site:mea.gov.in (internship OR intern OR fellowship)",
+        "default_cat": "Intern",
+        "scope": "Intern / Research",
+        "require_tech": False,
+    },
+    {
+        "label": "MoSPI Internship",
+        "domain": "mospi.gov.in",
+        "query": "site:mospi.gov.in (internship OR intern OR research)",
+        "default_cat": "Research",
+        "scope": "Intern / Research",
+        "require_tech": False,
+    },
+    {
+        "label": "YC Work at a Startup",
+        "domain": "workatastartup.com",
+        "query": "site:workatastartup.com (intern OR software OR AI OR ML OR engineer)",
+        "default_cat": "Job",
+        "scope": "Intern / Job",
+        "require_tech": True,
+    },
+    {
+        "label": "Cutshort",
+        "domain": "cutshort.io",
+        "query": "site:cutshort.io (intern OR software OR AI OR backend OR frontend OR fullstack)",
+        "default_cat": "Job",
+        "scope": "Intern / Job",
+        "require_tech": True,
+    },
+    {
+        "label": "HelloIntern",
+        "domain": "hellointern.in",
+        "query": "site:hellointern.in (internship OR intern OR software OR tech OR data)",
+        "default_cat": "Intern",
+        "scope": "Intern",
+        "require_tech": False,
+    },
+    {
+        "label": "developersIndia",
+        "domain": "developersindia.in",
+        "query": "site:developersindia.in (job OR hiring OR intern OR software OR engineer)",
+        "default_cat": "Job",
+        "scope": "Intern / Job",
+        "require_tech": False,
+    },
+]
+
+OPP_HINT_RE = re.compile(
+    r"\b(intern|internship|hiring|job|role|fellowship|apprenticeship|opening|engineer|developer|analyst|scientist|trainee|pmis|careers?)\b",
+    re.IGNORECASE,
+)
+
 HACKATHON_RE = re.compile(
     r"\b(hackathon|buildathon|ideathon|datathon|codefest|competition|mlh|devpost|devfolio|unstop|makeathon)\b",
     re.IGNORECASE,
@@ -937,9 +1065,9 @@ def record_quality_score(item: dict[str, Any]) -> int:
     if normalize_url(item.get("direct_url") or ""):
         score += 15
     src = str(item.get("source") or "").lower()
-    if src in ("greenhouse", "lever", "devpost", "unstop", "devfolio", "mlh"):
+    if src in ("greenhouse", "lever", "devpost", "unstop", "devfolio", "mlh", "internshala"):
         score += 12
-    elif src in ("indeed", "naukri", "glassdoor"):
+    elif src in ("indeed", "naukri", "glassdoor", "wellfound", "yc work at a startup", "cutshort", "prosple india"):
         score += 8
     elif src == "linkedin":
         score += 6
@@ -1363,27 +1491,34 @@ def fetch_unstop(
     scanned = 0
     kept = 0
     skipped = 0
-    note = "Public API"
-    try:
-        res = session.get(
-            "https://unstop.com/api/public/opportunity/search-result",
-            params={"opportunity": "hackathons", "per_page": 25, "oppstatus": "open"},
-            headers={"Accept": "application/json"},
-            timeout=REQUEST_TIMEOUT,
-        )
-        if not res.ok:
-            reason = "429 Rate limit" if res.status_code == 429 else f"HTTP {res.status_code}"
-            skipped += 1
-            note = reason
-            blocked.append({"timestamp": utc_stamp(), "site": "unstop.com", "reason": reason})
-            skipped_or_blocked.append(
-                {"timestamp": utc_stamp(), "site": "unstop.com", "url": "https://unstop.com/api/public/opportunity/search-result", "statusCode": res.status_code, "reason": reason}
+    errors: list[str] = []
+    endpoints = [
+        ("hackathons", "Hackathon", "Deadline"),
+        ("internships", "Intern", "Deadline"),
+        ("jobs", "Job", "Deadline"),
+    ]
+    for opp_type, default_cat, date_prefix in endpoints:
+        try:
+            res = session.get(
+                "https://unstop.com/api/public/opportunity/search-result",
+                params={"opportunity": opp_type, "per_page": 20, "oppstatus": "open"},
+                headers={"Accept": "application/json"},
+                timeout=REQUEST_TIMEOUT,
             )
-        else:
+            if not res.ok:
+                reason = "429 Rate limit" if res.status_code == 429 else f"HTTP {res.status_code}"
+                skipped += 1
+                errors.append(f"{opp_type}: {reason}")
+                blocked.append({"timestamp": utc_stamp(), "site": "unstop.com", "reason": f"{opp_type}: {reason}"})
+                skipped_or_blocked.append(
+                    {"timestamp": utc_stamp(), "site": "unstop.com", "url": "https://unstop.com/api/public/opportunity/search-result", "statusCode": res.status_code, "reason": f"{opp_type}: {reason}"}
+                )
+                continue
+
             payload = res.json()
             data_obj = payload.get("data", {}) if isinstance(payload, dict) else {}
             items = data_obj.get("data", []) if isinstance(data_obj, dict) else []
-            scanned = len(items)
+            scanned += len(items)
             for item in items:
                 if not isinstance(item, dict):
                     continue
@@ -1405,39 +1540,46 @@ def fetch_unstop(
                     else (f"https://unstop.com/{public_url.lstrip('/')}" if public_url else "")
                 )
                 mode = clean_text(item.get("region") or item.get("type") or "India / Online", 60)
+                if opp_type in ("internships", "jobs") and not TECH_RE.search(title):
+                    continue
                 regn_reqs = item.get("regnRequirements")
                 deadline = (
                     item.get("end_date")
                     or (regn_reqs.get("end_regn_dt") if isinstance(regn_reqs, dict) else "")
                     or ""
                 )
+                cat = default_cat if default_cat == "Hackathon" else classify_track(title, "", default=default_cat)
                 record = build_record(
                     source="Unstop",
                     company=org,
                     role=title,
                     platform_url=url,
                     date_raw=deadline,
-                    reason=f"{mode} · Hackathon",
+                    reason=f"{mode} · {cat}",
                     summary=f"{org} — {mode}",
-                    category="Hackathon",
-                    date_prefix="Deadline",
+                    category=cat,
+                    date_prefix=date_prefix,
                 )
                 if record:
                     collected.append(record)
                     kept += 1
-    except Exception as exc:
-        reason = classify_error(exc)
-        skipped += 1
-        note = reason
-        blocked.append({"timestamp": utc_stamp(), "site": "unstop.com", "reason": reason})
-        skipped_or_blocked.append(
-            {"timestamp": utc_stamp(), "site": "unstop.com", "url": "https://unstop.com/api/public/opportunity/search-result", "statusCode": 0, "reason": reason}
-        )
+        except Exception as exc:
+            reason = classify_error(exc)
+            skipped += 1
+            errors.append(f"{opp_type}: {reason}")
+            blocked.append({"timestamp": utc_stamp(), "site": "unstop.com", "reason": f"{opp_type}: {reason}"})
+            skipped_or_blocked.append(
+                {"timestamp": utc_stamp(), "site": "unstop.com", "url": "https://unstop.com/api/public/opportunity/search-result", "statusCode": 0, "reason": f"{opp_type}: {reason}"}
+            )
+        time.sleep(0.35)
 
+    note = "Public API (hackathons, internships, jobs)"
+    if errors:
+        note = f"{note}; {'; '.join(errors)[:80]}"
     platforms.append(
         {
             "platform": "Unstop",
-            "scope": "Hackathon",
+            "scope": "Intern / Job / Hackathon",
             "scanned": scanned,
             "autoSubmitted": 0,
             "needsAction": kept,
@@ -1745,6 +1887,243 @@ def fetch_google_news_rss(
     )
 
 
+def fetch_internshala(
+    session: requests.Session,
+    collected: list[dict[str, Any]],
+    platforms: list[dict[str, Any]],
+    skipped_or_blocked: list[dict[str, Any]],
+    blocked: list[dict[str, str]],
+) -> None:
+    scanned = 0
+    kept = 0
+    skipped = 0
+    note = "Public HTML"
+    blocked_html = False
+
+    if BeautifulSoup is not None:
+        for page_url, default_cat, label in INTERNSHALA_PATHS:
+            try:
+                res = session.get(page_url, timeout=REQUEST_TIMEOUT)
+                if not res.ok:
+                    reason = "429 Rate limit" if res.status_code == 429 else f"HTTP {res.status_code}"
+                    skipped += 1
+                    blocked_html = True
+                    note = f"{label}: {reason}"
+                    blocked.append({"timestamp": utc_stamp(), "site": "internshala.com", "reason": f"{label}: {reason}"})
+                    skipped_or_blocked.append(
+                        {"timestamp": utc_stamp(), "site": "internshala.com", "url": page_url, "statusCode": res.status_code, "reason": reason}
+                    )
+                    continue
+
+                soup = BeautifulSoup(res.text, "html.parser")
+                cards = soup.select(".individual_internship, [data-internship_id]")
+                scanned += len(cards)
+                for card in cards[:25]:
+                    title_el = card.select_one(".job-internship-name a, .profile a, h3 a")
+                    comp_el = card.select_one(".company-name, .company_name, h4 a")
+                    loc_el = card.select_one(".locations a, .location_link, #location_names a")
+                    stip_el = card.select_one(".stipend")
+
+                    title = clean_text(title_el.get_text(" ") if title_el else "", 180)
+                    href = clean_text(title_el.get("href") if title_el else "", 500)
+                    if href.startswith("/"):
+                        href = f"https://internshala.com{href}"
+                    company = clean_text(comp_el.get_text(" ") if comp_el else "Internshala", 120)
+                    loc = clean_text(loc_el.get_text(" ") if loc_el else "India / Remote", 100)
+                    stipend = clean_text(stip_el.get_text(" ") if stip_el else "", 60)
+
+                    if not title or not href:
+                        skipped += 1
+                        continue
+                    record = build_record(
+                        source="Internshala",
+                        company=company,
+                        role=title,
+                        platform_url=href,
+                        date_raw=today_utc(),
+                        reason=f"{loc} · {label}",
+                        summary=" · ".join(p for p in [loc, stipend] if p),
+                        location=loc,
+                        category=default_cat,
+                    )
+                    if record:
+                        collected.append(record)
+                        kept += 1
+            except Exception as exc:
+                reason = classify_error(exc)
+                skipped += 1
+                blocked_html = True
+                note = reason
+                blocked.append({"timestamp": utc_stamp(), "site": "internshala.com", "reason": f"{label}: {reason}"})
+                skipped_or_blocked.append(
+                    {"timestamp": utc_stamp(), "site": "internshala.com", "url": page_url, "statusCode": 0, "reason": reason}
+                )
+            time.sleep(0.4)
+
+    # Fallback to Google News site: RSS if HTML was empty or blocked
+    if kept == 0 and feedparser is not None:
+        rss_url = (
+            "https://news.google.com/rss/search?q="
+            + quote_plus("site:internshala.com (internship OR intern) (software OR AI OR ML OR data)")
+            + "&hl=en-IN&gl=IN&ceid=IN:en"
+        )
+        try:
+            res = session.get(rss_url, timeout=10)
+            if res.ok:
+                parsed = feedparser.parse(res.content)
+                entries = getattr(parsed, "entries", []) or []
+                scanned += len(entries)
+                for entry in entries[:15]:
+                    raw_title = clean_text(entry.get("title"), 220)
+                    link = clean_text(entry.get("link"), 1200)
+                    published = entry.get("published") or ""
+                    summary = clean_text(entry.get("summary") or "", 360)
+                    if not raw_title or not link or not OPP_HINT_RE.search(f"{raw_title} {summary}"):
+                        continue
+                    record = build_record(
+                        source="Internshala",
+                        company="Internshala",
+                        role=raw_title,
+                        platform_url=link,
+                        date_raw=published,
+                        reason="India / Remote · RSS discovery",
+                        summary=summary,
+                        category="Intern",
+                    )
+                    if record:
+                        collected.append(record)
+                        kept += 1
+                note = "RSS fallback" if blocked_html else "Public HTML + RSS"
+        except Exception:
+            pass
+
+    platforms.append(
+        {
+            "platform": "Internshala",
+            "scope": "Intern",
+            "scanned": scanned,
+            "autoSubmitted": 0,
+            "needsAction": kept,
+            "newlyAdded": 0,
+            "skipped": skipped,
+            "notes": note,
+        }
+    )
+
+
+def fetch_portal_sources(
+    session: requests.Session,
+    collected: list[dict[str, Any]],
+    platforms: list[dict[str, Any]],
+    skipped_or_blocked: list[dict[str, Any]],
+    blocked: list[dict[str, str]],
+) -> None:
+    for cfg in PORTAL_RSS_SOURCES:
+        label = cfg["label"]
+        domain = cfg["domain"]
+        query = cfg["query"]
+        default_cat = cfg["default_cat"]
+        scope = cfg["scope"]
+        require_tech = bool(cfg.get("require_tech"))
+
+        scanned = 0
+        kept = 0
+        skipped = 0
+        note = "RSS site discovery"
+
+        if feedparser is None:
+            platforms.append(
+                {
+                    "platform": label,
+                    "scope": scope,
+                    "scanned": 0,
+                    "autoSubmitted": 0,
+                    "needsAction": 0,
+                    "newlyAdded": 0,
+                    "skipped": 1,
+                    "notes": "feedparser not installed",
+                }
+            )
+            continue
+
+        rss_url = (
+            f"https://news.google.com/rss/search?q={quote_plus(query)}"
+            "&hl=en-IN&gl=IN&ceid=IN:en"
+        )
+        try:
+            res = session.get(rss_url, timeout=10)
+            if not res.ok:
+                reason = "429 Rate limit" if res.status_code == 429 else f"HTTP {res.status_code}"
+                skipped += 1
+                note = reason
+                blocked.append({"timestamp": utc_stamp(), "site": domain, "reason": reason})
+                skipped_or_blocked.append(
+                    {"timestamp": utc_stamp(), "site": domain, "url": rss_url, "statusCode": res.status_code, "reason": reason}
+                )
+            else:
+                parsed = feedparser.parse(res.content)
+                entries = getattr(parsed, "entries", []) or []
+                scanned = len(entries)
+                for entry in entries[:15]:
+                    raw_title = clean_text(entry.get("title"), 220)
+                    link = clean_text(entry.get("link"), 1200)
+                    published = entry.get("published") or ""
+                    summary = clean_text(entry.get("summary") or "", 360)
+                    source_obj = entry.get("source")
+                    publisher = clean_text(
+                        source_obj.get("title") if isinstance(source_obj, dict) else "", 100
+                    )
+                    if publisher and raw_title.endswith(f" - {publisher}"):
+                        title = raw_title[: -(len(publisher) + 3)].strip()
+                    else:
+                        title = raw_title
+                    if not title or not link:
+                        continue
+                    hay = f"{title} {summary}"
+                    if not OPP_HINT_RE.search(hay):
+                        skipped += 1
+                        continue
+                    if require_tech and not TECH_RE.search(hay):
+                        skipped += 1
+                        continue
+                    cat = classify_track(title, summary, default=default_cat)
+                    record = build_record(
+                        source=label,
+                        company=publisher or label,
+                        role=title,
+                        platform_url=link,
+                        date_raw=published,
+                        reason=f"{domain} · RSS discovery",
+                        summary=summary,
+                        category=cat,
+                    )
+                    if record:
+                        collected.append(record)
+                        kept += 1
+        except Exception as exc:
+            reason = classify_error(exc)
+            skipped += 1
+            note = reason
+            blocked.append({"timestamp": utc_stamp(), "site": domain, "reason": reason})
+            skipped_or_blocked.append(
+                {"timestamp": utc_stamp(), "site": domain, "url": rss_url, "statusCode": 0, "reason": reason}
+            )
+        time.sleep(0.35)
+
+        platforms.append(
+            {
+                "platform": label,
+                "scope": scope,
+                "scanned": scanned,
+                "autoSubmitted": 0,
+                "needsAction": kept,
+                "newlyAdded": 0,
+                "skipped": skipped,
+                "notes": note,
+            }
+        )
+
+
 def parse_board_env(env_name: str, default: list[str]) -> list[str]:
     raw = os.getenv(env_name, "").strip()
     if not raw:
@@ -1777,8 +2156,22 @@ def normalize_existing_item(raw: dict[str, Any]) -> dict[str, Any] | None:
     if not platform_url and legacy_url:
         src_low = str(raw.get("source") or "").lower()
         dom = _extract_domain(legacy_url)
-        known_boards = ("linkedin.com", "indeed.", "naukri.com", "glassdoor.", "devpost.com", "unstop.com", "devfolio.co", "mlh.io", "greenhouse.io", "lever.co", "ashbyhq.com", "internshala.com", "google.")
-        if any(kb in dom for kb in known_boards) or src_low in ("linkedin", "indeed", "naukri", "glassdoor", "devpost", "unstop", "devfolio", "mlh", "greenhouse", "lever"):
+        known_boards = (
+            "linkedin.com", "indeed.", "naukri.com", "glassdoor.", "devpost.com", "unstop.com",
+            "devfolio.co", "mlh.io", "greenhouse.io", "lever.co", "ashbyhq.com", "internshala.com",
+            "aicte-india.org", "mca.gov.in", "wellfound.com", "prosple.com", "cuvette.tech",
+            "myinternships.in", "skillindiadigital.gov.in", "meity.gov.in", "mea.gov.in",
+            "mospi.gov.in", "workatastartup.com", "cutshort.io", "hellointern.in",
+            "developersindia.in", "google.",
+        )
+        known_src_labels = (
+            "linkedin", "indeed", "naukri", "glassdoor", "devpost", "unstop", "devfolio", "mlh",
+            "greenhouse", "lever", "internshala", "aicte internship", "pm internship scheme",
+            "wellfound", "prosple india", "cuvette", "myinternships.in", "skill india digital",
+            "digital india (meity)", "mea internship", "mospi internship", "yc work at a startup",
+            "cutshort", "hellointern", "developersindia",
+        )
+        if any(kb in dom for kb in known_boards) or src_low in known_src_labels:
             platform_url = legacy_url
         else:
             direct_url = direct_url or legacy_url
@@ -1895,13 +2288,17 @@ def main() -> None:
     fetch_greenhouse(session, gh_slugs, collected, platforms, skipped_or_blocked, blocked)
     fetch_lever(session, lv_slugs, collected, platforms, skipped_or_blocked, blocked)
 
-    # 3. Hackathons (online or India)
+    # 3. Hackathons (online or India) & Unstop internships/jobs
     fetch_devpost(session, collected, platforms, skipped_or_blocked, blocked)
     fetch_unstop(session, collected, platforms, skipped_or_blocked, blocked)
     fetch_devfolio(session, collected, platforms, skipped_or_blocked, blocked)
     fetch_mlh(session, collected, platforms, skipped_or_blocked, blocked)
 
-    # 4. Open-web discovery (no-key Google News RSS)
+    # 4. Direct Internshala + 14 curated/gov/startup portal sources
+    fetch_internshala(session, collected, platforms, skipped_or_blocked, blocked)
+    fetch_portal_sources(session, collected, platforms, skipped_or_blocked, blocked)
+
+    # 5. Open-web discovery (no-key Google News RSS)
     fetch_google_news_rss(session, collected, platforms, skipped_or_blocked, blocked)
 
     # Pre-verify deduplication (saves redundant HTTP checks)

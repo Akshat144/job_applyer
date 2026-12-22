@@ -545,11 +545,22 @@ app.post('/api/jobs/public-search', async (req, res) => {
 // 2. Safe proxy to fetch user's background jobs.json / run_log.json URL (avoids CORS issues)
 app.post('/api/jobs/feed-proxy', async (req, res) => {
   const url = String(req.body?.url || '').trim();
+  const bustCache = Boolean(req.body?.bustCache);
   if (!url || !isPublicHttpsUrl(url)) {
     res.status(400).json({ error: 'Provide a valid public http(s) URL (e.g. raw GitHub JSON link).' });
     return;
   }
-  const result = await fetchJsonWithTimeout(url, 10000);
+  let targetUrl = url;
+  if (bustCache) {
+    try {
+      const parsed = new URL(url);
+      parsed.searchParams.set('_ts', String(Date.now()));
+      targetUrl = parsed.toString();
+    } catch {
+      targetUrl = url;
+    }
+  }
+  const result = await fetchJsonWithTimeout(targetUrl, 10000);
   if (!result.ok || result.data === null) {
     res.status(502).json({
       error: result.status
@@ -558,6 +569,7 @@ app.post('/api/jobs/feed-proxy', async (req, res) => {
     });
     return;
   }
+  res.setHeader('Cache-Control', 'no-store');
   res.json(result.data);
 });
 
