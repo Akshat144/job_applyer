@@ -177,6 +177,8 @@ export const DEFAULT_EXCLUDE_KEYWORDS: string[] = [
   'principal',
   '5+ years',
   '3+ years',
+  'security clearance',
+  'US citizens only',
 ];
 
 export function matchesKeywordList(text: string, keywords: string[]): boolean {
@@ -246,6 +248,9 @@ export interface AppliedRow {
   dateApplied: string;
   status: AppStatus;
   url: string;
+  platformUrl?: string;
+  directUrl?: string;
+  linkStatus?: 'verified' | 'unverified_antibot';
   notes?: string;
   origin?: 'auto' | 'manual' | 'gmail';
   lastEmailSubject?: string;
@@ -259,6 +264,9 @@ export interface NeedsActionRow {
   track: TrackType;
   deadlineOrPosted: string;
   url: string;
+  platformUrl?: string;
+  directUrl?: string;
+  linkStatus?: 'verified' | 'unverified_antibot';
   reason?: string;
   summary?: string;
   tailoredNote?: string;
@@ -344,6 +352,8 @@ export interface RunLogPlatformEntry {
 export interface RunLogBlockedEntry {
   timestamp: string;
   site: string;
+  url?: string;
+  statusCode?: number;
   reason: string;
 }
 
@@ -351,8 +361,18 @@ export interface RunLogData {
   runDate: string;
   updatedAt?: string;
   sourceLabel: string;
+  newlyAdded?: number;
+  totalScanned?: number;
+  totalStored?: number;
+  totalSkipped?: number;
+  droppedBroken?: number;
+  droppedClosed?: number;
+  droppedExcluded?: number;
+  deduplicatedCount?: number;
+  blockedByAntiBot?: number;
   platforms: RunLogPlatformEntry[];
   blockedEvents: RunLogBlockedEntry[];
+  skippedOrBlocked?: RunLogBlockedEntry[];
   keySwitches?: KeySwitchEvent[];
   notes?: string;
 }
@@ -412,19 +432,212 @@ export const DEFAULT_PLATFORM_LINKS: PlatformLink[] = [
   },
 ];
 
+const TRACKING_PARAMS = new Set([
+  'ref',
+  'refid',
+  'source',
+  'src',
+  'trk',
+  'trackingid',
+  'trkemail',
+  'oc',
+  'gclid',
+  'fbclid',
+  'igshid',
+  'mc_cid',
+  'mc_eid',
+  'li_fat_id',
+  'lipi',
+  'ebp',
+  'midtoken',
+  'midsig',
+  'recommendedflavor',
+  'original_referer',
+  'from',
+  'sc_cid',
+]);
+
 export function sanitizeExternalUrl(raw?: string): string {
   if (!raw) return '';
+  const trimmed = String(raw).trim();
+  if (!trimmed) return '';
+  const low = trimmed.toLowerCase();
+  if (low === 'nan' || low === 'none' || low === 'nat' || low === 'null' || low === 'undefined') {
+    return '';
+  }
+  if (trimmed.startsWith('/') || trimmed.startsWith('./') || trimmed.startsWith('../')) {
+    return '';
+  }
   try {
-    const trimmed = raw.trim();
     const withProto = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
     const parsed = new URL(withProto);
-    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
-      return parsed.toString();
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return '';
+    if (!parsed.hostname || !parsed.hostname.includes('.')) return '';
+    const hostLow = parsed.hostname.toLowerCase();
+    if (hostLow === 'nan' || hostLow === 'null' || hostLow === 'none' || hostLow === 'localhost') {
+      return '';
     }
-    return '';
+    return parsed.toString();
   } catch {
     return '';
   }
+}
+
+export function normalizeOpportunityUrl(raw?: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const clean = sanitizeExternalUrl(raw);
+  if (!clean) return '';
+  try {
+    const parsed = new URL(clean);
+    const host = parsed.hostname.toLowerCase();
+
+    // Canonicalize LinkedIn job URLs cleanly to https://www.linkedin.com/jobs/view/<id>/
+    if (host.includes('linkedin.com')) {
+      const m = parsed.pathname.match(/\/jobs\/view\/(?:[^/?#]*-)?(\d{6,})(?:\/|$)/);
+      if (m?.[1]) {
+        return `https://www.linkedin.com/jobs/view/${m[1]}/`;
+      }
+      const qId = parsed.searchParams.get('currentJobId') || parsed.searchParams.get('jobId') || '';
+      if (/^\d{6,}$/.test(qId.trim())) {
+        return `https://www.linkedin.com/jobs/view/${qId.trim()}/`;
+      }
+      if (parsed.pathname.startsWith('/jobs/view/')) {
+        return `https://www.linkedin.com${parsed.pathname.replace(/\/+$/, '')}/`;
+      }
+    }
+
+    // Strip tracking params while keeping essential job identifiers (e.g. jk, vjk, gh_jid)
+    const keysToDelete: string[] = [];
+    parsed.searchParams.forEach((_v, k) => {
+      const kl = k.toLowerCase();
+      if (kl.startsWith('utm_') || TRACKING_PARAMS.has(kl)) {
+        keysToDelete.push(k);
+      }
+    });
+    for (const k of keysToDelete) parsed.searchParams.delete(k);
+
+    parsed.hash = '';
+    const normalizedPath = parsed.pathname.replace(/\/+$/, '') || '/';
+    parsed.pathname =
+      host.includes('linkedin.com') && normalizedPath.startsWith('/jobs/view/')
+        ? `${normalizedPath}/`
+        : normalizedPath;
+    return parsed.toString();
+  } catch {
+    return clean;
+  }
+}
+
+export function normalizeFingerprint(company: string, role: string): string {
+  const c = String(company || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const r = String(role || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  if (!c && !r) return '';
+  return `${c}::${r}`;
+}
+
+export function getDestinationDomain(url: string): string {
+  try {
+    const u = new URL(url);
+    return u.hostname.toLowerCase().replace(/^www\./, '');
+  } catch {
+    return '';
+  }
+}
+
+const KNOWN_PLATFORM_RULES: Array<{ match: (host: string) => boolean; label: string }> = [
+  { match: (h) => h === 'linkedin.com' || h.endsWith('.linkedin.com'), label: 'LinkedIn' },
+  { match: (h) => h === 'indeed.com' || h.includes('.indeed.') || h.startsWith('indeed.'), label: 'Indeed' },
+  { match: (h) => h.includes('naukri.com'), label: 'Naukri' },
+  { match: (h) => h.includes('glassdoor.'), label: 'Glassdoor' },
+  { match: (h) => h.includes('devpost.com'), label: 'Devpost' },
+  { match: (h) => h.includes('unstop.com'), label: 'Unstop' },
+  { match: (h) => h.includes('devfolio.co'), label: 'Devfolio' },
+  { match: (h) => h === 'mlh.io' || h.endsWith('.mlh.io'), label: 'MLH' },
+  { match: (h) => h.includes('internshala.com'), label: 'Internshala' },
+  { match: (h) => h.includes('greenhouse.io'), label: 'Greenhouse' },
+  { match: (h) => h.includes('lever.co'), label: 'Lever' },
+  { match: (h) => h.includes('ashbyhq.com'), label: 'Ashby' },
+  { match: (h) => h.includes('workatastartup.com'), label: 'YC Jobs' },
+  { match: (h) => h.includes('wellfound.com'), label: 'Wellfound' },
+  { match: (h) => h.includes('remoteok.com'), label: 'RemoteOK' },
+  { match: (h) => h.includes('arbeitnow.com'), label: 'Arbeitnow' },
+  { match: (h) => h === 'news.google.com', label: 'Google News' },
+  { match: (h) => h.includes('google.'), label: 'Google Jobs' },
+];
+
+export function getKnownPlatformLabel(url: string): string {
+  const host = getDestinationDomain(url);
+  if (!host) return '';
+  const hit = KNOWN_PLATFORM_RULES.find((r) => r.match(host));
+  return hit ? hit.label : '';
+}
+
+export interface ResolvedRowLinks {
+  primaryUrl: string;
+  primaryLabel: string;
+  primaryDomain: string;
+  isDirectCareerOnly: boolean;
+  secondaryUrl: string;
+  secondaryLabel: string;
+}
+
+export function resolveRowLinks(row: {
+  url?: string;
+  platformUrl?: string;
+  directUrl?: string;
+}): ResolvedRowLinks {
+  let pUrl = normalizeOpportunityUrl(row.platformUrl);
+  let dUrl = normalizeOpportunityUrl(row.directUrl);
+  const legacyUrl = normalizeOpportunityUrl(row.url);
+
+  // If explicit platformUrl isn't stored (legacy row), classify legacyUrl accurately
+  if (!pUrl && legacyUrl) {
+    if (getKnownPlatformLabel(legacyUrl)) {
+      pUrl = legacyUrl;
+    } else if (!dUrl) {
+      dUrl = legacyUrl;
+    }
+  }
+
+  // Strictly enforce platform_url FIRST, falling back to direct_url only if platform_url is absent
+  const primaryUrl = pUrl || dUrl;
+  if (!primaryUrl) {
+    return {
+      primaryUrl: '',
+      primaryLabel: 'No link',
+      primaryDomain: '',
+      isDirectCareerOnly: false,
+      secondaryUrl: '',
+      secondaryLabel: '',
+    };
+  }
+
+  const primaryDomain = getDestinationDomain(primaryUrl);
+  const knownLabel = getKnownPlatformLabel(primaryUrl);
+
+  if (pUrl && knownLabel) {
+    const pHost = getDestinationDomain(pUrl);
+    const dHost = dUrl ? getDestinationDomain(dUrl) : '';
+    const hasDistinctDirect = Boolean(dUrl && dHost && dHost !== pHost);
+    return {
+      primaryUrl: pUrl,
+      primaryLabel: `Open on ${knownLabel}`,
+      primaryDomain: pHost,
+      isDirectCareerOnly: false,
+      secondaryUrl: hasDistinctDirect ? dUrl : '',
+      secondaryLabel: hasDistinctDirect ? 'Career site' : '',
+    };
+  }
+
+  // Direct company career page fallback (or non-board destination)
+  return {
+    primaryUrl,
+    primaryLabel: primaryDomain || 'Career page',
+    primaryDomain,
+    isDirectCareerOnly: true,
+    secondaryUrl: '',
+    secondaryLabel: '',
+  };
 }
 
 export function buildSearchLink(template: string, domain: string, query: string): string {

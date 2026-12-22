@@ -1,21 +1,32 @@
 #!/usr/bin/env python3
 """ApplyDesk multi-source background opportunity scraper (zero AI API calls, zero credentials).
 
-Discovers and classifies opportunities strictly into 4 tracks:
+Discovers, verifies, deduplicates, and classifies opportunities strictly into 4 tracks:
   - "Intern" | "Job" | "Research" | "Hackathon"
 
-Filters out excluded terms (PhD, Ph.D, postdoc, faculty, professor, senior,
-staff, principal, 5+ years, 3+ years) and unclassifiable news/blog fluff.
-
-Sources checked (each isolated in its own try/except with short timeouts):
-  1. python-jobspy: LinkedIn, Indeed, Glassdoor, Google Jobs, Naukri (India & Remote)
-  2. Public ATS JSON APIs: Greenhouse & Lever (internships, research, entry-level jobs)
-  3. Hackathons (online or India): Devpost, Unstop, Devfolio, MLH
-  4. Open-web discovery (no-key RSS): Google News RSS across all 5 broad keyword sets
+Key guarantees:
+  1. Pre-save link & closure verification (5-8s timeout, HEAD + ranged GET):
+     - Hard-drops invalid URLs (None, NaN, relative paths, empty), 404/410, DNS errors,
+       and redirects to generic homepages / 404 pages.
+     - Treats 403/429/999 anti-bot responses as unverified-but-kept and logs them under
+       skipped_or_blocked.
+     - Scans readable HTML/JSON for closed/expired indicators and drops immediately.
+     - Prunes passed deadlines and postings older than 35 days (except upcoming
+       hackathons/research fellowships with future deadlines).
+     - Re-validates existing jobs.json entries on every run.
+  2. URL priority & normalization:
+     - Stores platform_url (job_url) and direct_url (job_url_direct) separately.
+     - Normalizes LinkedIn job URLs to https://www.linkedin.com/jobs/view/<id>/.
+     - Strips tracking params (utm_*, ref, trk, etc.) while preserving job IDs (e.g. jk).
+     - Primary `url` prefers platform_url first, falling back to direct_url only if missing/invalid.
+  3. Cross-platform deduplication by normalized URL AND company + role fingerprint,
+     keeping the entry with the best verified link.
+  4. Strict exclude keywords (including security clearance, US citizens only) from
+     keywords.json / env vars / defaults.
 
 Writes:
-  - jobs.json     (deduplicated latest ~500 entries with strict 4-track labels)
-  - run_log.json  (per-source scanned/new/skipped counts, blocked events, 0 AI calls)
+  - jobs.json     (deduplicated verified entries with strict 4-track labels)
+  - run_log.json  (exact scan/new/drop/dedup/anti-bot counts, skipped_or_blocked, 0 AI calls)
 """
 
 from __future__ import annotations
@@ -25,9 +36,11 @@ import html
 import json
 import os
 import re
+import threading
 import time
 from collections import Counter
-from datetime import datetime, timezone
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import date, datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any
@@ -52,10 +65,16 @@ KEYWORDS_FILE = ROOT / "keywords.json"
 
 MAX_ROLES = 500
 REQUEST_TIMEOUT = 12
+VERIFY_TIMEOUT = 7
+VERIFY_MAX_WORKERS = 8
+MAX_HTML_BYTES = 65536
+MAX_AGE_DAYS = 35
 HOURS_OLD = 96
 RESULTS_PER_QUERY = 15
-USER_AGENT = (
-    "Mozilla/5.0 (compatible; ApplyDeskFeedBot/2.0; +https://github.com/)"
+
+BROWSER_USER_AGENT = (
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 )
 
 VALID_TRACKS = ("Intern", "Job", "Research", "Hackathon")
@@ -67,18 +86,12 @@ DEFAULT_GREENHOUSE_BOARDS = [
     "vercel",
     "anthropic",
     "scaleai",
-    "huggingface",
-    "notion",
-    "razorpay",
 ]
 DEFAULT_LEVER_BOARDS = [
     "palantir",
-    "mistral",
     "spotify",
-    "atlassian",
 ]
 
-# python-jobspy platforms (includes Glassdoor)
 JOBSPY_SITES = [
     ("linkedin", "LinkedIn", "linkedin.com"),
     ("indeed", "Indeed", "indeed.com"),
@@ -87,7 +100,6 @@ JOBSPY_SITES = [
     ("naukri", "Naukri", "naukri.com"),
 ]
 
-# Broad queries covering Internships, Research, and entry-level Jobs
 JOBSPY_SEARCHES = [
     {
         "term": "AI ML internship",
@@ -131,7 +143,6 @@ JOBSPY_SEARCHES = [
     },
 ]
 
-# Open-web no-key Google News RSS queries (broad platform-agnostic discovery)
 RSS_QUERIES = [
     (
         '"AI/ML internship" OR "machine learning internship"',
@@ -180,6 +191,7 @@ TECH_RE = re.compile(
     r"\b(ai|ml|machine learning|deep learning|nlp|llm|computer vision|data scien|sde|software|backend|frontend|full[- ]?stack|developer|engineer|systems|cloud|devops|android|ios|research|computer science|cs|algorithms|distributed|security|pytorch|tensorflow|genai|coding|hackathon)\b",
     re.IGNORECASE,
 )
+
 DEFAULT_EXCLUDE_TERMS = [
     "phd",
     "ph.d",
@@ -192,11 +204,98 @@ DEFAULT_EXCLUDE_TERMS = [
     "principal",
     "5+ years",
     "3+ years",
+    "security clearance",
+    "us citizens only",
 ]
 EXCLUDE_RE = re.compile(
-    r"(?:\bphd\b|ph\.d\.?|\bpostdoc\b|\bpost-doc\b|\bfaculty\b|\bprofessor\b|\bsenior\b|\bstaff\b|\bprincipal\b|\b5\+\s*years\b|\b3\+\s*years\b)",
+    r"(?:\bphd\b|ph\.d\.?|\bpostdoc\b|\bpost-doc\b|\bfaculty\b|\bprofessor\b|\bsenior\b|\bstaff\b|\bprincipal\b|\b5\+\s*years\b|\b3\+\s*years\b|security clearance|u\.?s\.?\s+citizens?\s+only)",
     re.IGNORECASE,
 )
+
+CLOSED_TEXT_RE = re.compile(
+    r"(?:"
+    r"no longer accepting applications|"
+    r"position has been filled|"
+    r"job is closed|"
+    r"listing has expired|"
+    r"registration closed|"
+    r"submission closed|"
+    r"submissions? (?:are )?closed|"
+    r"applications? (?:are )?closed|"
+    r"deadline (?:has )?passed|"
+    r"this job (?:is|has) (?:no longer available|expired|closed|ended)|"
+    r"this position (?:is|has) (?:no longer available|expired|closed|ended)|"
+    r"this listing (?:is|has) (?:no longer available|expired|closed|ended)|"
+    r"\b(?:hackathon|event|registration|submission|opportunity|program|challenge)s?\s+(?:has|have)\s+ended\b|"
+    r"\b(?:hackathon|event)\s+ended\b|"
+    r">\s*(?:ended|closed|expired)\s*<|"
+    r"[\"']status[\"']\s*:\s*[\"']?(?:closed|expired|ended)[\"']?"
+    r")",
+    re.IGNORECASE,
+)
+
+TRACKING_QUERY_PARAMS = {
+    "ref",
+    "refid",
+    "source",
+    "src",
+    "trk",
+    "trackingid",
+    "trkemail",
+    "oc",
+    "gclid",
+    "fbclid",
+    "igshid",
+    "mc_cid",
+    "mc_eid",
+    "li_fat_id",
+    "lipi",
+    "ebp",
+    "midtoken",
+    "midsig",
+    "recommendedflavor",
+    "original_referer",
+    "from",
+    "sc_cid",
+    "utm_source",
+    "utm_medium",
+    "utm_campaign",
+    "utm_term",
+    "utm_content",
+    "utm_id",
+}
+
+GENERIC_REDIRECT_PATHS = {
+    "/",
+    "/jobs",
+    "/jobs/",
+    "/careers",
+    "/careers/",
+    "/404",
+    "/404/",
+    "/not-found",
+    "/not-found/",
+    "/expired",
+    "/expired/",
+    "/closed",
+    "/closed/",
+    "/error",
+    "/error/",
+    "/job-not-found",
+    "/job-not-found/",
+    "/page-not-found",
+    "/page-not-found/",
+}
+
+FLUFF_RE = re.compile(
+    r"\b(how to (?:get|land|crack|prepare|win)|top \d+ |best \d+ |salary trends|why .* failed|interview tips|career advice|opinion:|podcast:|newsletter|stock price|layoffs? at|funding round)\b",
+    re.IGNORECASE,
+)
+LOC_ALLOW_RE = re.compile(
+    r"\b(india|remote|worldwide|anywhere|global|online|virtual|bengaluru|bangalore|hyderabad|pune|mumbai|delhi|noida|gurgaon|gurugram|chennai|kolkata|apac|work from home|wfh)\b",
+    re.IGNORECASE,
+)
+TAG_RE = re.compile(r"<[^>]+>")
 
 
 def load_keyword_rules() -> tuple[list[str], list[str]]:
@@ -226,16 +325,29 @@ def load_keyword_rules() -> tuple[list[str], list[str]]:
 
 
 ACTIVE_INCLUDE_KEYWORDS, ACTIVE_EXCLUDE_KEYWORDS = load_keyword_rules()
+
+# Run-wide observability counters (guarded by lock for threaded verification)
+_METRICS_LOCK = threading.Lock()
 EXCLUDED_COUNTER = 0
-FLUFF_RE = re.compile(
-    r"\b(how to (?:get|land|crack|prepare|win)|top \d+ |best \d+ |salary trends|why .* failed|interview tips|career advice|opinion:|podcast:|newsletter|stock price|layoffs? at|funding round)\b",
-    re.IGNORECASE,
-)
-LOC_ALLOW_RE = re.compile(
-    r"\b(india|remote|worldwide|anywhere|global|online|virtual|bengaluru|bangalore|hyderabad|pune|mumbai|delhi|noida|gurgaon|gurugram|chennai|kolkata|apac|work from home|wfh)\b",
-    re.IGNORECASE,
-)
-TAG_RE = re.compile(r"<[^>]+>")
+DROPPED_BROKEN = 0
+DROPPED_CLOSED = 0
+DEDUPLICATED_COUNT = 0
+BLOCKED_ANTIBOT_COUNT = 0
+
+
+def inc_metric(name: str, amount: int = 1) -> None:
+    global EXCLUDED_COUNTER, DROPPED_BROKEN, DROPPED_CLOSED, DEDUPLICATED_COUNT, BLOCKED_ANTIBOT_COUNT
+    with _METRICS_LOCK:
+        if name == "excluded":
+            EXCLUDED_COUNTER += amount
+        elif name == "broken":
+            DROPPED_BROKEN += amount
+        elif name == "closed":
+            DROPPED_CLOSED += amount
+        elif name == "dedup":
+            DEDUPLICATED_COUNT += amount
+        elif name == "antibot":
+            BLOCKED_ANTIBOT_COUNT += amount
 
 
 def utc_now_iso() -> str:
@@ -246,15 +358,21 @@ def utc_stamp() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
 
 
+def today_utc_date() -> date:
+    return datetime.now(timezone.utc).date()
+
+
 def today_utc() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    return today_utc_date().isoformat()
 
 
 def clean_text(val: Any, limit: int = 500) -> str:
     if val is None:
         return ""
+    if isinstance(val, float) and val != val:  # NaN check
+        return ""
     s = str(val)
-    if s.lower() in ("nan", "none", "nat"):
+    if s.strip().lower() in ("nan", "none", "nat", "null", "undefined"):
         return ""
     s = html.unescape(s)
     s = TAG_RE.sub(" ", s)
@@ -262,40 +380,87 @@ def clean_text(val: Any, limit: int = 500) -> str:
     return s[:limit]
 
 
+def normalize_linkedin_url(parsed_scheme: str, netloc: str, path: str, query_items: list[tuple[str, str]]) -> str:
+    host = netloc.lower()
+    if "linkedin.com" not in host:
+        return ""
+
+    # Match /jobs/view/1234567890 or /jobs/view/some-title-1234567890
+    m = re.search(r"/jobs/view/(?:[^/?#]*-)?(\d{6,})(?:/|$)", path)
+    if m:
+        return f"https://www.linkedin.com/jobs/view/{m.group(1)}/"
+
+    # Match ?currentJobId=1234567890
+    for k, v in query_items:
+        if k.lower() in ("currentjobid", "jobid") and re.fullmatch(r"\d{6,}", v.strip()):
+            return f"https://www.linkedin.com/jobs/view/{v.strip()}/"
+
+    clean_path = path.rstrip("/")
+    if clean_path.startswith("/jobs/view/"):
+        return f"https://www.linkedin.com{clean_path}/"
+
+    return ""
+
+
 def normalize_url(raw: Any) -> str:
-    s = clean_text(raw, 1000)
+    s = clean_text(raw, 1200)
     if not s or not re.match(r"^https?://", s, re.IGNORECASE):
         return ""
     try:
         parsed = urlparse(s)
+        scheme = parsed.scheme.lower()
+        netloc = parsed.netloc.lower().strip()
+        if scheme not in ("http", "https") or not netloc or "." not in netloc:
+            return ""
+        # Reject local/invalid hostnames
+        host_only = netloc.split(":")[0]
+        if host_only in ("localhost", "127.0.0.1", "0.0.0.0", "nan", "null", "none"):
+            return ""
+
+        raw_q = parse_qsl(parsed.query, keep_blank_values=False)
+
+        # Canonicalize LinkedIn job URLs cleanly
+        if "linkedin.com" in host_only:
+            li_canonical = normalize_linkedin_url(scheme, netloc, parsed.path, raw_q)
+            if li_canonical:
+                return li_canonical
+
         kept = [
             (k, v)
-            for k, v in parse_qsl(parsed.query, keep_blank_values=False)
-            if not k.lower().startswith("utm_")
-            and k.lower() not in ("ref", "source", "trk", "trackingid", "oc")
+            for k, v in raw_q
+            if not k.lower().startswith("utm_") and k.lower() not in TRACKING_QUERY_PARAMS
         ]
         path = parsed.path.rstrip("/") or "/"
-        return urlunparse(
-            (parsed.scheme.lower(), parsed.netloc.lower(), path, "", urlencode(kept), "")
-        )
+        # Normalize LinkedIn trailing slash for consistency
+        if "linkedin.com" in host_only and path.startswith("/jobs/view/"):
+            path = f"{path}/"
+        return urlunparse((scheme, netloc, path, "", urlencode(kept), ""))
     except Exception:
-        return s
+        return ""
+
+
+def normalize_fingerprint(company: str, role: str) -> str:
+    c = re.sub(r"[^a-z0-9]+", " ", clean_text(company, 200).lower()).strip()
+    r = re.sub(r"[^a-z0-9]+", " ", clean_text(role, 260).lower()).strip()
+    if not c and not r:
+        return ""
+    return f"{c}::{r}"
 
 
 def make_job_id(company: str, role: str, url: str) -> str:
-    digest = hashlib.sha1(f"{company.lower()}|{role.lower()}|{url.lower()}".encode("utf-8")).hexdigest()
+    fp = normalize_fingerprint(company, role)
+    digest = hashlib.sha1(f"{fp}|{url.lower()}".encode("utf-8")).hexdigest()
     return f"job_{digest[:12]}"
 
 
 def is_excluded(title: str, summary: str = "") -> bool:
-    global EXCLUDED_COUNTER
     hay = f"{title} {summary}".lower()
     if ACTIVE_EXCLUDE_KEYWORDS:
         hit = any(kw in hay for kw in ACTIVE_EXCLUDE_KEYWORDS)
     else:
         hit = bool(EXCLUDE_RE.search(hay))
     if hit:
-        EXCLUDED_COUNTER += 1
+        inc_metric("excluded")
     return hit
 
 
@@ -309,7 +474,6 @@ def matches_include_rule(title: str, summary: str = "", track: str = "Job") -> b
 
 
 def is_fluff(title: str, summary: str = "") -> bool:
-    text = f"{title} {summary}".strip()
     if len(title.strip()) < 4:
         return True
     if FLUFF_RE.search(title):
@@ -370,6 +534,66 @@ def format_date_str(val: Any, prefix: str = "Posted") -> str:
         return f"{prefix} {raw[:24]}"
 
 
+def parse_any_date(text: str) -> date | None:
+    s = clean_text(text, 120)
+    if not s:
+        return None
+    # Pick the last ISO date in string (handles ranges like "2026-11-01 to 2026-12-20")
+    iso_matches = re.findall(r"(\d{4}-\d{2}-\d{2})", s)
+    if iso_matches:
+        try:
+            return date.fromisoformat(iso_matches[-1])
+        except ValueError:
+            pass
+    # RFC2822
+    try:
+        return parsedate_to_datetime(s).date()
+    except Exception:
+        pass
+    # Human dates like "Dec 20, 2026" or "20 Dec 2026" (take last match for ranges)
+    human_matches = re.findall(
+        r"([A-Za-z]{3,9}\s+\d{1,2},?\s+\d{4}|\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4})",
+        s,
+    )
+    if human_matches:
+        candidate = human_matches[-1].replace(",", "")
+        for fmt in ("%b %d %Y", "%B %d %Y", "%d %b %Y", "%d %B %Y"):
+            try:
+                return datetime.strptime(candidate, fmt).date()
+            except ValueError:
+                continue
+    return None
+
+
+def is_stale_or_expired(item: dict[str, Any], ref_date: date | None = None) -> tuple[bool, str]:
+    now_d = ref_date or today_utc_date()
+    track = str(item.get("track") or "Job")
+    raw_label = clean_text(item.get("deadlineOrPosted") or item.get("deadline") or item.get("posted") or "", 100)
+    low = raw_label.lower()
+    parsed = parse_any_date(raw_label)
+
+    # Explicit deadline check
+    is_deadline_label = any(tag in low for tag in ("deadline", "ends", "window", "closes", "due"))
+    if is_deadline_label and parsed is not None:
+        if parsed < now_d:
+            return True, f"Deadline passed ({parsed.isoformat()})"
+        # Future deadline explicitly keeps Hackathons / Research fellowships alive
+        return False, ""
+
+    # Posted age pruning (>35 days)
+    if parsed is not None:
+        age_days = (now_d - parsed).days
+        if age_days > MAX_AGE_DAYS:
+            if track in ("Hackathon", "Research"):
+                # Allow only if explicit future deadline exists in summary/deadline field
+                explicit_dl = parse_any_date(clean_text(item.get("deadline") or "", 80))
+                if explicit_dl and explicit_dl >= now_d:
+                    return False, ""
+            return True, f"Older than {MAX_AGE_DAYS}d ({parsed.isoformat()})"
+
+    return False, ""
+
+
 def load_existing_jobs(path: Path) -> list[dict[str, Any]]:
     if not path.exists():
         return []
@@ -387,46 +611,315 @@ def load_existing_jobs(path: Path) -> list[dict[str, Any]]:
     return []
 
 
-def dedupe_key_pair(item: dict[str, Any]) -> tuple[str, str]:
-    company = clean_text(item.get("company") or item.get("org") or "", 160).lower()
-    role = clean_text(item.get("role") or item.get("title") or "", 200).lower()
-    url = normalize_url(item.get("url") or item.get("link") or "")
-    return url, f"{company}::{role}"
-
-
 def build_record(
     source: str,
     company: str,
     role: str,
-    url: str,
-    date_raw: Any,
-    reason: str,
-    summary: str,
-    category: str,
+    platform_url: str,
+    direct_url: str = "",
+    date_raw: Any = "",
+    reason: str = "",
+    summary: str = "",
+    category: str = "Job",
     date_prefix: str = "Posted",
 ) -> dict[str, Any] | None:
     clean_company = clean_text(company, 140)
     clean_role = clean_text(role, 200)
-    clean_url = normalize_url(url)
-    clean_summary = clean_text(summary, 420)
-    if not clean_company or not clean_role or not clean_url:
+    norm_platform = normalize_url(platform_url)
+    norm_direct = normalize_url(direct_url)
+    # Priority: platform_url FIRST, fall back to direct_url only if platform_url is missing/invalid
+    primary_url = norm_platform or norm_direct
+    if not clean_company or not clean_role:
         return None
+    if not primary_url:
+        inc_metric("broken")
+        return None
+
+    clean_summary = clean_text(summary, 420)
     if is_excluded(clean_role, clean_summary) or is_fluff(clean_role, clean_summary):
         return None
     track = classify_track(clean_role, clean_summary, default=category if category in VALID_TRACKS else "Job")
     if not matches_include_rule(clean_role, clean_summary, track):
         return None
-    return {
-        "id": make_job_id(clean_company, clean_role, clean_url),
+
+    record: dict[str, Any] = {
+        "id": make_job_id(clean_company, clean_role, primary_url),
         "source": clean_text(source, 48) or "Feed",
         "company": clean_company,
         "role": clean_role,
         "track": track,
         "deadlineOrPosted": format_date_str(date_raw, prefix=date_prefix),
-        "url": clean_url,
+        "url": primary_url,
+        "platform_url": norm_platform,
+        "direct_url": norm_direct if norm_direct != norm_platform else "",
         "reason": clean_text(reason, 140),
         "summary": clean_summary,
+        "link_status": "verified",
     }
+
+    stale, _ = is_stale_or_expired(record)
+    if stale:
+        inc_metric("closed")
+        return None
+
+    return record
+
+
+def is_generic_redirect(original_url: str, final_url: str) -> bool:
+    try:
+        orig = urlparse(original_url)
+        fin = urlparse(final_url)
+        orig_path = orig.path.rstrip("/") or "/"
+        fin_path = fin.path.rstrip("/") or "/"
+        # Check obvious error paths
+        if fin_path.lower() in ("/404", "/not-found", "/expired", "/closed", "/error", "/job-not-found", "/page-not-found"):
+            return True
+        if re.search(r"/(?:404|not-found|expired|job-closed|error)(?:/|$)", fin_path, re.IGNORECASE):
+            return True
+        # Original was a deep job listing, redirected to generic homepage /jobs or /
+        orig_depth = len([seg for seg in orig_path.split("/") if seg])
+        if orig_depth >= 2 and fin_path.lower() in GENERIC_REDIRECT_PATHS:
+            return True
+        return False
+    except Exception:
+        return False
+
+
+def _extract_domain(url: str) -> str:
+    try:
+        return urlparse(url).netloc.lower().removeprefix("www.") or "unknown"
+    except Exception:
+        return "unknown"
+
+
+def verify_single_url(
+    url: str,
+    cache: dict[str, tuple[str, str, int]],
+    cache_lock: threading.Lock,
+) -> tuple[str, str, int]:
+    """Verify a URL with strict 7s timeout.
+
+    Returns (outcome, reason, status_code):
+      - "verified": reachable 2xx/3xx page without closed indicators
+      - "antibot": 403/429/999 (unverified-but-kept, logged in skipped_or_blocked)
+      - "broken": invalid URL, 404/410, DNS/connection error, bad redirect
+      - "closed": readable HTML/JSON indicates job/event is closed or expired
+    """
+    norm = normalize_url(url)
+    if not norm:
+        return "broken", "Invalid or missing URL", 0
+
+    with cache_lock:
+        if norm in cache:
+            return cache[norm]
+
+    headers = {
+        "User-Agent": BROWSER_USER_AGENT,
+        "Accept": "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8",
+        "Accept-Language": "en-US,en;q=0.9",
+    }
+
+    def store(res_tuple: tuple[str, str, int]) -> tuple[str, str, int]:
+        with cache_lock:
+            cache[norm] = res_tuple
+        return res_tuple
+
+    # Step 1: Quick HEAD probe
+    need_body_scan = True
+    try:
+        head_res = requests.head(norm, headers=headers, timeout=VERIFY_TIMEOUT, allow_redirects=True)
+        code = head_res.status_code
+        final_url = str(head_res.url or norm)
+
+        if code in (404, 410):
+            return store(("broken", f"HTTP {code}", code))
+        if code in (403, 429, 999):
+            return store(("antibot", f"HTTP {code} anti-bot/rate-limit", code))
+        if is_generic_redirect(norm, final_url):
+            return store(("broken", f"Redirected to generic/error page ({final_url[:80]})", code))
+        ctype = (head_res.headers.get("Content-Type") or "").lower()
+        if code < 400 and ctype and not any(t in ctype for t in ("text/html", "application/json", "text/plain", "xml")):
+            need_body_scan = False
+    except requests.exceptions.ConnectionError:
+        return store(("broken", "DNS / connection error", 0))
+    except requests.exceptions.Timeout:
+        # Timed out HEAD -> try lightweight GET once? No, strict timeout budget; treat timeout as antibot/unverified for LinkedIn/Indeed else broken
+        dom = _extract_domain(norm)
+        if any(b in dom for b in ("linkedin.com", "indeed.", "glassdoor.", "naukri.com")):
+            return store(("antibot", "Timeout (likely anti-bot)", 0))
+        return store(("broken", "Connection timeout", 0))
+    except Exception as exc:
+        return store(("broken", f"Request error: {str(exc)[:80]}", 0))
+
+    if not need_body_scan:
+        return store(("verified", "OK", 200))
+
+    # Step 2: Lightweight ranged GET to verify status & scan HTML/JSON for closed indicators
+    try:
+        get_headers = dict(headers)
+        get_headers["Range"] = f"bytes=0-{MAX_HTML_BYTES - 1}"
+        with requests.get(norm, headers=get_headers, timeout=VERIFY_TIMEOUT, allow_redirects=True, stream=True) as res:
+            code = res.status_code
+            final_url = str(res.url or norm)
+
+            if code in (404, 410):
+                return store(("broken", f"HTTP {code}", code))
+            if code in (403, 429, 999):
+                return store(("antibot", f"HTTP {code} anti-bot/rate-limit", code))
+            if code >= 500:
+                return store(("broken", f"HTTP {code} server error", code))
+            if is_generic_redirect(norm, final_url):
+                return store(("broken", f"Redirected to generic/error page ({final_url[:80]})", code))
+
+            ctype = (res.headers.get("Content-Type") or "").lower()
+            if any(t in ctype for t in ("text/html", "application/json", "text/plain")):
+                chunks: list[bytes] = []
+                total = 0
+                for chunk in res.iter_content(chunk_size=8192):
+                    if not chunk:
+                        break
+                    chunks.append(chunk)
+                    total += len(chunk)
+                    if total >= MAX_HTML_BYTES:
+                        break
+                body_bytes = b"".join(chunks)
+                text = body_bytes.decode("utf-8", errors="ignore")
+                # Check Greenhouse JSON error or closed text
+                if "greenhouse" in _extract_domain(norm) and '"error"' in text.lower() and "not found" in text.lower():
+                    return store(("broken", "Greenhouse listing not found", code))
+                if CLOSED_TEXT_RE.search(text):
+                    return store(("closed", "Closed/expired text detected", code))
+
+            return store(("verified", "OK", code))
+    except requests.exceptions.ConnectionError:
+        return store(("broken", "DNS / connection error", 0))
+    except requests.exceptions.Timeout:
+        dom = _extract_domain(norm)
+        if any(b in dom for b in ("linkedin.com", "indeed.", "glassdoor.", "naukri.com")):
+            return store(("antibot", "Timeout (likely anti-bot)", 0))
+        return store(("broken", "Connection timeout", 0))
+    except Exception as exc:
+        return store(("broken", f"GET error: {str(exc)[:80]}", 0))
+
+
+def verify_records(
+    records: list[dict[str, Any]],
+    skipped_or_blocked: list[dict[str, Any]],
+    blocked_legacy: list[dict[str, str]],
+) -> list[dict[str, Any]]:
+    """Verify URLs concurrently, dropping broken/closed listings and marking 403/429/999."""
+    if not records:
+        return []
+
+    cache: dict[str, tuple[str, str, int]] = {}
+    cache_lock = threading.Lock()
+    verified_out: list[dict[str, Any]] = []
+
+    def check_one(rec: dict[str, Any]) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
+        logs: list[dict[str, Any]] = []
+        p_url = normalize_url(rec.get("platform_url") or "")
+        d_url = normalize_url(rec.get("direct_url") or "")
+        primary_candidate = p_url or normalize_url(rec.get("url") or "") or d_url
+
+        if not primary_candidate:
+            inc_metric("broken")
+            return None, logs
+
+        # Verify primary URL (platform_url first!)
+        outcome, reason, code = verify_single_url(primary_candidate, cache, cache_lock)
+
+        if outcome == "verified":
+            rec["url"] = primary_candidate
+            rec["platform_url"] = p_url if p_url else ""
+            rec["direct_url"] = d_url if d_url and d_url != p_url else ""
+            rec["link_status"] = "verified"
+            return rec, logs
+
+        if outcome == "antibot":
+            inc_metric("antibot")
+            logs.append(
+                {
+                    "timestamp": utc_stamp(),
+                    "site": _extract_domain(primary_candidate),
+                    "url": primary_candidate,
+                    "statusCode": code,
+                    "reason": reason,
+                }
+            )
+            rec["url"] = primary_candidate
+            rec["platform_url"] = p_url if p_url else ""
+            rec["direct_url"] = d_url if d_url and d_url != p_url else ""
+            rec["link_status"] = "unverified_antibot"
+            return rec, logs
+
+        # Primary was broken or closed -> try direct_url fallback if distinct
+        if d_url and d_url != primary_candidate:
+            d_outcome, d_reason, d_code = verify_single_url(d_url, cache, cache_lock)
+            if d_outcome in ("verified", "antibot"):
+                if d_outcome == "antibot":
+                    inc_metric("antibot")
+                    logs.append(
+                        {
+                            "timestamp": utc_stamp(),
+                            "site": _extract_domain(d_url),
+                            "url": d_url,
+                            "statusCode": d_code,
+                            "reason": d_reason,
+                        }
+                    )
+                rec["platform_url"] = ""
+                rec["direct_url"] = d_url
+                rec["url"] = d_url
+                rec["link_status"] = "verified" if d_outcome == "verified" else "unverified_antibot"
+                return rec, logs
+
+        # Both failed -> drop item
+        if outcome == "closed":
+            inc_metric("closed")
+        else:
+            inc_metric("broken")
+        return None, logs
+
+    with ThreadPoolExecutor(max_workers=VERIFY_MAX_WORKERS) as pool:
+        futures = [pool.submit(check_one, rec) for rec in records]
+        for fut in as_completed(futures):
+            try:
+                kept_rec, logs = fut.result()
+                if kept_rec is not None:
+                    verified_out.append(kept_rec)
+                for entry in logs:
+                    skipped_or_blocked.append(entry)
+                    blocked_legacy.append(
+                        {
+                            "timestamp": entry["timestamp"],
+                            "site": entry["site"],
+                            "reason": entry["reason"],
+                        }
+                    )
+            except Exception:
+                inc_metric("broken")
+
+    return verified_out
+
+
+def record_quality_score(item: dict[str, Any]) -> int:
+    score = 0
+    if item.get("link_status") == "verified":
+        score += 100
+    if normalize_url(item.get("platform_url") or ""):
+        score += 30
+    if normalize_url(item.get("direct_url") or ""):
+        score += 15
+    src = str(item.get("source") or "").lower()
+    if src in ("greenhouse", "lever", "devpost", "unstop", "devfolio", "mlh"):
+        score += 12
+    elif src in ("indeed", "naukri", "glassdoor"):
+        score += 8
+    elif src == "linkedin":
+        score += 6
+    if parse_any_date(str(item.get("deadlineOrPosted") or "")) is not None:
+        score += 5
+    return score
 
 
 def classify_error(err: Exception | str) -> str:
@@ -446,6 +939,7 @@ def classify_error(err: Exception | str) -> str:
 def run_jobspy(
     collected: list[dict[str, Any]],
     platforms: list[dict[str, Any]],
+    skipped_or_blocked: list[dict[str, Any]],
     blocked: list[dict[str, str]],
 ) -> None:
     try:
@@ -453,11 +947,12 @@ def run_jobspy(
     except Exception as exc:
         reason = f"python-jobspy unavailable: {classify_error(exc)}"
         blocked.append({"timestamp": utc_stamp(), "site": "python-jobspy", "reason": reason})
+        skipped_or_blocked.append({"timestamp": utc_stamp(), "site": "python-jobspy", "url": "", "statusCode": 0, "reason": reason})
         for _, label, _ in JOBSPY_SITES:
             platforms.append(
                 {
                     "platform": label,
-                    "scope": "Internship / Research / Job",
+                    "scope": "Intern / Research / Job",
                     "scanned": 0,
                     "autoSubmitted": 0,
                     "needsAction": 0,
@@ -475,7 +970,6 @@ def run_jobspy(
         notes_parts: list[str] = []
 
         for cfg in JOBSPY_SEARCHES:
-            # Naukri is India-only
             if site_key == "naukri" and cfg["is_remote"]:
                 continue
 
@@ -503,7 +997,9 @@ def run_jobspy(
                 for r in rows:
                     title = clean_text(r.get("title"), 200)
                     company = clean_text(r.get("company"), 140)
-                    url = r.get("job_url_direct") or r.get("job_url") or ""
+                    # CRITICAL: preserve platform_url (job_url) FIRST, direct_url (job_url_direct) separately
+                    platform_url = clean_text(r.get("job_url"), 1200)
+                    direct_url = clean_text(r.get("job_url_direct"), 1200)
                     loc = clean_text(r.get("location"), 100)
                     desc = clean_text(r.get("description"), 420)
                     posted = r.get("date_posted")
@@ -520,7 +1016,8 @@ def run_jobspy(
                         source=label,
                         company=company,
                         role=title,
-                        url=url,
+                        platform_url=platform_url,
+                        direct_url=direct_url,
                         date_raw=posted,
                         reason=f"{loc or cfg['tag']} · {category}",
                         summary=desc,
@@ -535,12 +1032,10 @@ def run_jobspy(
                 reason = classify_error(exc)
                 skipped += 1
                 notes_parts.append(reason)
-                blocked.append(
-                    {
-                        "timestamp": utc_stamp(),
-                        "site": domain,
-                        "reason": f"{cfg['term']} ({cfg['tag']}): {reason}",
-                    }
+                ev_reason = f"{cfg['term']} ({cfg['tag']}): {reason}"
+                blocked.append({"timestamp": utc_stamp(), "site": domain, "reason": ev_reason})
+                skipped_or_blocked.append(
+                    {"timestamp": utc_stamp(), "site": domain, "url": "", "statusCode": 0, "reason": ev_reason}
                 )
             time.sleep(1.2)
 
@@ -551,7 +1046,7 @@ def run_jobspy(
         platforms.append(
             {
                 "platform": label,
-                "scope": "Internship / Research / Job",
+                "scope": "Intern / Research / Job",
                 "scanned": scanned,
                 "autoSubmitted": 0,
                 "needsAction": kept,
@@ -567,6 +1062,7 @@ def fetch_greenhouse(
     slugs: list[str],
     collected: list[dict[str, Any]],
     platforms: list[dict[str, Any]],
+    skipped_or_blocked: list[dict[str, Any]],
     blocked: list[dict[str, str]],
 ) -> None:
     scanned = 0
@@ -583,6 +1079,9 @@ def fetch_greenhouse(
                 skipped += 1
                 errors.append(f"{slug}: {reason}")
                 blocked.append({"timestamp": utc_stamp(), "site": f"greenhouse/{slug}", "reason": reason})
+                skipped_or_blocked.append(
+                    {"timestamp": utc_stamp(), "site": f"greenhouse/{slug}", "url": url, "statusCode": res.status_code, "reason": reason}
+                )
                 continue
 
             data = res.json()
@@ -600,11 +1099,12 @@ def fetch_greenhouse(
                     continue
 
                 company = slug.replace("-", " ").title()
+                abs_url = clean_text(job.get("absolute_url"), 1200)
                 record = build_record(
                     source="Greenhouse",
                     company=company,
                     role=title,
-                    url=job.get("absolute_url") or "",
+                    platform_url=abs_url,
                     date_raw=job.get("updated_at") or job.get("first_published") or "",
                     reason=f"{location or 'Remote'} · ATS form",
                     summary=f"{company} — {location}" if location else company,
@@ -618,6 +1118,9 @@ def fetch_greenhouse(
             skipped += 1
             errors.append(f"{slug}: {reason}")
             blocked.append({"timestamp": utc_stamp(), "site": f"greenhouse/{slug}", "reason": reason})
+            skipped_or_blocked.append(
+                {"timestamp": utc_stamp(), "site": f"greenhouse/{slug}", "url": url, "statusCode": 0, "reason": reason}
+            )
         time.sleep(0.25)
 
     note = f"{len(slugs)} public boards"
@@ -626,7 +1129,7 @@ def fetch_greenhouse(
     platforms.append(
         {
             "platform": "Greenhouse",
-            "scope": "Internship / Research / Job",
+            "scope": "Intern / Research / Job",
             "scanned": scanned,
             "autoSubmitted": 0,
             "needsAction": kept,
@@ -642,6 +1145,7 @@ def fetch_lever(
     slugs: list[str],
     collected: list[dict[str, Any]],
     platforms: list[dict[str, Any]],
+    skipped_or_blocked: list[dict[str, Any]],
     blocked: list[dict[str, str]],
 ) -> None:
     scanned = 0
@@ -658,6 +1162,9 @@ def fetch_lever(
                 skipped += 1
                 errors.append(f"{slug}: {reason}")
                 blocked.append({"timestamp": utc_stamp(), "site": f"lever/{slug}", "reason": reason})
+                skipped_or_blocked.append(
+                    {"timestamp": utc_stamp(), "site": f"lever/{slug}", "url": url, "statusCode": res.status_code, "reason": reason}
+                )
                 continue
 
             jobs = res.json()
@@ -683,11 +1190,12 @@ def fetch_lever(
                     if isinstance(created_ms, (int, float)) and created_ms > 0
                     else ""
                 )
+                hosted = clean_text(job.get("hostedUrl") or job.get("applyUrl"), 1200)
                 record = build_record(
                     source="Lever",
                     company=company,
                     role=title,
-                    url=job.get("hostedUrl") or job.get("applyUrl") or "",
+                    platform_url=hosted,
                     date_raw=posted,
                     reason=f"{location or 'Remote'} · ATS form",
                     summary=summary,
@@ -701,6 +1209,9 @@ def fetch_lever(
             skipped += 1
             errors.append(f"{slug}: {reason}")
             blocked.append({"timestamp": utc_stamp(), "site": f"lever/{slug}", "reason": reason})
+            skipped_or_blocked.append(
+                {"timestamp": utc_stamp(), "site": f"lever/{slug}", "url": url, "statusCode": 0, "reason": reason}
+            )
         time.sleep(0.25)
 
     note = f"{len(slugs)} public boards"
@@ -709,7 +1220,7 @@ def fetch_lever(
     platforms.append(
         {
             "platform": "Lever",
-            "scope": "Internship / Research / Job",
+            "scope": "Intern / Research / Job",
             "scanned": scanned,
             "autoSubmitted": 0,
             "needsAction": kept,
@@ -724,6 +1235,7 @@ def fetch_devpost(
     session: requests.Session,
     collected: list[dict[str, Any]],
     platforms: list[dict[str, Any]],
+    skipped_or_blocked: list[dict[str, Any]],
     blocked: list[dict[str, str]],
 ) -> None:
     scanned = 0
@@ -746,6 +1258,9 @@ def fetch_devpost(
             skipped += 1
             note = reason
             blocked.append({"timestamp": utc_stamp(), "site": "devpost.com", "reason": reason})
+            skipped_or_blocked.append(
+                {"timestamp": utc_stamp(), "site": "devpost.com", "url": "https://devpost.com/api/hackathons", "statusCode": res.status_code, "reason": reason}
+            )
         else:
             data = res.json()
             items = data.get("hackathons", []) if isinstance(data, dict) else []
@@ -753,9 +1268,14 @@ def fetch_devpost(
             for item in items:
                 if not isinstance(item, dict):
                     continue
+                open_state = str(item.get("open_state") or "").lower()
+                if open_state in ("ended", "closed", "winners_announced"):
+                    inc_metric("closed")
+                    skipped += 1
+                    continue
                 title = clean_text(item.get("title"), 180)
                 org = clean_text(item.get("organization_name") or "Devpost", 120)
-                url = item.get("url") or ""
+                url = clean_text(item.get("url"), 1200)
                 loc_obj = item.get("displayed_location")
                 loc = clean_text(
                     loc_obj.get("location") if isinstance(loc_obj, dict) else loc_obj, 100
@@ -774,7 +1294,7 @@ def fetch_devpost(
                     source="Devpost",
                     company=org,
                     role=title,
-                    url=url,
+                    platform_url=url,
                     date_raw=deadline,
                     reason=f"{loc or 'Online'} · Hackathon",
                     summary=summary,
@@ -789,6 +1309,9 @@ def fetch_devpost(
         skipped += 1
         note = reason
         blocked.append({"timestamp": utc_stamp(), "site": "devpost.com", "reason": reason})
+        skipped_or_blocked.append(
+            {"timestamp": utc_stamp(), "site": "devpost.com", "url": "https://devpost.com/api/hackathons", "statusCode": 0, "reason": reason}
+        )
 
     platforms.append(
         {
@@ -808,6 +1331,7 @@ def fetch_unstop(
     session: requests.Session,
     collected: list[dict[str, Any]],
     platforms: list[dict[str, Any]],
+    skipped_or_blocked: list[dict[str, Any]],
     blocked: list[dict[str, str]],
 ) -> None:
     scanned = 0
@@ -826,6 +1350,9 @@ def fetch_unstop(
             skipped += 1
             note = reason
             blocked.append({"timestamp": utc_stamp(), "site": "unstop.com", "reason": reason})
+            skipped_or_blocked.append(
+                {"timestamp": utc_stamp(), "site": "unstop.com", "url": "https://unstop.com/api/public/opportunity/search-result", "statusCode": res.status_code, "reason": reason}
+            )
         else:
             payload = res.json()
             data_obj = payload.get("data", {}) if isinstance(payload, dict) else {}
@@ -833,6 +1360,11 @@ def fetch_unstop(
             scanned = len(items)
             for item in items:
                 if not isinstance(item, dict):
+                    continue
+                status_val = str(item.get("status") or "").lower()
+                if status_val in ("expired", "closed", "ended"):
+                    inc_metric("closed")
+                    skipped += 1
                     continue
                 title = clean_text(item.get("title"), 180)
                 org_obj = item.get("organisation")
@@ -857,7 +1389,7 @@ def fetch_unstop(
                     source="Unstop",
                     company=org,
                     role=title,
-                    url=url,
+                    platform_url=url,
                     date_raw=deadline,
                     reason=f"{mode} · Hackathon",
                     summary=f"{org} — {mode}",
@@ -872,6 +1404,9 @@ def fetch_unstop(
         skipped += 1
         note = reason
         blocked.append({"timestamp": utc_stamp(), "site": "unstop.com", "reason": reason})
+        skipped_or_blocked.append(
+            {"timestamp": utc_stamp(), "site": "unstop.com", "url": "https://unstop.com/api/public/opportunity/search-result", "statusCode": 0, "reason": reason}
+        )
 
     platforms.append(
         {
@@ -891,6 +1426,7 @@ def fetch_devfolio(
     session: requests.Session,
     collected: list[dict[str, Any]],
     platforms: list[dict[str, Any]],
+    skipped_or_blocked: list[dict[str, Any]],
     blocked: list[dict[str, str]],
 ) -> None:
     scanned = 0
@@ -909,6 +1445,9 @@ def fetch_devfolio(
             skipped += 1
             note = reason
             blocked.append({"timestamp": utc_stamp(), "site": "devfolio.co", "reason": reason})
+            skipped_or_blocked.append(
+                {"timestamp": utc_stamp(), "site": "devfolio.co", "url": "https://api.devfolio.co/api/search/hackathons", "statusCode": res.status_code, "reason": reason}
+            )
         else:
             payload = res.json()
             hits = (
@@ -935,7 +1474,7 @@ def fetch_devfolio(
                     source="Devfolio",
                     company=name or "Devfolio",
                     role=name,
-                    url=url,
+                    platform_url=url,
                     date_raw=deadline,
                     reason=f"{loc} · Hackathon",
                     summary=tagline or f"{loc} hackathon on Devfolio",
@@ -950,6 +1489,9 @@ def fetch_devfolio(
         skipped += 1
         note = reason
         blocked.append({"timestamp": utc_stamp(), "site": "devfolio.co", "reason": reason})
+        skipped_or_blocked.append(
+            {"timestamp": utc_stamp(), "site": "devfolio.co", "url": "https://api.devfolio.co/api/search/hackathons", "statusCode": 0, "reason": reason}
+        )
 
     platforms.append(
         {
@@ -969,6 +1511,7 @@ def fetch_mlh(
     session: requests.Session,
     collected: list[dict[str, Any]],
     platforms: list[dict[str, Any]],
+    skipped_or_blocked: list[dict[str, Any]],
     blocked: list[dict[str, str]],
 ) -> None:
     scanned = 0
@@ -1002,6 +1545,9 @@ def fetch_mlh(
                 skipped += 1
                 note = reason
                 blocked.append({"timestamp": utc_stamp(), "site": "mlh.io", "reason": reason})
+                skipped_or_blocked.append(
+                    {"timestamp": utc_stamp(), "site": "mlh.io", "url": page_url, "statusCode": res.status_code, "reason": reason}
+                )
                 continue
 
             soup = BeautifulSoup(res.text, "html.parser")
@@ -1029,7 +1575,7 @@ def fetch_mlh(
                     source="MLH",
                     company="Major League Hacking",
                     role=title,
-                    url=href,
+                    platform_url=href,
                     date_raw=date_txt,
                     reason=f"{mode_txt or loc_txt or 'Online'} · Hackathon",
                     summary=f"{loc_txt} {mode_txt}".strip(),
@@ -1044,6 +1590,9 @@ def fetch_mlh(
             skipped += 1
             note = reason
             blocked.append({"timestamp": utc_stamp(), "site": "mlh.io", "reason": reason})
+            skipped_or_blocked.append(
+                {"timestamp": utc_stamp(), "site": "mlh.io", "url": page_url, "statusCode": 0, "reason": reason}
+            )
         time.sleep(0.4)
 
     platforms.append(
@@ -1064,6 +1613,7 @@ def fetch_google_news_rss(
     session: requests.Session,
     collected: list[dict[str, Any]],
     platforms: list[dict[str, Any]],
+    skipped_or_blocked: list[dict[str, Any]],
     blocked: list[dict[str, str]],
 ) -> None:
     scanned = 0
@@ -1075,7 +1625,7 @@ def fetch_google_news_rss(
         platforms.append(
             {
                 "platform": "Web RSS",
-                "scope": "Internship / Research / Hackathon / Job",
+                "scope": "Intern / Research / Hackathon / Job",
                 "scanned": 0,
                 "autoSubmitted": 0,
                 "needsAction": 0,
@@ -1098,6 +1648,9 @@ def fetch_google_news_rss(
                 skipped += 1
                 errors.append(f"{label}: {reason}")
                 blocked.append({"timestamp": utc_stamp(), "site": "news.google.com/rss", "reason": f"{label}: {reason}"})
+                skipped_or_blocked.append(
+                    {"timestamp": utc_stamp(), "site": "news.google.com/rss", "url": rss_url, "statusCode": res.status_code, "reason": f"{label}: {reason}"}
+                )
                 continue
 
             parsed = feedparser.parse(res.content)
@@ -1106,7 +1659,7 @@ def fetch_google_news_rss(
 
             for entry in entries[:20]:
                 raw_title = clean_text(entry.get("title"), 220)
-                link = entry.get("link") or ""
+                link = clean_text(entry.get("link"), 1200)
                 published = entry.get("published") or ""
                 summary = clean_text(entry.get("summary") or "", 360)
                 source_obj = entry.get("source")
@@ -1114,7 +1667,6 @@ def fetch_google_news_rss(
                     source_obj.get("title") if isinstance(source_obj, dict) else "", 100
                 )
 
-                # Google News titles often append " - Publisher"
                 if publisher and raw_title.endswith(f" - {publisher}"):
                     title = raw_title[: -(len(publisher) + 3)].strip()
                 else:
@@ -1131,7 +1683,7 @@ def fetch_google_news_rss(
                     source="Web RSS",
                     company=publisher or "Web Discovery",
                     role=title,
-                    url=link,
+                    platform_url=link,
                     date_raw=published,
                     reason=f"{label} · Open-web discovery",
                     summary=summary,
@@ -1145,6 +1697,9 @@ def fetch_google_news_rss(
             skipped += 1
             errors.append(f"{label}: {reason}")
             blocked.append({"timestamp": utc_stamp(), "site": "news.google.com/rss", "reason": f"{label}: {reason}"})
+            skipped_or_blocked.append(
+                {"timestamp": utc_stamp(), "site": "news.google.com/rss", "url": rss_url, "statusCode": 0, "reason": f"{label}: {reason}"}
+            )
         time.sleep(0.4)
 
     note = f"{len(RSS_QUERIES)} keyword RSS queries"
@@ -1153,7 +1708,7 @@ def fetch_google_news_rss(
     platforms.append(
         {
             "platform": "Web RSS",
-            "scope": "Internship / Research / Hackathon / Job",
+            "scope": "Intern / Research / Hackathon / Job",
             "scanned": scanned,
             "autoSubmitted": 0,
             "needsAction": kept,
@@ -1178,55 +1733,166 @@ def write_json_atomic(path: Path, payload: dict[str, Any]) -> None:
     tmp.replace(path)
 
 
+def normalize_existing_item(raw: dict[str, Any]) -> dict[str, Any] | None:
+    company = clean_text(raw.get("company") or raw.get("org") or "", 140)
+    role = clean_text(raw.get("role") or raw.get("title") or "", 200)
+    summary = clean_text(raw.get("summary") or raw.get("description") or "", 420)
+    if not company or not role:
+        inc_metric("broken")
+        return None
+    if is_excluded(role, summary) or is_fluff(role, summary):
+        return None
+
+    platform_url = normalize_url(raw.get("platform_url") or raw.get("job_url") or "")
+    direct_url = normalize_url(raw.get("direct_url") or raw.get("job_url_direct") or "")
+    legacy_url = normalize_url(raw.get("url") or raw.get("link") or "")
+
+    # Infer platform_url vs direct_url for legacy rows
+    if not platform_url and legacy_url:
+        src_low = str(raw.get("source") or "").lower()
+        dom = _extract_domain(legacy_url)
+        known_boards = ("linkedin.com", "indeed.", "naukri.com", "glassdoor.", "devpost.com", "unstop.com", "devfolio.co", "mlh.io", "greenhouse.io", "lever.co", "ashbyhq.com", "internshala.com", "google.")
+        if any(kb in dom for kb in known_boards) or src_low in ("linkedin", "indeed", "naukri", "glassdoor", "devpost", "unstop", "devfolio", "mlh", "greenhouse", "lever"):
+            platform_url = legacy_url
+        else:
+            direct_url = direct_url or legacy_url
+
+    primary_url = platform_url or direct_url or legacy_url
+    if not primary_url:
+        inc_metric("broken")
+        return None
+
+    track = classify_track(role, summary, default=str(raw.get("track") or raw.get("category") or "Job"))
+    item: dict[str, Any] = {
+        "id": clean_text(raw.get("id"), 60) or make_job_id(company, role, primary_url),
+        "source": clean_text(raw.get("source") or "Feed", 48),
+        "company": company,
+        "role": role,
+        "track": track,
+        "deadlineOrPosted": clean_text(raw.get("deadlineOrPosted") or raw.get("deadline") or raw.get("posted") or f"Posted {today_utc()}", 60),
+        "url": primary_url,
+        "platform_url": platform_url,
+        "direct_url": direct_url if direct_url and direct_url != platform_url else "",
+        "reason": clean_text(raw.get("reason") or "", 140),
+        "summary": summary,
+        "link_status": str(raw.get("link_status") or "verified"),
+    }
+
+    stale, _ = is_stale_or_expired(item)
+    if stale:
+        inc_metric("closed")
+        return None
+
+    return item
+
+
+def deduplicate_best(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Cross-platform deduplication by normalized URL AND company + role fingerprint.
+
+    When duplicates collide, retains the record with the highest link/source quality score.
+    """
+    best_by_fp: dict[str, dict[str, Any]] = {}
+    url_to_fp: dict[str, str] = {}
+
+    for rec in records:
+        fp = normalize_fingerprint(rec.get("company", ""), rec.get("role", ""))
+        urls = [
+            normalize_url(rec.get("platform_url") or ""),
+            normalize_url(rec.get("direct_url") or ""),
+            normalize_url(rec.get("url") or ""),
+        ]
+        urls = [u for u in urls if u]
+
+        matched_key: str | None = None
+        if fp and fp in best_by_fp:
+            matched_key = fp
+        else:
+            for u in urls:
+                if u in url_to_fp:
+                    matched_key = url_to_fp[u]
+                    break
+
+        if matched_key is None:
+            key = fp or (urls[0] if urls else make_job_id("x", "y", str(time.time())))
+            best_by_fp[key] = rec
+            for u in urls:
+                url_to_fp[u] = key
+        else:
+            inc_metric("dedup")
+            existing = best_by_fp[matched_key]
+            if record_quality_score(rec) > record_quality_score(existing):
+                best_by_fp[matched_key] = rec
+            # Always backfill secondary direct_url/platform_url if the winner is missing one
+            winner = best_by_fp[matched_key]
+            loser = existing if winner is rec else rec
+            if not winner.get("platform_url") and loser.get("platform_url"):
+                winner["platform_url"] = loser["platform_url"]
+                winner["url"] = winner["platform_url"]
+            if not winner.get("direct_url") and loser.get("direct_url") and loser["direct_url"] != winner.get("url"):
+                winner["direct_url"] = loser["direct_url"]
+            for u in urls:
+                url_to_fp[u] = matched_key
+
+    return list(best_by_fp.values())
+
+
 def main() -> None:
-    existing = load_existing_jobs(JOBS_FILE)
-    seen_urls: set[str] = set()
-    seen_pairs: set[str] = set()
-    for item in existing:
-        u, pair = dedupe_key_pair(item)
-        if u:
-            seen_urls.add(u)
-        if pair and pair != "::":
-            seen_pairs.add(pair)
+    raw_existing = load_existing_jobs(JOBS_FILE)
+    existing_keys: set[str] = set()
+    existing_candidates: list[dict[str, Any]] = []
+    for raw_it in raw_existing:
+        norm_it = normalize_existing_item(raw_it)
+        if norm_it:
+            existing_candidates.append(norm_it)
+            fp = normalize_fingerprint(norm_it["company"], norm_it["role"])
+            if fp:
+                existing_keys.add(fp)
+            if norm_it["url"]:
+                existing_keys.add(norm_it["url"])
 
     collected: list[dict[str, Any]] = []
     platforms: list[dict[str, Any]] = []
+    skipped_or_blocked: list[dict[str, Any]] = []
     blocked: list[dict[str, str]] = []
 
     # 1. Job boards via python-jobspy (LinkedIn, Indeed, Glassdoor, Google Jobs, Naukri)
-    run_jobspy(collected, platforms, blocked)
+    run_jobspy(collected, platforms, skipped_or_blocked, blocked)
 
     session = requests.Session()
-    session.headers.update({"User-Agent": USER_AGENT})
+    session.headers.update({"User-Agent": BROWSER_USER_AGENT})
 
     # 2. Public ATS JSON APIs
     gh_slugs = parse_board_env("GREENHOUSE_BOARDS", DEFAULT_GREENHOUSE_BOARDS)
     lv_slugs = parse_board_env("LEVER_BOARDS", DEFAULT_LEVER_BOARDS)
-    fetch_greenhouse(session, gh_slugs, collected, platforms, blocked)
-    fetch_lever(session, lv_slugs, collected, platforms, blocked)
+    fetch_greenhouse(session, gh_slugs, collected, platforms, skipped_or_blocked, blocked)
+    fetch_lever(session, lv_slugs, collected, platforms, skipped_or_blocked, blocked)
 
     # 3. Hackathons (online or India)
-    fetch_devpost(session, collected, platforms, blocked)
-    fetch_unstop(session, collected, platforms, blocked)
-    fetch_devfolio(session, collected, platforms, blocked)
-    fetch_mlh(session, collected, platforms, blocked)
+    fetch_devpost(session, collected, platforms, skipped_or_blocked, blocked)
+    fetch_unstop(session, collected, platforms, skipped_or_blocked, blocked)
+    fetch_devfolio(session, collected, platforms, skipped_or_blocked, blocked)
+    fetch_mlh(session, collected, platforms, skipped_or_blocked, blocked)
 
     # 4. Open-web discovery (no-key Google News RSS)
-    fetch_google_news_rss(session, collected, platforms, blocked)
+    fetch_google_news_rss(session, collected, platforms, skipped_or_blocked, blocked)
 
-    # Deduplicate against existing jobs.json & across this run
-    newly_added: list[dict[str, Any]] = []
+    # Pre-verify deduplication (saves redundant HTTP checks)
+    combined_pre = deduplicate_best(collected + existing_candidates)
+
+    # Pre-save link & closure verification (re-validates existing entries too!)
+    verified = verify_records(combined_pre, skipped_or_blocked, blocked)
+
+    # Final cross-platform dedup keeping best verified link
+    merged = deduplicate_best(verified)[:MAX_ROLES]
+
+    # Compute genuinely newly added items (not in previous jobs.json)
     new_by_source: Counter[str] = Counter()
-    for item in collected:
-        u, pair = dedupe_key_pair(item)
-        if (u and u in seen_urls) or (pair != "::" and pair in seen_pairs):
-            continue
-        if u:
-            seen_urls.add(u)
-        if pair != "::":
-            seen_pairs.add(pair)
-        newly_added.append(item)
-        new_by_source[str(item.get("source") or "Feed")] += 1
+    newly_added_count = 0
+    for item in merged:
+        fp = normalize_fingerprint(item["company"], item["role"])
+        if fp not in existing_keys and item["url"] not in existing_keys:
+            newly_added_count += 1
+            new_by_source[str(item.get("source") or "Feed")] += 1
 
     # Attach per-source newlyAdded count to run_log platforms
     for p in platforms:
@@ -1235,19 +1901,6 @@ def main() -> None:
         if p["newlyAdded"] > 0:
             p["notes"] = f"+{p['newlyAdded']} new · {base_note}" if base_note else f"+{p['newlyAdded']} new"
 
-    # Normalize & exclude legacy items before merging
-    clean_existing: list[dict[str, Any]] = []
-    for it in existing:
-        role_txt = clean_text(it.get("role") or it.get("title") or "", 200)
-        summary_txt = clean_text(it.get("summary") or it.get("description") or "", 420)
-        if is_excluded(role_txt, summary_txt) or is_fluff(role_txt, summary_txt):
-            continue
-        it_copy = dict(it)
-        it_copy["track"] = classify_track(role_txt, summary_txt, default=str(it.get("track") or it.get("category") or "Job"))
-        it_copy.pop("category", None)
-        clean_existing.append(it_copy)
-
-    merged = (newly_added + clean_existing)[:MAX_ROLES]
     total_scanned = sum(p["scanned"] for p in platforms)
     total_skipped = sum(p["skipped"] for p in platforms)
     track_counts = dict(Counter(str(it.get("track") or "Job") for it in merged))
@@ -1262,20 +1915,28 @@ def main() -> None:
         "runDate": utc_stamp(),
         "sourceLabel": "GitHub Actions (job_hunter)",
         "updatedAt": utc_now_iso(),
-        "newlyAdded": len(newly_added),
+        "newlyAdded": newly_added_count,
         "totalScanned": total_scanned,
         "totalStored": len(merged),
         "totalSkipped": total_skipped,
-        "aiCallsUsed": 0,
+        "droppedBroken": DROPPED_BROKEN,
+        "droppedClosed": DROPPED_CLOSED,
+        "droppedExcluded": EXCLUDED_COUNTER,
         "excludedCount": EXCLUDED_COUNTER,
+        "deduplicatedCount": DEDUPLICATED_COUNT,
+        "blockedByAntiBot": BLOCKED_ANTIBOT_COUNT,
+        "aiCallsUsed": 0,
         "activeIncludeKeywords": ACTIVE_INCLUDE_KEYWORDS,
         "activeExcludeKeywords": ACTIVE_EXCLUDE_KEYWORDS,
         "trackCounts": track_counts,
         "platforms": platforms,
-        "blockedEvents": blocked[:120],
+        "skipped_or_blocked": skipped_or_blocked[:150],
+        "blockedEvents": blocked[:150],
         "notes": (
-            f"Newly added: {len(newly_added)} | Total stored: {len(merged)} "
-            f"| Excluded: {EXCLUDED_COUNTER} | Skipped/blocked: {total_skipped} | AI calls used: 0"
+            f"Scanned: {total_scanned} | Newly added: {newly_added_count} | Stored: {len(merged)} "
+            f"| Broken/404: {DROPPED_BROKEN} | Closed/Expired: {DROPPED_CLOSED} "
+            f"| Excluded: {EXCLUDED_COUNTER} | Deduplicated: {DEDUPLICATED_COUNT} "
+            f"| Anti-bot (403/429/999): {BLOCKED_ANTIBOT_COUNT} | AI calls used: 0"
         ),
     }
 
@@ -1283,9 +1944,9 @@ def main() -> None:
     write_json_atomic(RUN_LOG_FILE, run_log_payload)
 
     print(
-        f"Done: scanned={total_scanned}, new={len(newly_added)}, "
-        f"stored={len(merged)}, excluded={EXCLUDED_COUNTER}, skipped={total_skipped}, ai_calls=0, "
-        f"tracks={track_counts}"
+        f"Done: scanned={total_scanned}, new={newly_added_count}, stored={len(merged)}, "
+        f"broken={DROPPED_BROKEN}, closed={DROPPED_CLOSED}, excluded={EXCLUDED_COUNTER}, "
+        f"dedup={DEDUPLICATED_COUNT}, antibot={BLOCKED_ANTIBOT_COUNT}, ai_calls=0, tracks={track_counts}"
     )
 
 

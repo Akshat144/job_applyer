@@ -9,8 +9,9 @@ import {
   TRACK_BADGE_STYLES,
   TRACK_TYPES,
   TrackType,
+  normalizeOpportunityUrl,
   normalizeTrack,
-  sanitizeExternalUrl,
+  resolveRowLinks,
 } from '../types';
 import { todayIso } from '../lib/localStore';
 import { DarkDropdown, DropdownOption } from './DarkDropdown';
@@ -117,6 +118,7 @@ export function AppliedTab({
   const handleAddSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!company.trim() || !role.trim()) return;
+    const cleanUrl = normalizeOpportunityUrl(url);
     onAddRow({
       source: source.trim() || 'Manual',
       company: company.trim(),
@@ -124,7 +126,7 @@ export function AppliedTab({
       category: track,
       dateApplied: dateApplied || todayIso(),
       status,
-      url: sanitizeExternalUrl(url),
+      url: cleanUrl,
       origin: 'manual',
     });
     setSource('');
@@ -336,7 +338,7 @@ export function AppliedTab({
                 <th className="py-2.5 px-4 font-semibold w-28">Track</th>
                 <th className="py-2.5 px-4 font-semibold w-28">Date</th>
                 <th className="py-2.5 px-4 font-semibold w-36">Status</th>
-                <th className="py-2.5 px-4 font-semibold w-20 text-right">Link</th>
+                <th className="py-2.5 px-4 font-semibold w-52 text-right">Destination Link</th>
                 <th className="py-2.5 px-3 font-semibold w-10 text-center" aria-label="Delete" />
               </tr>
             </thead>
@@ -380,7 +382,7 @@ export function AppliedTab({
                 </tr>
               ) : (
                 filtered.map((row) => {
-                  const href = sanitizeExternalUrl(row.url);
+                  const links = resolveRowLinks(row);
                   const badge = STATUS_BADGE_STYLES[row.status];
                   const rowTrack = normalizeTrack(row.category, row.role, row.notes || '');
                   const trackBadge = TRACK_BADGE_STYLES[rowTrack];
@@ -430,18 +432,48 @@ export function AppliedTab({
                         />
                       </td>
                       <td className="py-2 px-4 text-right whitespace-nowrap">
-                        {href ? (
-                          <a
-                            href={href}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="h-7 inline-flex items-center gap-1 px-2.5 text-[11.5px] font-medium text-[#2563EB] bg-[#EFF6FF] border border-[#BFDBFE] rounded-md hover:bg-[#2563EB] hover:text-white hover:border-[#2563EB] active:scale-[0.98] transition-all"
-                          >
-                            Open
-                            <ExternalLink className="w-2.5 h-2.5" />
-                          </a>
+                        {links.primaryUrl ? (
+                          <div className="inline-flex flex-col items-end gap-0.5">
+                            <a
+                              href={links.primaryUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title={
+                                links.isDirectCareerOnly
+                                  ? `Career page only: ${links.primaryUrl}`
+                                  : links.primaryUrl
+                              }
+                              className={`h-7 inline-flex items-center gap-1 px-2.5 text-[11.5px] font-medium border rounded-md active:scale-[0.98] transition-all ${
+                                links.isDirectCareerOnly
+                                  ? 'text-[#334155] bg-[#F8FAFC] border-[#CBD5E1] hover:bg-[#0F172A] hover:text-white hover:border-[#0F172A]'
+                                  : 'text-[#2563EB] bg-[#EFF6FF] border-[#BFDBFE] hover:bg-[#2563EB] hover:text-white hover:border-[#2563EB]'
+                              }`}
+                            >
+                              {links.isDirectCareerOnly && (
+                                <span className="text-[10px] font-semibold uppercase tracking-[0.03em] opacity-75">
+                                  Career page ·
+                                </span>
+                              )}
+                              <span className="max-w-[140px] truncate">{links.primaryLabel}</span>
+                              <ExternalLink className="w-2.5 h-2.5 shrink-0" />
+                            </a>
+                            {links.secondaryUrl && (
+                              <a
+                                href={links.secondaryUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                title={`Direct career site: ${links.secondaryUrl}`}
+                                className="inline-flex items-center gap-0.5 text-[10.5px] font-medium text-[#64748B] hover:text-[#2563EB] transition-colors pr-0.5"
+                              >
+                                {links.secondaryLabel}
+                                <ExternalLink className="w-2.5 h-2.5" />
+                              </a>
+                            )}
+                          </div>
                         ) : (
-                          <span className="text-[#CBD5E1] font-mono">—</span>
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-[#F1F5F9] border border-[#E2E8F0] text-[11px] font-mono text-[#94A3B8]">
+                            No link
+                          </span>
                         )}
                       </td>
                       <td className="py-2 px-3 text-center">

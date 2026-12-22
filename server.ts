@@ -53,10 +53,27 @@ function safeUrl(raw: unknown): string {
   if (typeof raw !== 'string') return '';
   const trimmed = raw.trim();
   if (!trimmed) return '';
+  const low = trimmed.toLowerCase();
+  if (low === 'nan' || low === 'none' || low === 'nat' || low === 'null' || low === 'undefined') return '';
   try {
     const parsed = new URL(trimmed);
-    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') return parsed.toString();
-    return '';
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return '';
+    if (!parsed.hostname || !parsed.hostname.includes('.')) return '';
+    if (parsed.hostname.toLowerCase().includes('linkedin.com')) {
+      const m = parsed.pathname.match(/\/jobs\/view\/(?:[^/?#]*-)?(\d{6,})(?:\/|$)/);
+      if (m?.[1]) return `https://www.linkedin.com/jobs/view/${m[1]}/`;
+      const qId = parsed.searchParams.get('currentJobId') || parsed.searchParams.get('jobId') || '';
+      if (/^\d{6,}$/.test(qId.trim())) return `https://www.linkedin.com/jobs/view/${qId.trim()}/`;
+    }
+    const strip = ['ref', 'refid', 'trk', 'trackingid', 'source', 'gclid', 'fbclid'];
+    const del: string[] = [];
+    parsed.searchParams.forEach((_v, k) => {
+      const kl = k.toLowerCase();
+      if (kl.startsWith('utm_') || strip.includes(kl)) del.push(k);
+    });
+    for (const k of del) parsed.searchParams.delete(k);
+    parsed.hash = '';
+    return parsed.toString();
   } catch {
     return '';
   }
@@ -163,6 +180,8 @@ const DEFAULT_SERVER_EXCLUDES = [
   'principal',
   '5+ years',
   '3+ years',
+  'security clearance',
+  'us citizens only',
 ];
 
 function parseKeywordList(raw: unknown): string[] {
@@ -229,7 +248,7 @@ app.get('/api/health', (_req, res) => {
 app.post('/api/jobs/public-search', async (req, res) => {
   const query = String(req.body?.query || '').trim();
   const greenhouseRaw = String(req.body?.greenhouseBoards || 'stripe,figma,databricks,vercel,anthropic');
-  const leverRaw = String(req.body?.leverBoards || 'scaleai,palantir,mistral');
+  const leverRaw = String(req.body?.leverBoards || 'scaleai,palantir,spotify');
   const includeKeywords = parseKeywordList(req.body?.includeKeywords);
   const excludeKeywords =
     req.body?.excludeKeywords === undefined

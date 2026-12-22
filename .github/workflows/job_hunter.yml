@@ -2,20 +2,27 @@ name: Job Hunter Feed
 
 on:
   schedule:
-    - cron: "0 */4 * * *"
+    # Run every 4 hours at :17 past the hour to avoid GitHub Actions top-of-hour queue delays
+    - cron: "17 */4 * * *"
   workflow_dispatch:
 
 permissions:
   contents: write
 
+concurrency:
+  group: job-hunter-feed
+  cancel-in-progress: false
+
 jobs:
   scrape-jobs:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Python 3.11
         uses: actions/setup-python@v5
@@ -29,6 +36,10 @@ jobs:
           pip install -r requirements.txt
 
       - name: Run background scraper (0 AI calls)
+        env:
+          PYTHONUNBUFFERED: "1"
+          INCLUDE_KEYWORDS: ${{ vars.INCLUDE_KEYWORDS || '' }}
+          EXCLUDE_KEYWORDS: ${{ vars.EXCLUDE_KEYWORDS || '' }}
         run: python scraper.py
 
       - name: Commit updated jobs.json and run_log.json
@@ -40,5 +51,6 @@ jobs:
             echo "No feed changes to commit."
           else
             git commit -m "chore(feed): update jobs.json and run_log.json [skip ci]"
+            git pull --rebase origin "${GITHUB_REF_NAME:-main}" || true
             git push
           fi

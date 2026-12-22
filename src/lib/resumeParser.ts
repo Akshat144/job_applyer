@@ -1,9 +1,4 @@
-import * as pdfjsLib from 'pdfjs-dist';
-import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
-import mammoth from 'mammoth';
 import { StudentProfile } from '../types';
-
-pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
 const SKILL_DICTIONARY = [
   'Python', 'C++', 'C', 'Java', 'JavaScript', 'TypeScript', 'Go', 'Rust', 'SQL',
@@ -30,6 +25,11 @@ const BRANCH_PATTERNS: Array<[RegExp, string]> = [
 ];
 
 async function extractPdfTextClientSide(file: File): Promise<string> {
+  const [pdfjsLib, workerMod] = await Promise.all([
+    import('pdfjs-dist'),
+    import('pdfjs-dist/build/pdf.worker.min.mjs?url'),
+  ]);
+  pdfjsLib.GlobalWorkerOptions.workerSrc = workerMod.default;
   const buffer = await file.arrayBuffer();
   const loadingTask = pdfjsLib.getDocument({ data: new Uint8Array(buffer) });
   const pdf = await loadingTask.promise;
@@ -63,6 +63,8 @@ async function extractPdfTextClientSide(file: File): Promise<string> {
 }
 
 async function extractDocxTextClientSide(file: File): Promise<string> {
+  const mammothMod = await import('mammoth');
+  const mammoth = mammothMod.default ?? mammothMod;
   const buffer = await file.arrayBuffer();
   const result = await mammoth.extractRawText({ arrayBuffer: buffer });
   return String(result.value || '').trim();

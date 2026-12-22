@@ -26,7 +26,7 @@ import {
   buildSearchLink,
   matchesKeywordList,
   normalizeTrack,
-  sanitizeExternalUrl,
+  resolveRowLinks,
 } from '../types';
 import {
   buildStudentAutofillPacket,
@@ -368,7 +368,7 @@ export function NeedsActionTab({
                 <th className="py-2.5 px-4 font-semibold">Role / Project</th>
                 <th className="py-2.5 px-4 font-semibold w-28">Track</th>
                 <th className="py-2.5 px-4 font-semibold w-32">Deadline / Posted</th>
-                <th className="py-2.5 px-4 font-semibold text-right w-[355px]">Actions</th>
+                <th className="py-2.5 px-4 font-semibold text-right w-[430px]">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#F1F5F9]">
@@ -396,7 +396,7 @@ export function NeedsActionTab({
                 </tr>
               ) : (
                 filteredRows.map((row) => {
-                  const href = sanitizeExternalUrl(row.url);
+                  const links = resolveRowLinks(row);
                   const isCopied = copiedId === row.id;
                   const badge = TRACK_BADGE_STYLES[row.normalizedTrack];
                   return (
@@ -411,7 +411,7 @@ export function NeedsActionTab({
                         {row.company}
                       </td>
                       <td
-                        className="py-2.5 px-4 text-[#334155] max-w-[320px] truncate"
+                        className="py-2.5 px-4 text-[#334155] max-w-[300px] truncate"
                         title={row.reason || row.summary}
                       >
                         {row.role}
@@ -433,17 +433,49 @@ export function NeedsActionTab({
                         {row.deadlineOrPosted || '—'}
                       </td>
                       <td className="py-2 px-4 text-right whitespace-nowrap">
-                        <div className="inline-flex items-center gap-1.5">
-                          {href && (
-                            <a
-                              href={href}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="h-7 inline-flex items-center gap-1 px-2 text-[11.5px] font-medium text-[#2563EB] bg-[#EFF6FF] border border-[#BFDBFE] rounded-md hover:bg-[#2563EB] hover:text-white hover:border-[#2563EB] active:scale-[0.98] transition-all"
-                            >
-                              Open
-                              <ExternalLink className="w-2.5 h-2.5" />
-                            </a>
+                        <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                          {links.primaryUrl ? (
+                            <div className="inline-flex items-center gap-1.5">
+                              <a
+                                href={links.primaryUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                title={
+                                  links.isDirectCareerOnly
+                                    ? `Career page only: ${links.primaryUrl}`
+                                    : links.primaryUrl
+                                }
+                                className={`h-7 inline-flex items-center gap-1 px-2 text-[11.5px] font-medium border rounded-md active:scale-[0.98] transition-all ${
+                                  links.isDirectCareerOnly
+                                    ? 'text-[#334155] bg-[#F8FAFC] border-[#CBD5E1] hover:bg-[#0F172A] hover:text-white hover:border-[#0F172A]'
+                                    : 'text-[#2563EB] bg-[#EFF6FF] border-[#BFDBFE] hover:bg-[#2563EB] hover:text-white hover:border-[#2563EB]'
+                                }`}
+                              >
+                                {links.isDirectCareerOnly && (
+                                  <span className="text-[10px] font-semibold uppercase tracking-[0.03em] opacity-75">
+                                    Career page ·
+                                  </span>
+                                )}
+                                <span className="max-w-[140px] truncate">{links.primaryLabel}</span>
+                                <ExternalLink className="w-2.5 h-2.5 shrink-0" />
+                              </a>
+                              {links.secondaryUrl && (
+                                <a
+                                  href={links.secondaryUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  title={`Direct career site: ${links.secondaryUrl}`}
+                                  className="inline-flex items-center gap-0.5 text-[11px] font-medium text-[#64748B] hover:text-[#2563EB] transition-colors"
+                                >
+                                  {links.secondaryLabel}
+                                  <ExternalLink className="w-2.5 h-2.5" />
+                                </a>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="h-7 inline-flex items-center px-2 text-[11px] font-mono text-[#94A3B8] bg-[#F1F5F9] border border-[#E2E8F0] rounded-md">
+                              No link
+                            </span>
                           )}
                           <button
                             type="button"

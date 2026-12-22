@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { Compass } from 'lucide-react';
 import {
@@ -16,14 +16,18 @@ import {
   RunLogData,
   StudentProfile,
   formatMaskedKeyLabel,
+  normalizeFingerprint,
+  normalizeOpportunityUrl,
   normalizeTrack,
   sanitizeExternalUrl,
 } from './types';
 import {
+  DismissedStore,
   buildDemoDataset,
   incrementGeminiUsage,
   loadApiKeys,
   loadApplied,
+  loadDismissedStore,
   loadFeedConfig,
   loadGeminiUsage,
   loadKeySwitches,
@@ -35,6 +39,7 @@ import {
   makeId,
   normalizeRunLog,
   parseJobsFeedPayload,
+  recordDismissedRow,
   resetGeminiUsage,
   saveApiKeys,
   saveApplied,
@@ -48,7 +53,7 @@ import {
   todayIso,
 } from './lib/localStore';
 import { extractJsonObject, runWithKeyPool } from './lib/keyPoolRunner';
-import { connectGmail, disconnectGmail } from './lib/firebase';
+import { connectGmail, describeAuthError, disconnectGmail, initAuth } from './lib/firebase';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { AppliedTab } from './components/AppliedTab';
 import { NeedsActionTab } from './components/NeedsActionTab';
@@ -106,6 +111,7 @@ function CommandCenter() {
   const [apiKeys, setApiKeys] = useState<ApiKeyEntry[]>(() => loadApiKeys());
   const [keySwitches, setKeySwitches] = useState<KeySwitchEvent[]>(() => loadKeySwitches());
   const [keywordRules, setKeywordRules] = useState<KeywordRules>(() => loadKeywordRules());
+  const [dismissedStore, setDismissedStore] = useState<DismissedStore>(() => loadDismissedStore());
 
   // Optional in-memory Gmail OAuth state (never persisted to localStorage)
   const [gmailEmail, setGmailEmail] = useState('');
@@ -120,6 +126,16 @@ function CommandCenter() {
   const [isSyncingFeed, setIsSyncingFeed] = useState(false);
   const [feedStatus, setFeedStatus] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const autoSyncedOnMountRef = useRef(false);
+
+  // Clear in-memory Gmail token automatically if Firebase session signs out
+  useEffect(() => {
+    const unsubscribe = initAuth(() => {
+      setGmailToken(null);
+      setGmailEmail('');
+    });
+    return unsubscribe;
+  }, []);
 
   const dismissToast = (id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -248,30 +264,85 @@ function CommandCenter() {
     saveKeySwitches([]);
   };
 
-  const dedupeNeeds = (existing: NeedsActionRow[], incoming: NeedsActionRow[]): { merged: NeedsActionRow[]; added: number } => {
-    const seen = new Set(
-      existing.map((r) => `${r.company.toLowerCase()}::${r.role.toLowerCase()}::${r.url.toLowerCase()}`)
-    );
+  const dedupeNeeds = (
+    existing: NeedsActionRow[],
+    incoming: NeedsActionRow[],
+    currentApplied: AppliedRow[] = appliedRows,
+    dismissed: DismissedStore = dismissedStore
+  ): { merged: NeedsActionRow[]; added: number; skippedProtected: number } => {
+    const seenIds = new Set<string>(dismissed.ids);
+    const seenFps = new Set<string>(dismissed.fingerprints);
+    const seenUrls = new Set<string>(dismissed.urls);
+
+    const register = (r: {
+      id?: string;
+      company: string;
+      role: string;
+      url?: string;
+      platformUrl?: string;
+      directUrl?: string;
+    }) => {
+      if (r.id) seenIds.add(r.id);
+      const fp = normalizeFingerprint(r.company, r.role);
+      if (fp) seenFps.add(fp);
+      const u1 = normalizeOpportunityUrl(r.platformUrl);
+      const u2 = normalizeOpportunityUrl(r.url);
+      const u3 = normalizeOpportunityUrl(r.directUrl);
+      if (u1) seenUrls.add(u1);
+      if (u2) seenUrls.add(u2);
+      if (u3) seenUrls.add(u3);
+    };
+
+    // Never duplicate existing queued rows or re-add rows already in Applied & Status
+    for (const r of existing) register(r);
+    for (const r of currentApplied) register(r);
+
     const fresh: NeedsActionRow[] = [];
+    let skippedProtected = 0;
     for (const item of incoming) {
-      const k = `${item.company.toLowerCase()}::${item.role.toLowerCase()}::${item.url.toLowerCase()}`;
-      if (!seen.has(k)) {
-        seen.add(k);
-        fresh.push(item);
+      const fp = normalizeFingerprint(item.company, item.role);
+      const pUrl = normalizeOpportunityUrl(item.platformUrl || item.url);
+      const dUrl = normalizeOpportunityUrl(item.directUrl);
+      const alreadySeen =
+        (item.id && seenIds.has(item.id)) ||
+        (fp && seenFps.has(fp)) ||
+        (pUrl && seenUrls.has(pUrl)) ||
+        (dUrl && seenUrls.has(dUrl));
+      if (alreadySeen) {
+        skippedProtected++;
+        continue;
       }
+      register(item);
+      fresh.push({
+        ...item,
+        url: pUrl || dUrl || normalizeOpportunityUrl(item.url),
+        platformUrl: item.platformUrl ? normalizeOpportunityUrl(item.platformUrl) : undefined,
+        directUrl: dUrl && dUrl !== (pUrl || item.url) ? dUrl : undefined,
+      });
     }
-    return { merged: [...fresh, ...existing], added: fresh.length };
+    return { merged: [...fresh, ...existing], added: fresh.length, skippedProtected };
   };
 
-  const dedupeApplied = (existing: AppliedRow[], incoming: AppliedRow[]): { merged: AppliedRow[]; added: number } => {
-    const seen = new Set(existing.map((r) => `${r.company.toLowerCase()}::${r.role.toLowerCase()}`));
+  const dedupeApplied = (
+    existing: AppliedRow[],
+    incoming: AppliedRow[]
+  ): { merged: AppliedRow[]; added: number } => {
+    const seenFps = new Set<string>();
+    const seenUrls = new Set<string>();
+    for (const r of existing) {
+      const fp = normalizeFingerprint(r.company, r.role);
+      if (fp) seenFps.add(fp);
+      const u = normalizeOpportunityUrl(r.platformUrl || r.url);
+      if (u) seenUrls.add(u);
+    }
     const fresh: AppliedRow[] = [];
     for (const item of incoming) {
-      const k = `${item.company.toLowerCase()}::${item.role.toLowerCase()}`;
-      if (!seen.has(k)) {
-        seen.add(k);
-        fresh.push(item);
-      }
+      const fp = normalizeFingerprint(item.company, item.role);
+      const u = normalizeOpportunityUrl(item.platformUrl || item.url);
+      if ((fp && seenFps.has(fp)) || (u && seenUrls.has(u))) continue;
+      if (fp) seenFps.add(fp);
+      if (u) seenUrls.add(u);
+      fresh.push(item);
     }
     return { merged: [...fresh, ...existing], added: fresh.length };
   };
@@ -300,6 +371,9 @@ function CommandCenter() {
       dateApplied: todayIso(),
       status: 'Applied',
       url: row.url,
+      platformUrl: row.platformUrl,
+      directUrl: row.directUrl,
+      linkStatus: row.linkStatus,
       notes: row.tailoredNote || row.reason || '',
       origin: 'manual',
     };
@@ -309,6 +383,11 @@ function CommandCenter() {
   };
 
   const handleDeleteNeeds = (id: string) => {
+    const target = needsRows.find((r) => r.id === id);
+    if (target) {
+      setDismissedStore((prev) => recordDismissedRow(prev, target));
+      notify(`Dismissed ${target.company} (won't re-appear on sync).`, 'neutral');
+    }
     persistNeeds(needsRows.filter((r) => r.id !== id));
   };
 
@@ -322,20 +401,14 @@ function CommandCenter() {
     let token = gmailToken;
     if (!token) {
       try {
-        const res = await connectGmail();
+        const res = await connectGmail(profile.email || undefined);
         token = res.accessToken;
         setGmailToken(res.accessToken);
         setGmailEmail(res.user.email || '');
       } catch (err) {
-        const code =
-          err && typeof err === 'object' && 'code' in err ? String((err as { code: unknown }).code) : '';
-        if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-          setGmailMessage('Gmail popup closed before connecting.');
-        } else if (code === 'auth/popup-blocked') {
-          setGmailMessage('Popup blocked — allow popups for this site to connect Gmail.');
-        } else {
-          setGmailMessage('Could not connect Gmail.');
-        }
+        const msg = describeAuthError(err);
+        setGmailMessage(msg);
+        notify(msg, 'error');
         return;
       }
     }
@@ -532,15 +605,25 @@ function CommandCenter() {
 
       const incoming = (Array.isArray(data.jobs) ? data.jobs : []) as NeedsActionRow[];
       const backendExcluded = Number(data.excludedCount || 0);
-      const { merged, added } = dedupeNeeds(needsRows, incoming);
+      const { merged, added, skippedProtected } = dedupeNeeds(needsRows, incoming);
       persistNeeds(merged);
 
+      const logPlatforms = Array.isArray(data.runLogPlatforms) ? data.runLogPlatforms : [];
+      const scannedSum = logPlatforms.reduce(
+        (sum: number, p: { scanned?: number }) => sum + Number(p.scanned || 0),
+        0
+      );
       persistRunLog({
         runDate: todayIso(),
         updatedAt: new Date().toISOString(),
         sourceLabel: 'Free Public JSON APIs',
-        platforms: Array.isArray(data.runLogPlatforms) ? data.runLogPlatforms : [],
+        totalScanned: scannedSum,
+        newlyAdded: added,
+        droppedExcluded: backendExcluded,
+        deduplicatedCount: skippedProtected,
+        platforms: logPlatforms,
         blockedEvents: Array.isArray(data.blockedEvents) ? data.blockedEvents : [],
+        skippedOrBlocked: Array.isArray(data.blockedEvents) ? data.blockedEvents : [],
         notes: `0 AI calls used · ${backendExcluded} blocked on backend by exclude keywords.`,
       });
 
@@ -594,9 +677,11 @@ function CommandCenter() {
   };
 
   // Background jobs.json / run_log.json Sync (0 Gemini tokens!)
-  const handleSyncFeedNow = async () => {
+  const handleSyncFeedNow = useCallback(async (opts?: { silent?: boolean }) => {
+    const silent = Boolean(opts?.silent);
+    if (!feedConfig.feedUrl.trim() && !feedConfig.runLogUrl.trim()) return;
     setIsSyncingFeed(true);
-    setFeedStatus(null);
+    if (!silent) setFeedStatus(null);
     try {
       let addedNeeds = 0;
       let addedApplied = 0;
@@ -611,15 +696,17 @@ function CommandCenter() {
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Could not fetch jobs.json feed.');
         const parsed = parseJobsFeedPayload(data);
-        if (parsed.needsAction.length) {
-          const r = dedupeNeeds(needsRows, parsed.needsAction);
-          persistNeeds(r.merged);
-          addedNeeds = r.added;
-        }
+        let nextApplied = appliedRows;
         if (parsed.applied.length) {
           const r = dedupeApplied(appliedRows, parsed.applied);
+          nextApplied = r.merged;
           persistApplied(r.merged);
           addedApplied = r.added;
+        }
+        if (parsed.needsAction.length) {
+          const r = dedupeNeeds(needsRows, parsed.needsAction, nextApplied, dismissedStore);
+          persistNeeds(r.merged);
+          addedNeeds = r.added;
         }
         if (parsed.runLog) {
           persistRunLog(parsed.runLog);
@@ -643,15 +730,38 @@ function CommandCenter() {
       setFeedStatus(
         `Feed synced (0 Gemini tokens): +${addedNeeds} Needs Action, +${addedApplied} Applied${importedLog ? ', Run Log updated' : ''}.`
       );
-      notify(`Feed synced: +${addedNeeds} queued, +${addedApplied} applied.`, 'success');
+      if (!silent || addedNeeds > 0 || addedApplied > 0) {
+        notify(`Feed synced: +${addedNeeds} queued, +${addedApplied} applied.`, 'success');
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Feed sync failed.';
       setFeedStatus(msg);
-      notify(msg, 'error');
+      if (!silent) notify(msg, 'error');
     } finally {
       setIsSyncingFeed(false);
     }
-  };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [feedConfig, appliedRows, needsRows, dismissedStore]);
+
+  // Automatic feed sync on load (if stale > 5 min) and every 4 hours while open
+  useEffect(() => {
+    const hasFeed = Boolean(feedConfig.feedUrl.trim() || feedConfig.runLogUrl.trim());
+    if (!hasFeed) return;
+
+    const lastMs = feedConfig.lastSyncedAt ? new Date(feedConfig.lastSyncedAt).getTime() : 0;
+    const isStale = !lastMs || Number.isNaN(lastMs) || Date.now() - lastMs > 5 * 60 * 1000;
+
+    if (!autoSyncedOnMountRef.current && isStale) {
+      autoSyncedOnMountRef.current = true;
+      void handleSyncFeedNow({ silent: true });
+    }
+
+    const FOUR_HOURS_MS = 4 * 60 * 60 * 1000;
+    const interval = window.setInterval(() => {
+      void handleSyncFeedNow({ silent: true });
+    }, FOUR_HOURS_MS);
+    return () => window.clearInterval(interval);
+  }, [feedConfig.feedUrl, feedConfig.runLogUrl, feedConfig.lastSyncedAt, handleSyncFeedNow]);
 
   const handleImportJsonFile = async (file: File) => {
     setFeedStatus(null);
@@ -661,15 +771,17 @@ function CommandCenter() {
       const parsed = parseJobsFeedPayload(raw);
       let addedNeeds = 0;
       let addedApplied = 0;
-      if (parsed.needsAction.length) {
-        const r = dedupeNeeds(needsRows, parsed.needsAction);
-        persistNeeds(r.merged);
-        addedNeeds = r.added;
-      }
+      let nextApplied = appliedRows;
       if (parsed.applied.length) {
         const r = dedupeApplied(appliedRows, parsed.applied);
+        nextApplied = r.merged;
         persistApplied(r.merged);
         addedApplied = r.added;
+      }
+      if (parsed.needsAction.length) {
+        const r = dedupeNeeds(needsRows, parsed.needsAction, nextApplied, dismissedStore);
+        persistNeeds(r.merged);
+        addedNeeds = r.added;
       }
       if (parsed.runLog) {
         persistRunLog({ ...parsed.runLog, sourceLabel: file.name });

@@ -67,10 +67,21 @@ export function RunLogTab({
   const [copiedDigest, setCopiedDigest] = useState(false);
 
   const platforms = runLog?.platforms ?? [];
-  const totalScanned = platforms.reduce((s, p) => s + (p.scanned || 0), 0);
+  const totalScanned =
+    runLog?.totalScanned ?? platforms.reduce((s, p) => s + (p.scanned || 0), 0);
+  const newlyAddedCount = runLog?.newlyAdded ?? 0;
+  const droppedBrokenCount = runLog?.droppedBroken ?? 0;
+  const droppedClosedCount = runLog?.droppedClosed ?? 0;
+  const droppedExcludedCount = runLog?.droppedExcluded ?? 0;
+  const deduplicatedCount = runLog?.deduplicatedCount ?? 0;
+  const blockedAntiBotCount = runLog?.blockedByAntiBot ?? 0;
+  const skippedOrBlockedList =
+    runLog?.skippedOrBlocked?.length
+      ? runLog.skippedOrBlocked
+      : runLog?.blockedEvents ?? [];
   const totalAutoSubmitted = platforms.reduce((s, p) => s + (p.autoSubmitted || 0), 0);
   const totalNeedsAction = platforms.reduce((s, p) => s + (p.needsAction || 0), 0);
-  const totalSkipped = platforms.reduce((s, p) => s + (p.skipped || 0), 0);
+  const totalSkipped = runLog?.totalSkipped ?? platforms.reduce((s, p) => s + (p.skipped || 0), 0);
   const poolCallsToday = apiKeys.reduce((s, k) => s + (k.requestsToday || 0), 0);
   const activeKeysCount = apiKeys.filter((k) => k.enabled && k.status === 'active').length;
   const coolingKeysCount = apiKeys.filter((k) => k.enabled && k.status === 'cooldown').length;
@@ -97,6 +108,12 @@ export function RunLogTab({
       `ApplyDesk End-of-Day Digest (${date})`,
       `------------------------------------`,
       `Total scanned: ${totalScanned}`,
+      `Newly added: ${newlyAddedCount}`,
+      `Dropped (broken/404): ${droppedBrokenCount}`,
+      `Dropped (closed/expired): ${droppedClosedCount}`,
+      `Dropped (exclude keywords): ${droppedExcludedCount}`,
+      `Deduplicated: ${deduplicatedCount}`,
+      `Blocked by anti-bot (403/429/999): ${blockedAntiBotCount}`,
       `Auto-submitted: ${totalAutoSubmitted}`,
       `Needs action (log): ${totalNeedsAction} | Active queue: ${needsActionCount}`,
       `Applied & Status total: ${appliedCount}`,
@@ -152,37 +169,78 @@ export function RunLogTab({
   const lastScanRaw = runLog?.updatedAt || runLog?.runDate || '';
   const lastScanFormatted = lastScanRaw ? formatLocalDateTime(lastScanRaw) : 'No scan recorded yet';
   const lastManualSyncFormatted = lastSyncedAt ? formatLocalDateTime(lastSyncedAt) : 'Not synced yet';
+  const lastScanAgeText = (() => {
+    if (!lastScanRaw) return '';
+    const utcNorm = lastScanRaw.match(/^(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2})(?::(\d{2}))?\s*UTC$/i);
+    const ts = new Date(utcNorm ? `${utcNorm[1]}T${utcNorm[2]}:${utcNorm[3] || '00'}Z` : lastScanRaw).getTime();
+    if (Number.isNaN(ts)) return '';
+    const mins = Math.max(0, Math.floor((Date.now() - ts) / 60000));
+    if (mins < 2) return 'just now';
+    if (mins < 60) return `${mins}m ago`;
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 48) return `${hrs}h ago`;
+    return `${Math.floor(hrs / 24)}d ago`;
+  })();
 
   return (
     <div className="space-y-4">
-      {/* Prominent Last Scan Date & Time Row */}
-      <div className="bg-white border border-[#BFDBFE] rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-[0_1px_3px_rgba(37,99,235,0.06)]">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-8 h-8 rounded-lg bg-[#EFF6FF] border border-[#BFDBFE] flex items-center justify-center text-[#2563EB] shrink-0">
-            <Clock className="w-4 h-4" />
-          </div>
-          <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 min-w-0">
-            <span className="text-[11px] uppercase tracking-[0.06em] font-semibold text-[#2563EB]">
-              Last Scan
-            </span>
-            <span className="font-mono text-[13.5px] font-semibold text-[#0F172A] tabular-nums">
-              {lastScanFormatted}
-            </span>
-            {runLog?.sourceLabel && (
-              <span className="text-[11.5px] text-[#64748B] truncate">
-                · {runLog.sourceLabel}
+      {/* Prominent Last Scan Date & Time + Full Verification Counts */}
+      <div className="bg-white border border-[#BFDBFE] rounded-xl overflow-hidden shadow-[0_1px_3px_rgba(37,99,235,0.06)]">
+        <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-8 h-8 rounded-lg bg-[#EFF6FF] border border-[#BFDBFE] flex items-center justify-center text-[#2563EB] shrink-0">
+              <Clock className="w-4 h-4" />
+            </div>
+            <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 min-w-0">
+              <span className="text-[11px] uppercase tracking-[0.06em] font-semibold text-[#2563EB]">
+                Last Scan
               </span>
-            )}
+              <span className="font-mono text-[13.5px] font-semibold text-[#0F172A] tabular-nums">
+                {lastScanFormatted}
+              </span>
+              {lastScanAgeText && (
+                <span className="px-1.5 py-0.5 rounded bg-[#EFF6FF] border border-[#BFDBFE] font-mono text-[10.5px] font-semibold text-[#1D4ED8] tabular-nums">
+                  {lastScanAgeText}
+                </span>
+              )}
+              {runLog?.sourceLabel && (
+                <span className="text-[11.5px] text-[#64748B] truncate">
+                  · {runLog.sourceLabel}
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 text-[11.5px] font-mono tabular-nums">
+            <span className="text-[#64748B] uppercase tracking-[0.05em] text-[10.5px] font-sans font-semibold">
+              Last Manual Sync
+            </span>
+            <span className="px-2 py-0.5 rounded-md bg-[#F1F5F9] border border-[#E2E8F0] text-[#334155] font-medium">
+              {lastManualSyncFormatted}
+            </span>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 text-[11.5px] font-mono tabular-nums">
-          <span className="text-[#64748B] uppercase tracking-[0.05em] text-[10.5px] font-sans font-semibold">
-            Last Manual Sync
-          </span>
-          <span className="px-2 py-0.5 rounded-md bg-[#F1F5F9] border border-[#E2E8F0] text-[#334155] font-medium">
-            {lastManualSyncFormatted}
-          </span>
+        {/* 7-Metric Scan Verification Strip */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 border-t border-[#E2E8F0] bg-[#F8FAFC]/70 divide-x divide-y lg:divide-y-0 divide-[#E2E8F0]">
+          {[
+            { label: 'Scanned', value: totalScanned, tone: 'text-[#0F172A]' },
+            { label: 'Newly Added', value: newlyAddedCount, tone: 'text-[#047857]' },
+            { label: 'Broken / 404', value: droppedBrokenCount, tone: 'text-[#BE123C]' },
+            { label: 'Closed / Expired', value: droppedClosedCount, tone: 'text-[#B45309]' },
+            { label: 'Exclude Filter', value: droppedExcludedCount, tone: 'text-[#6D28D9]' },
+            { label: 'Deduplicated', value: deduplicatedCount, tone: 'text-[#2563EB]' },
+            { label: 'Anti-bot (403/429/999)', value: blockedAntiBotCount, tone: 'text-[#D97706]' },
+          ].map((stat) => (
+            <div key={stat.label} className="px-3.5 py-2.5 flex flex-col gap-0.5 min-w-0">
+              <span className="text-[10px] font-semibold uppercase tracking-[0.04em] text-[#64748B] truncate" title={stat.label}>
+                {stat.label}
+              </span>
+              <span className={`font-mono text-[16px] font-bold tabular-nums leading-tight ${stat.tone}`}>
+                {stat.value}
+              </span>
+            </div>
+          ))}
         </div>
       </div>
 
@@ -438,22 +496,28 @@ export function RunLogTab({
 
       {/* Blocked / Skipped Sites Log */}
       <div className="bg-white border border-[#E2E8F0] rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-        <div className="px-4 py-2.5 border-b border-[#E2E8F0] bg-[#F8FAFC]/60 text-[11px] font-semibold uppercase tracking-[0.05em] text-[#475569]">
-          Skipped / Blocked Sites (429 Rate Limits, CAPTCHAs, Login Walls)
+        <div className="px-4 py-2.5 border-b border-[#E2E8F0] bg-[#F8FAFC]/60 text-[11px] font-semibold uppercase tracking-[0.05em] text-[#475569] flex items-center justify-between gap-2">
+          <span>Skipped / Blocked Sites (403 / 429 / 999 Anti-bot, CAPTCHAs, Login Walls)</span>
+          <span className="font-mono text-[#64748B] tabular-nums">{skippedOrBlockedList.length}</span>
         </div>
-        {!runLog?.blockedEvents?.length ? (
+        {skippedOrBlockedList.length === 0 ? (
           <div className="px-4 py-7 text-center text-[12.5px] text-[#64748B]">
             No blocked or skipped sites logged.
           </div>
         ) : (
-          <ul className="divide-y divide-[#F1F5F9] font-mono text-[12px]">
-            {runLog.blockedEvents.map((ev, i) => (
+          <ul className="divide-y divide-[#F1F5F9] font-mono text-[12px] max-h-80 overflow-y-auto">
+            {skippedOrBlockedList.map((ev, i) => (
               <li
                 key={`${ev.site}-${i}`}
-                className="px-4 py-2.5 flex flex-wrap items-center gap-3 hover:bg-[#F8FAFC] transition-colors"
+                className="px-4 py-2.5 flex flex-wrap items-center gap-2.5 hover:bg-[#F8FAFC] transition-colors"
               >
                 <span className="text-[#64748B] tabular-nums shrink-0">{ev.timestamp}</span>
                 <span className="text-[#0F172A] font-semibold">{ev.site}</span>
+                {typeof ev.statusCode === 'number' && ev.statusCode > 0 && (
+                  <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#FFFBEB] border border-[#FDE68A] text-[10.5px] font-semibold text-[#B45309] tabular-nums">
+                    {ev.statusCode}
+                  </span>
+                )}
                 <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#FFF1F2] border border-[#FECDD3] text-[11px] font-medium text-[#BE123C]">
                   {ev.reason}
                 </span>

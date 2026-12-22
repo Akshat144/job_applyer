@@ -910,7 +910,7 @@ export function ProfileFeedTab({
                       onChange={(e) =>
                         onSaveFeedConfig({ ...feedConfig, leverBoards: e.target.value })
                       }
-                      placeholder="scaleai,palantir,mistral"
+                      placeholder="scaleai,palantir,spotify"
                       className={`${INPUT_CLASS} text-[12px] bg-white`}
                     />
                   </div>

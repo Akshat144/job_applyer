@@ -12,6 +12,9 @@ import {
   PlatformLink,
   RunLogData,
   StudentProfile,
+  getKnownPlatformLabel,
+  normalizeFingerprint,
+  normalizeOpportunityUrl,
   normalizeTrack,
 } from '../types';
 
@@ -26,6 +29,7 @@ const KEYS = {
   apiKeys: 'applydesk_v2_api_keys',
   keySwitches: 'applydesk_v2_key_switches',
   keywordRules: 'applydesk_v2_keyword_rules',
+  dismissedIds: 'applydesk_v2_dismissed_ids',
 };
 
 function readJson<T>(key: string, fallback: T): T {
@@ -104,6 +108,52 @@ export function saveNeedsAction(rows: NeedsActionRow[]): void {
   writeJson(KEYS.needsAction, rows);
 }
 
+// Dismissed Needs Action entries (prevents fresh syncs from re-adding dismissed rows)
+export interface DismissedStore {
+  ids: string[];
+  fingerprints: string[];
+  urls: string[];
+}
+
+export function loadDismissedStore(): DismissedStore {
+  const raw = readJson<Partial<DismissedStore> | string[] | null>(KEYS.dismissedIds, null);
+  if (!raw) return { ids: [], fingerprints: [], urls: [] };
+  if (Array.isArray(raw)) {
+    return { ids: raw.filter((x) => typeof x === 'string'), fingerprints: [], urls: [] };
+  }
+  return {
+    ids: Array.isArray(raw.ids) ? raw.ids.map(String) : [],
+    fingerprints: Array.isArray(raw.fingerprints) ? raw.fingerprints.map(String) : [],
+    urls: Array.isArray(raw.urls) ? raw.urls.map(String) : [],
+  };
+}
+
+export function saveDismissedStore(store: DismissedStore): void {
+  writeJson(KEYS.dismissedIds, {
+    ids: store.ids.slice(0, 2000),
+    fingerprints: store.fingerprints.slice(0, 2000),
+    urls: store.urls.slice(0, 2000),
+  });
+}
+
+export function recordDismissedRow(
+  store: DismissedStore,
+  row: Pick<NeedsActionRow, 'id' | 'company' | 'role' | 'url' | 'platformUrl' | 'directUrl'>
+): DismissedStore {
+  const fp = normalizeFingerprint(row.company, row.role);
+  const normUrl = normalizeOpportunityUrl(row.platformUrl || row.url || row.directUrl);
+  const ids = row.id && !store.ids.includes(row.id) ? [row.id, ...store.ids] : store.ids;
+  const fingerprints = fp && !store.fingerprints.includes(fp) ? [fp, ...store.fingerprints] : store.fingerprints;
+  const urls = normUrl && !store.urls.includes(normUrl) ? [normUrl, ...store.urls] : store.urls;
+  const next: DismissedStore = {
+    ids: ids.slice(0, 2000),
+    fingerprints: fingerprints.slice(0, 2000),
+    urls: urls.slice(0, 2000),
+  };
+  saveDismissedStore(next);
+  return next;
+}
+
 // Include / Exclude Keyword Rules
 export function loadKeywordRules(): KeywordRules {
   const saved = readJson<Partial<KeywordRules> | null>(KEYS.keywordRules, null);
@@ -147,7 +197,7 @@ export function loadFeedConfig(): FeedConfig {
     feedUrl: '',
     runLogUrl: '',
     greenhouseBoards: 'stripe,figma,databricks,vercel,anthropic',
-    leverBoards: 'scaleai,palantir,mistral',
+    leverBoards: 'scaleai,palantir,spotify',
     lastSyncedAt: '',
   });
 }
@@ -278,7 +328,28 @@ export function parseJobsFeedPayload(raw: unknown): {
     const role = String(item.role || item.title || item.project || '').trim();
     if (!company && !role) return;
     const source = String(item.source || item.platform || 'Feed').trim();
-    const url = String(item.url || item.link || item.apply_url || '').trim();
+    const rawPlatform = normalizeOpportunityUrl(item.platform_url || item.platformUrl || item.job_url);
+    const rawDirect = normalizeOpportunityUrl(item.direct_url || item.directUrl || item.job_url_direct);
+    const rawLegacy = normalizeOpportunityUrl(item.url || item.link || item.apply_url);
+
+    let platformUrl = rawPlatform;
+    let directUrl = rawDirect;
+    if (!platformUrl && rawLegacy) {
+      if (getKnownPlatformLabel(rawLegacy)) {
+        platformUrl = rawLegacy;
+      } else if (!directUrl) {
+        directUrl = rawLegacy;
+      }
+    }
+    const url = platformUrl || directUrl || rawLegacy;
+    const distinctDirect = directUrl && directUrl !== platformUrl ? directUrl : undefined;
+    const linkStatusRaw = String(item.link_status || item.linkStatus || '').trim().toLowerCase();
+    const linkStatus =
+      linkStatusRaw === 'unverified_antibot'
+        ? ('unverified_antibot' as const)
+        : linkStatusRaw === 'verified'
+          ? ('verified' as const)
+          : undefined;
     const statusRaw = String(item.status || item.bucket || '').trim().toLowerCase();
 
     if (
@@ -300,6 +371,9 @@ export function parseJobsFeedPayload(raw: unknown): {
         dateApplied: String(item.dateApplied || item.date_applied || item.date || todayIso()).slice(0, 10),
         status: toStatus(statusRaw),
         url,
+        platformUrl: platformUrl || undefined,
+        directUrl: distinctDirect,
+        linkStatus,
         notes: String(item.notes || item.reason || '').slice(0, 300),
         origin: 'auto',
       });
@@ -315,6 +389,9 @@ export function parseJobsFeedPayload(raw: unknown): {
           item.deadlineOrPosted || item.deadline || item.posted || item.date || ''
         ).slice(0, 40),
         url,
+        platformUrl: platformUrl || undefined,
+        directUrl: distinctDirect,
+        linkStatus,
         reason: String(item.reason || item.blocker || '').slice(0, 160),
         summary,
       });
@@ -369,11 +446,39 @@ export function normalizeRunLog(raw: unknown, sourceLabel = 'Imported JSON'): Ru
       : Array.isArray(obj.skipped_sites)
         ? obj.skipped_sites
         : [];
+  const rawSkippedOrBlocked = Array.isArray(obj.skipped_or_blocked)
+    ? obj.skipped_or_blocked
+    : Array.isArray(obj.skippedOrBlocked)
+      ? obj.skippedOrBlocked
+      : rawBlocked;
+
+  const mapEvent = (b: unknown) => {
+    const rec = typeof b === 'string' ? { site: b, reason: 'Blocked / skipped' } : (b as Record<string, unknown>);
+    return {
+      timestamp: String(rec.timestamp || rec.time || obj.runDate || todayIso()),
+      site: String(rec.site || rec.platform || rec.url || 'Unknown'),
+      url: typeof rec.url === 'string' ? rec.url : undefined,
+      statusCode: typeof rec.statusCode === 'number' ? rec.statusCode : undefined,
+      reason: String(rec.reason || rec.error || 'Skipped'),
+    };
+  };
+
+  const numOrUndef = (v: unknown): number | undefined =>
+    typeof v === 'number' && Number.isFinite(v) ? v : undefined;
 
   return {
     runDate: String(obj.runDate || obj.run_date || obj.date || todayIso()).slice(0, 32),
     updatedAt: String(obj.updatedAt || obj.updated_at || obj.timestamp || '').slice(0, 40) || undefined,
     sourceLabel: String(obj.sourceLabel || sourceLabel),
+    newlyAdded: numOrUndef(obj.newlyAdded),
+    totalScanned: numOrUndef(obj.totalScanned),
+    totalStored: numOrUndef(obj.totalStored),
+    totalSkipped: numOrUndef(obj.totalSkipped),
+    droppedBroken: numOrUndef(obj.droppedBroken),
+    droppedClosed: numOrUndef(obj.droppedClosed),
+    droppedExcluded: numOrUndef(obj.droppedExcluded ?? obj.excludedCount),
+    deduplicatedCount: numOrUndef(obj.deduplicatedCount),
+    blockedByAntiBot: numOrUndef(obj.blockedByAntiBot),
     platforms: rawPlats.map((p) => {
       const rec = p as Record<string, unknown>;
       return {
@@ -385,14 +490,8 @@ export function normalizeRunLog(raw: unknown, sourceLabel = 'Imported JSON'): Ru
         notes: String(rec.notes || ''),
       };
     }),
-    blockedEvents: rawBlocked.map((b) => {
-      const rec = typeof b === 'string' ? { site: b, reason: 'Blocked / skipped' } : (b as Record<string, unknown>);
-      return {
-        timestamp: String(rec.timestamp || rec.time || obj.runDate || todayIso()),
-        site: String(rec.site || rec.platform || rec.url || 'Unknown'),
-        reason: String(rec.reason || rec.error || 'Skipped'),
-      };
-    }),
+    blockedEvents: rawBlocked.map(mapEvent),
+    skippedOrBlocked: rawSkippedOrBlocked.map(mapEvent),
     notes: String(obj.notes || ''),
   };
 }

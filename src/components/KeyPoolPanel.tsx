@@ -142,9 +142,7 @@ export function KeyPoolPanel({
       <div className="p-3.5 border-b border-[#E2E8F0]">
         <form
           onSubmit={handleAdd}
-          className={`p-3.5 rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] grid grid-cols-1 ${
-            compact ? 'sm:grid-cols-12' : 'sm:grid-cols-12'
-          } gap-2.5 items-end transition-colors focus-within:border-[#2563EB] focus-within:bg-[#EFF6FF]/35`}
+          className={`${compact ? 'p-3' : 'p-3.5'} rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end transition-colors focus-within:border-[#2563EB] focus-within:bg-[#EFF6FF]/35`}
         >
           <div className="sm:col-span-2">
             <label className="block text-[11px] font-semibold text-[#475569] mb-1">
