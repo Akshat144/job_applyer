@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import express from 'express';
+import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI } from '@google/genai';
@@ -210,13 +211,23 @@ function matchesQuery(text: string, tokens: string[]): boolean {
   return tokens.some((tok) => hay.includes(tok));
 }
 
-async function fetchJsonWithTimeout(url: string, timeoutMs = 8000): Promise<{ ok: boolean; status: number; data: any }> {
+async function fetchJsonWithTimeout(
+  url: string,
+  timeoutMs = 8000,
+  noCache = false
+): Promise<{ ok: boolean; status: number; data: any }> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
+    const headers: Record<string, string> = { 'User-Agent': 'ApplyDesk-Personal/2.0' };
+    if (noCache) {
+      headers['Cache-Control'] = 'no-cache, no-store';
+      headers['Pragma'] = 'no-cache';
+    }
     const res = await fetch(url, {
       signal: controller.signal,
-      headers: { 'User-Agent': 'ApplyDesk-Personal/2.0' },
+      headers,
+      ...(noCache ? { cache: 'no-store' as const } : {}),
     });
     if (!res.ok) return { ok: false, status: res.status, data: null };
     const data = await res.json();
@@ -560,7 +571,7 @@ app.post('/api/jobs/feed-proxy', async (req, res) => {
       targetUrl = url;
     }
   }
-  const result = await fetchJsonWithTimeout(targetUrl, 10000);
+  const result = await fetchJsonWithTimeout(targetUrl, 10000, bustCache);
   if (!result.ok || result.data === null) {
     res.status(502).json({
       error: result.status
@@ -571,6 +582,79 @@ app.post('/api/jobs/feed-proxy', async (req, res) => {
   }
   res.setHeader('Cache-Control', 'no-store');
   res.json(result.data);
+});
+
+// 2b. Default shared feed for any visitor (even signed out / no resume / empty localStorage).
+// Reads DEFAULT_JOBS_FEED_URL from server env if set, otherwise falls back to committed jobs.json / run_log.json / gmail_updates.json.
+function readLocalJsonFile(fileName: string): unknown | null {
+  try {
+    const filePath = path.resolve(__dirname, fileName);
+    if (!fs.existsSync(filePath)) return null;
+    const raw = fs.readFileSync(filePath, 'utf8');
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+app.get('/api/jobs/default-feed', async (_req, res) => {
+  const configuredFeedUrl = String(process.env.DEFAULT_JOBS_FEED_URL || '').trim();
+  const configuredRunLogUrl = String(process.env.DEFAULT_RUN_LOG_URL || '').trim();
+  res.setHeader('Cache-Control', 'no-store');
+
+  if (configuredFeedUrl && isPublicHttpsUrl(configuredFeedUrl)) {
+    const addBust = (u: string) => {
+      try {
+        const parsed = new URL(u);
+        parsed.searchParams.set('_ts', String(Date.now()));
+        return parsed.toString();
+      } catch {
+        return u;
+      }
+    };
+    const deriveSibling = (base: string, file: string) => {
+      const next = base.replace(/[^/?#]+(?=[?#]|$)/, file);
+      return next && next !== base ? next : '';
+    };
+    const runLogUrl = configuredRunLogUrl && isPublicHttpsUrl(configuredRunLogUrl)
+      ? configuredRunLogUrl
+      : deriveSibling(configuredFeedUrl, 'run_log.json');
+    const gmailUrl = deriveSibling(configuredFeedUrl, 'gmail_updates.json');
+
+    const [jobsRes, logRes, gmailRes] = await Promise.all([
+      fetchJsonWithTimeout(addBust(configuredFeedUrl), 10000, true),
+      runLogUrl ? fetchJsonWithTimeout(addBust(runLogUrl), 10000, true) : Promise.resolve({ ok: false, status: 0, data: null }),
+      gmailUrl ? fetchJsonWithTimeout(addBust(gmailUrl), 10000, true) : Promise.resolve({ ok: false, status: 0, data: null }),
+    ]);
+
+    if (jobsRes.ok && jobsRes.data !== null) {
+      res.json({
+        source: 'github',
+        feedUrl: configuredFeedUrl,
+        runLogUrl,
+        jobs: jobsRes.data,
+        runLog: logRes.ok ? logRes.data : readLocalJsonFile('run_log.json'),
+        gmailUpdates: gmailRes.ok ? gmailRes.data : readLocalJsonFile('gmail_updates.json'),
+      });
+      return;
+    }
+  }
+
+  const jobs = readLocalJsonFile('jobs.json');
+  const runLog = readLocalJsonFile('run_log.json');
+  const gmailUpdates = readLocalJsonFile('gmail_updates.json');
+  if (!jobs && !runLog) {
+    res.status(404).json({ error: 'No default feed files found in repository yet.' });
+    return;
+  }
+  res.json({
+    source: 'repo',
+    feedUrl: '',
+    runLogUrl: '',
+    jobs,
+    runLog,
+    gmailUpdates,
+  });
 });
 
 // 3. Explicit manual-only Gemini Search grounding (never auto-called)

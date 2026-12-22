@@ -7,7 +7,7 @@ import {
   Download,
   FileJson,
   FileText,
-  KeyRound,
+  Globe,
   Loader2,
   Plus,
   RefreshCw,
@@ -19,8 +19,6 @@ import {
   X,
 } from 'lucide-react';
 import {
-  ApiKeyEntry,
-  ApiProvider,
   DEFAULT_EXCLUDE_KEYWORDS,
   FeedConfig,
   KeywordRules,
@@ -30,14 +28,12 @@ import {
   sanitizeExternalUrl,
 } from '../types';
 import { parseResumeFileLocally } from '../lib/resumeParser';
-import { KeyPoolPanel } from './KeyPoolPanel';
 
 interface ProfileFeedTabProps {
   profile: StudentProfile;
   platforms: PlatformLink[];
   feedConfig: FeedConfig;
   keywordRules: KeywordRules;
-  apiKeys: ApiKeyEntry[];
   isSyncingFeed: boolean;
   feedStatus: string | null;
   onSaveProfile: (next: StudentProfile) => void;
@@ -48,15 +44,10 @@ interface ProfileFeedTabProps {
   onSyncFeedNow: () => Promise<void>;
   onImportJsonFile: (file: File) => Promise<void>;
   onLoadDemo: () => void;
-  onAddKey: (provider: ApiProvider, secret: string, label: string, model: string) => void;
-  onToggleKey: (id: string) => void;
-  onResetKey: (id: string) => void;
-  onDeleteKey: (id: string) => void;
-  onExpireCooldowns: () => void;
   onNotify?: (message: string, tone?: 'success' | 'warning' | 'error' | 'neutral') => void;
 }
 
-type SubTabKey = 'profile' | 'feed' | 'keys';
+type SubTabKey = 'profile' | 'feed' | 'platforms';
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 
@@ -259,7 +250,6 @@ export function ProfileFeedTab({
   platforms,
   feedConfig,
   keywordRules,
-  apiKeys,
   isSyncingFeed,
   feedStatus,
   onSaveProfile,
@@ -270,11 +260,6 @@ export function ProfileFeedTab({
   onSyncFeedNow,
   onImportJsonFile,
   onLoadDemo,
-  onAddKey,
-  onToggleKey,
-  onResetKey,
-  onDeleteKey,
-  onExpireCooldowns,
   onNotify,
 }: ProfileFeedTabProps) {
   const resumeInputRef = useRef<HTMLInputElement>(null);
@@ -282,7 +267,7 @@ export function ProfileFeedTab({
 
   const [subTab, setSubTab] = useState<SubTabKey>('profile');
   const [showResumeText, setShowResumeText] = useState(false);
-  const [showCustomPlatforms, setShowCustomPlatforms] = useState(false);
+  const [showCustomPlatforms, setShowCustomPlatforms] = useState(true);
   const [showAtsSlugs, setShowAtsSlugs] = useState(false);
 
   const [parsing, setParsing] = useState(false);
@@ -399,10 +384,10 @@ export function ProfileFeedTab({
       meta: `${keywordRules.exclude.length} excl`,
     },
     {
-      key: 'keys',
-      label: 'API Keys & Platforms',
-      icon: <KeyRound className="w-3.5 h-3.5" />,
-      meta: `${apiKeys.filter((k) => k.enabled).length} keys`,
+      key: 'platforms',
+      label: 'Platforms & Boards',
+      icon: <Globe className="w-3.5 h-3.5" />,
+      meta: `${platforms.length}`,
     },
   ];
 
@@ -663,7 +648,7 @@ export function ProfileFeedTab({
                     Background jobs.json Feed
                   </h2>
                   <p className="text-[12px] text-[#64748B]">
-                    Raw GitHub JSON updated by GitHub Actions, or local JSON upload.
+                    Updated automatically by GitHub Actions. Leave blank to use the built-in shared GitHub/repo feed so any visitor sees all curated jobs and hackathons immediately.
                   </p>
                 </div>
 
@@ -698,7 +683,7 @@ export function ProfileFeedTab({
                 <div className="flex flex-wrap items-center gap-2 pt-0.5">
                   <button
                     type="button"
-                    disabled={isSyncingFeed || (!feedConfig.feedUrl.trim() && !feedConfig.runLogUrl.trim())}
+                    disabled={isSyncingFeed}
                     onClick={() => void onSyncFeedNow()}
                     className="h-9 inline-flex items-center gap-1.5 px-3.5 text-[12.5px] font-semibold text-white bg-[#2563EB] rounded-lg shadow-[0_1px_3px_rgba(37,99,235,0.3)] hover:bg-[#1D4ED8] disabled:opacity-45 active:scale-[0.98] transition-all cursor-pointer"
                   >
@@ -798,18 +783,9 @@ export function ProfileFeedTab({
             </div>
           )}
 
-          {/* SUB-TAB 3: API KEYS & PLATFORMS */}
-          {subTab === 'keys' && (
+          {/* SUB-TAB 3: PLATFORMS & BOARDS */}
+          {subTab === 'platforms' && (
             <div className="space-y-4">
-              <KeyPoolPanel
-                apiKeys={apiKeys}
-                onAddKey={onAddKey}
-                onToggleKey={onToggleKey}
-                onResetKey={onResetKey}
-                onDeleteKey={onDeleteKey}
-                onExpireCooldowns={onExpireCooldowns}
-              />
-
               <AccordionSection
                 title="Custom Platform Links"
                 subtitle="Saved job boards and quick-open links (Internshala, Unstop, YC, gov portals, etc.)"
@@ -882,7 +858,7 @@ export function ProfileFeedTab({
 
               <AccordionSection
                 title="Free Public API Board Slugs (Greenhouse / Lever)"
-                subtitle="Public JSON boards queried by “Search Free APIs” in Needs Action"
+                subtitle="Public JSON boards synced for engineering internships and jobs"
                 countLabel="ATS"
                 open={showAtsSlugs}
                 onToggle={() => setShowAtsSlugs((v) => !v)}

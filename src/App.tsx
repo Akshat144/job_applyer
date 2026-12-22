@@ -2,22 +2,17 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { Compass, Download } from 'lucide-react';
 import {
-  ApiKeyEntry,
-  ApiProvider,
   AppStatus,
   AppliedRow,
   FeedConfig,
   GeminiUsageDaily,
-  KeySwitchEvent,
   KeywordRules,
   NeedsActionRow,
-  PROVIDER_META,
   PlatformLink,
   RunLogData,
   StudentProfile,
   extractLocation,
   formatLocalDateTime,
-  formatMaskedKeyLabel,
   normalizeFingerprint,
   normalizeOpportunityUrl,
   normalizeTrack,
@@ -28,12 +23,10 @@ import {
   DismissedStore,
   buildDemoDataset,
   incrementGeminiUsage,
-  loadApiKeys,
   loadApplied,
   loadDismissedStore,
   loadFeedConfig,
   loadGeminiUsage,
-  loadKeySwitches,
   loadKeywordRules,
   loadNeedsAction,
   loadPlatforms,
@@ -44,12 +37,10 @@ import {
   parseJobsFeedPayload,
   recordDismissedRow,
   resetGeminiUsage,
-  saveApiKeys,
   saveApplied,
   saveDismissedStore,
   saveFeedConfig,
   saveGeminiUsage,
-  saveKeySwitches,
   saveKeywordRules,
   saveNeedsAction,
   savePlatforms,
@@ -57,7 +48,6 @@ import {
   saveRunLog,
   todayIso,
 } from './lib/localStore';
-import { extractJsonObject, runWithKeyPool } from './lib/keyPoolRunner';
 import { downloadChromeExtensionZip } from './lib/autofillExtension';
 import {
   connectGmail,
@@ -88,6 +78,11 @@ import { NeedsActionTab } from './components/NeedsActionTab';
 import { ProfileFeedTab } from './components/ProfileFeedTab';
 import { RunLogTab } from './components/RunLogTab';
 import { ToastItem, ToastStack, ToastTone } from './components/ToastStack';
+import {
+  ScanCompleteSummary,
+  ScanProgressOverlay,
+  ScanProgressState,
+} from './components/ScanProgressOverlay';
 
 type TabKey = 'applied' | 'needs' | 'profile' | 'log';
 
@@ -127,7 +122,7 @@ function parsePlatformFromUrl(raw: string): { ok: true; link: PlatformLink } | {
 }
 
 function CommandCenter() {
-  const [tab, setTab] = useState<TabKey>('applied');
+  const [tab, setTab] = useState<TabKey>(() => (loadApplied().length === 0 ? 'needs' : 'applied'));
 
   const [profile, setProfile] = useState<StudentProfile>(() => loadProfile());
   const [appliedRows, setAppliedRows] = useState<AppliedRow[]>(() => loadApplied());
@@ -136,8 +131,6 @@ function CommandCenter() {
   const [feedConfig, setFeedConfig] = useState<FeedConfig>(() => loadFeedConfig());
   const [runLog, setRunLog] = useState<RunLogData | null>(() => loadRunLog());
   const [geminiUsage, setGeminiUsage] = useState<GeminiUsageDaily>(() => loadGeminiUsage());
-  const [apiKeys, setApiKeys] = useState<ApiKeyEntry[]>(() => loadApiKeys());
-  const [keySwitches, setKeySwitches] = useState<KeySwitchEvent[]>(() => loadKeySwitches());
   const [keywordRules, setKeywordRules] = useState<KeywordRules>(() => loadKeywordRules());
   const [dismissedStore, setDismissedStore] = useState<DismissedStore>(() => loadDismissedStore());
 
@@ -153,6 +146,13 @@ function CommandCenter() {
   const [searchStatus, setSearchStatus] = useState<string | null>(null);
   const [isSyncingFeed, setIsSyncingFeed] = useState(false);
   const [downloadingExt, setDownloadingExt] = useState(false);
+  const [scanProgress, setScanProgress] = useState<ScanProgressState>({
+    active: false,
+    step: '',
+    current: 0,
+    total: 4,
+  });
+  const [scanSummary, setScanSummary] = useState<ScanCompleteSummary | null>(null);
   const [feedStatus, setFeedStatus] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const autoSyncedOnMountRef = useRef(false);
@@ -538,12 +538,6 @@ function CommandCenter() {
     }
   };
 
-  const persistApiKeys = (next: ApiKeyEntry[]) => {
-    // API key secrets stay strictly local in browser localStorage (never synced to cloud)
-    setApiKeys(next);
-    saveApiKeys(next);
-  };
-
   const persistKeywordRules = (next: KeywordRules) => {
     keywordRulesRef.current = next;
     setKeywordRules(next);
@@ -573,82 +567,6 @@ function CommandCenter() {
     if (uid && cloudReadyRef.current) {
       void syncUsageDoc(uid, knownCloudIdsRef.current, next).catch(reportCloudError);
     }
-  };
-
-  const appendSwitches = (events: KeySwitchEvent[]) => {
-    if (!events.length) return;
-    setKeySwitches((prev) => {
-      const merged = [...events, ...prev].slice(0, 100);
-      saveKeySwitches(merged);
-      return merged;
-    });
-  };
-
-  const handleAddKey = (provider: ApiProvider, secret: string, label: string, model: string) => {
-    const cleanSecret = secret.trim();
-    if (!cleanSecret) return;
-    const count = apiKeys.filter((k) => k.provider === provider).length;
-    const entry: ApiKeyEntry = {
-      id: makeId('key'),
-      provider,
-      label: label.trim() || `${PROVIDER_META[provider].label} #${count + 1}`,
-      secret: cleanSecret,
-      model: model.trim(),
-      enabled: true,
-      status: 'active',
-      cooldownUntil: null,
-      lastError: '',
-      requestsToday: 0,
-      usageDate: todayIso(),
-    };
-    persistApiKeys([...apiKeys, entry]);
-    notify(`Added ${entry.label} to local key pool.`, 'success');
-  };
-
-  const handleToggleKey = (id: string) => {
-    const target = apiKeys.find((k) => k.id === id);
-    persistApiKeys(apiKeys.map((k) => (k.id === id ? { ...k, enabled: !k.enabled } : k)));
-    if (target) {
-      notify(`${target.label} ${target.enabled ? 'disabled' : 'enabled'}.`, 'neutral');
-    }
-  };
-
-  const handleResetKey = (id: string) => {
-    const target = apiKeys.find((k) => k.id === id);
-    persistApiKeys(
-      apiKeys.map((k) =>
-        k.id === id ? { ...k, status: 'active', cooldownUntil: null, lastError: '' } : k
-      )
-    );
-    if (target) {
-      notify(`${target.label} reset to Active.`, 'success');
-    }
-  };
-
-  const handleDeleteKey = (id: string) => {
-    const target = apiKeys.find((k) => k.id === id);
-    persistApiKeys(apiKeys.filter((k) => k.id !== id));
-    if (target) {
-      notify(`Removed ${target.label}.`, 'neutral');
-    }
-  };
-
-  const handleExpireCooldowns = () => {
-    const now = Date.now();
-    let changed = false;
-    const next = apiKeys.map((k) => {
-      if (k.status === 'cooldown' && k.cooldownUntil && k.cooldownUntil <= now) {
-        changed = true;
-        return { ...k, status: 'active' as const, cooldownUntil: null, lastError: '' };
-      }
-      return k;
-    });
-    if (changed) persistApiKeys(next);
-  };
-
-  const handleClearSwitches = () => {
-    setKeySwitches([]);
-    saveKeySwitches([]);
   };
 
   const dedupeNeeds = (
@@ -790,7 +708,7 @@ function CommandCenter() {
     persistNeeds(needsRows.map((r) => (r.id === id ? { ...r, tailoredNote: note } : r)));
   };
 
-  // Optional Read-Only Gmail Sync (last 14d, keyword filter in JS, 1 batched call via Browser Key Pool)
+  // Optional manual browser Gmail Sync (classified server-side via GEMINI_API_KEY; no browser keys)
   const handleScanGmail = async (opts?: { silent?: boolean }) => {
     const silent = opts?.silent === true;
     if (!silent) setGmailMessage(null);
@@ -818,81 +736,42 @@ function CommandCenter() {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ skipClassify: true }),
+        body: JSON.stringify({}),
       });
       const data = await res.json();
       if (res.status === 401) {
         setGmailToken(null);
         setGmailMessage(
           silent
-            ? 'Gmail session expired — click Connect & Scan Gmail to resume auto-scans.'
-            : data.error || 'Gmail session expired — click again to reconnect.'
+            ? 'Browser Gmail session expired (background GitHub Actions Gmail sync still runs automatically).'
+            : data.error || 'Gmail session expired — click Manual Gmail Scan again to reconnect.'
         );
         return;
       }
       if (!res.ok) throw new Error(data.error || 'Gmail sync failed.');
+      if (data.geminiCallsUsed) {
+        persistUsage(incrementGeminiUsage('gmail', Number(data.geminiCallsUsed)));
+      }
 
-      const snippets = (Array.isArray(data.snippets) ? data.snippets : []) as Array<{
+      const events = (Array.isArray(data.events) ? data.events : []) as Array<{
         id: string;
         sender: string;
         subject: string;
         date: string;
-        snippet: string;
+        status: AppStatus;
+        company: string;
+        role: string;
       }>;
 
-      if (snippets.length === 0) {
-        setGmailMessage(
-          `Scanned ${data.scannedCount ?? 0} email(s) (14d) · 0 matched keywords · 0 API calls used.`
-        );
-        return;
-      }
-
-      const batchInput = snippets.slice(0, 25).map((m) => ({
-        id: m.id,
-        from: m.sender,
-        subject: m.subject,
-        date: m.date,
-        snippet: m.snippet.slice(0, 200),
-      }));
-
-      const prompt = [
-        'Classify each job/research application email snippet into one status:',
-        '"Applied", "Assessment", "Interview", "Offer", "Rejected", or "Ignore" (for digests, newsletters, promotions, unrelated).',
-        'Return ONLY JSON: {"results": [{"id": string, "status": string, "company": string, "role": string}]}.',
-        JSON.stringify(batchInput),
-      ].join('\n');
-
-      const run = await runWithKeyPool({
-        keys: apiKeys,
-        task: 'Gmail Sync',
-        prompt,
-        jsonMode: true,
-      });
-      persistApiKeys(run.updatedKeys);
-      appendSwitches(run.switches);
-
-      if (!run.ok) {
-        setGmailMessage(run.error || 'All API keys failed while classifying Gmail snippets.');
-        return;
-      }
-
-      const parsed = extractJsonObject<{
-        results?: Array<{ id: string; status: string; company: string; role: string }>;
-      }>(run.text, { results: [] });
-
       const validStatuses = new Set<AppStatus>(['Applied', 'Assessment', 'Interview', 'Offer', 'Rejected']);
-      const byId = new Map((parsed.results ?? []).map((r) => [r.id, r]));
-
       let updatedCount = 0;
       let addedCount = 0;
       const nextRows = [...appliedRowsRef.current];
 
-      for (const m of snippets.slice(0, 25)) {
-        const cls = byId.get(m.id);
-        if (!cls || cls.status === 'Ignore' || !validStatuses.has(cls.status as AppStatus)) continue;
-        const status = cls.status as AppStatus;
-        const company = String(cls.company || '').trim();
-        const role = String(cls.role || '').trim();
+      for (const ev of events) {
+        if (!validStatuses.has(ev.status)) continue;
+        const company = String(ev.company || '').trim();
+        const role = String(ev.role || '').trim();
         const compKey = company.toLowerCase();
         const matchIdx = compKey
           ? nextRows.findIndex(
@@ -904,31 +783,29 @@ function CommandCenter() {
         if (matchIdx >= 0) {
           nextRows[matchIdx] = {
             ...nextRows[matchIdx],
-            status,
-            lastEmailSubject: m.subject,
+            status: ev.status,
+            lastEmailSubject: ev.subject,
           };
           updatedCount++;
         } else {
           nextRows.unshift({
-            id: `gm_${m.id}`,
+            id: `gm_${ev.id}`,
             source: 'Gmail',
-            company: company || m.sender.split('<')[0].trim().slice(0, 60) || 'Unknown',
-            role: role || m.subject.slice(0, 90),
-            dateApplied: m.date || todayIso(),
-            status,
-            url: '',
+            company: company || ev.sender.split('<')[0].trim().slice(0, 60) || 'Unknown',
+            role: role || ev.subject.slice(0, 90),
+            dateApplied: ev.date || todayIso(),
+            status: ev.status,
+            url: `https://mail.google.com/mail/u/0/#inbox/${ev.id}`,
             origin: 'gmail',
-            lastEmailSubject: m.subject,
+            lastEmailSubject: ev.subject,
           });
           addedCount++;
         }
       }
 
       if (updatedCount > 0 || addedCount > 0) persistApplied(nextRows);
-      const handledBy = run.usedKey ? formatMaskedKeyLabel(run.usedKey) : 'Key Pool';
-      const switchNote = run.switchCount > 0 ? ` after ${run.switchCount} switch(es)` : '';
       setGmailMessage(
-        `Scanned ${data.scannedCount ?? 0} email(s) (14d) · ${data.filteredCount ?? snippets.length} matched · Updated ${updatedCount}, Added ${addedCount} · Handled by ${handledBy}${switchNote}`
+        `Scanned ${data.scannedCount ?? 0} email(s) (14d) · ${data.filteredCount ?? events.length} matched · Updated ${updatedCount}, Added ${addedCount}.`
       );
     } catch (err) {
       setGmailMessage(err instanceof Error ? err.message : 'Gmail scan failed.');
@@ -941,48 +818,44 @@ function CommandCenter() {
     await disconnectGmail();
     setGmailToken(null);
     setGmailEmail('');
-    setGmailMessage('Gmail disconnected.');
+    setGmailMessage('Browser Gmail disconnected (GitHub Actions background sync still runs automatically).');
   };
 
-  // On-demand Tailor Note / Short Answer routed through Browser Key Pool
-  const handleDraftNoteWithPool = async (
+  // On-demand Tailor Note / Short Answer via backend server GEMINI_API_KEY
+  const handleDraftNote = async (
     row: NeedsActionRow,
     question: string
   ): Promise<{ ok: boolean; answer?: string; meta?: string; error?: string }> => {
-    const prompt = [
-      'Write a concise, grounded, human-sounding short answer (90-140 words max) for a student job or summer research application form.',
-      'Do NOT invent companies, metrics, grades, or projects not present in the resume/profile. No fluff or placeholders.',
-      `TARGET ROLE: ${row.role} at ${row.company} (${row.track})`,
-      row.summary ? `ROLE CONTEXT: ${row.summary.slice(0, 900)}` : '',
-      `APPLICATION QUESTION: ${question}`,
-      `CANDIDATE: ${profile.fullName || 'Applicant'} | ${profile.college} ${profile.branch} ${profile.graduationYear} | CGPA: ${profile.cgpa}`,
-      `SKILLS: ${profile.skills}`,
-      `LINKS: ${[profile.githubUrl, profile.linkedinUrl, profile.portfolioUrl].filter(Boolean).join(', ')}`,
-      `RESUME EXCERPT:\n${(profile.resumeText || '').slice(0, 4500)}`,
-    ]
-      .filter(Boolean)
-      .join('\n');
-
-    const run = await runWithKeyPool({
-      keys: apiKeys,
-      task: 'Tailor Note',
-      prompt,
-      jsonMode: false,
-    });
-    persistApiKeys(run.updatedKeys);
-    appendSwitches(run.switches);
-
-    if (!run.ok) {
-      return { ok: false, error: run.error || 'Could not generate answer with any active key.' };
+    try {
+      const res = await fetch('/api/answer/draft', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          question,
+          company: row.company,
+          role: row.role,
+          summary: row.summary || '',
+          profile,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        return { ok: false, error: data.error || 'Could not generate draft answer.' };
+      }
+      if (data.geminiCallsUsed) {
+        persistUsage(incrementGeminiUsage('tailor', Number(data.geminiCallsUsed)));
+      }
+      return {
+        ok: true,
+        answer: String(data.answer || ''),
+        meta: 'Drafted via server key',
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : 'Could not reach server to generate draft.',
+      };
     }
-
-    const handledBy = run.usedKey ? formatMaskedKeyLabel(run.usedKey) : 'Key Pool';
-    const switchNote = run.switchCount > 0 ? ` · ${run.switchCount} switch(es)` : '';
-    return {
-      ok: true,
-      answer: run.text,
-      meta: `Handled by ${handledBy}${switchNote}`,
-    };
   };
 
   // Free Public JSON API Search (0 Gemini tokens!)
@@ -1080,144 +953,273 @@ function CommandCenter() {
   };
 
   // Background jobs.json / run_log.json Sync (0 Gemini tokens!)
+  // Automatically falls back to /api/jobs/default-feed (GitHub env URL or committed repo files)
+  // so any visitor (even signed out / no resume / blank localStorage) sees all jobs & hackathons.
+  const applyGmailUpdatesPayload = useCallback(
+    (gData: any, silent: boolean): { gmailUpdated: number; gmailAdded: number } => {
+      let gmailUpdated = 0;
+      let gmailAdded = 0;
+      const updates = Array.isArray(gData?.updates) ? gData.updates : [];
+      if (updates.length > 0) {
+        const validStatuses = new Set<AppStatus>([
+          'Applied',
+          'Assessment',
+          'Interview',
+          'Offer',
+          'Rejected',
+        ]);
+        const nextRows = [...appliedRowsRef.current];
+        for (const u of updates) {
+          const st = String(u?.status || '') as AppStatus;
+          if (!validStatuses.has(st)) continue;
+          const id = String(u?.id || '').trim();
+          const comp = String(u?.company || '').trim();
+          const role = String(u?.role || '').trim();
+          const subj = String(u?.lastEmailSubject || '').trim();
+          const compKey = comp.toLowerCase();
+
+          const byIdIdx = id ? nextRows.findIndex((r) => r.id === id) : -1;
+          const matchIdx =
+            byIdIdx >= 0
+              ? byIdIdx
+              : compKey
+                ? nextRows.findIndex(
+                    (r) =>
+                      r.company.toLowerCase().includes(compKey) ||
+                      compKey.includes(r.company.toLowerCase())
+                  )
+                : -1;
+          if (matchIdx >= 0) {
+            if (
+              nextRows[matchIdx].status !== st ||
+              (subj && nextRows[matchIdx].lastEmailSubject !== subj)
+            ) {
+              nextRows[matchIdx] = {
+                ...nextRows[matchIdx],
+                status: st,
+                lastEmailSubject: subj || nextRows[matchIdx].lastEmailSubject,
+              };
+              gmailUpdated++;
+            }
+          } else if (comp || role) {
+            const rowId = id || makeId('gm_as');
+            const msgId = rowId.startsWith('gm_') ? rowId.slice(3) : '';
+            const emailUrl =
+              sanitizeExternalUrl(String(u?.url || '')) ||
+              (/^[a-z0-9]{10,}$/i.test(msgId) && !msgId.startsWith('as_')
+                ? `https://mail.google.com/mail/u/0/#inbox/${msgId}`
+                : `https://mail.google.com/mail/u/0/#search/${encodeURIComponent(subj || comp || role)}`);
+            nextRows.unshift({
+              id: rowId,
+              source: 'Gmail',
+              company: comp || 'Unknown',
+              role: role || subj.slice(0, 90) || 'Application Update',
+              dateApplied: String(u?.dateApplied || todayIso()).slice(0, 10),
+              status: st,
+              url: emailUrl,
+              origin: 'gmail',
+              lastEmailSubject: subj,
+            });
+            gmailAdded++;
+          }
+        }
+        if (gmailUpdated > 0 || gmailAdded > 0) {
+          persistApplied(nextRows);
+        }
+      }
+      const gDate = gData?.updatedAt ? formatLocalDateTime(String(gData.updatedAt)) : '';
+      if (gmailUpdated > 0 || gmailAdded > 0) {
+        setGmailMessage(
+          `Background Gmail sync${gDate ? ` (${gDate})` : ''}: Updated ${gmailUpdated}, Added ${gmailAdded}.`
+        );
+      } else if (gDate && !silent) {
+        setGmailMessage(
+          `Background Gmail sync (${gDate}): Up to date (no new email updates).`
+        );
+      }
+      return { gmailUpdated, gmailAdded };
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
+
   const handleSyncFeedNow = useCallback(async (opts?: { silent?: boolean }) => {
     const silent = Boolean(opts?.silent);
-    if (!feedConfig.feedUrl.trim() && !feedConfig.runLogUrl.trim()) return;
+    const hasConfiguredFeed = Boolean(feedConfig.feedUrl.trim() || feedConfig.runLogUrl.trim());
     setIsSyncingFeed(true);
-    if (!silent) setFeedStatus(null);
+    if (!silent) {
+      setFeedStatus(null);
+      setScanSummary(null);
+      setScanProgress({
+        active: true,
+        step: hasConfiguredFeed
+          ? feedConfig.feedUrl.trim()
+            ? 'Fetching jobs.json feed...'
+            : 'Checking run_log.json...'
+          : 'Loading shared GitHub feed...',
+        current: 1,
+        total: 4,
+      });
+    }
     try {
       let addedNeeds = 0;
       let addedApplied = 0;
       let importedLog = false;
-
-      if (feedConfig.feedUrl.trim()) {
-        const res = await fetch('/api/jobs/feed-proxy', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ url: feedConfig.feedUrl.trim(), bustCache: !silent }),
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Could not fetch jobs.json feed.');
-        const parsed = parseJobsFeedPayload(data);
-        let nextApplied = appliedRows;
-        if (parsed.applied.length) {
-          const r = dedupeApplied(appliedRows, parsed.applied);
-          nextApplied = r.merged;
-          persistApplied(r.merged);
-          addedApplied = r.added;
-        }
-        if (parsed.needsAction.length) {
-          const r = dedupeNeeds(needsRows, parsed.needsAction, nextApplied, dismissedStore);
-          persistNeeds(r.merged);
-          addedNeeds = r.added;
-        }
-        if (parsed.runLog) {
-          persistRunLog(parsed.runLog);
-          importedLog = true;
-        }
-      }
-
-      if (feedConfig.runLogUrl.trim()) {
-        const res = await fetch('/api/jobs/feed-proxy', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ url: feedConfig.runLogUrl.trim(), bustCache: !silent }),
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Could not fetch run_log.json.');
-        persistRunLog(normalizeRunLog(data, 'Remote run_log.json'));
-        importedLog = true;
-      }
-
-      // Silently pull optional gmail_updates.json generated by Google Apps Script
       let gmailUpdated = 0;
       let gmailAdded = 0;
-      const baseFeedUrl = (feedConfig.feedUrl || feedConfig.runLogUrl).trim();
-      if (baseFeedUrl && /^https?:\/\//i.test(baseFeedUrl)) {
-        try {
-          const siblingUrl = baseFeedUrl.replace(/[^/?#]+(?=[?#]|$)/, 'gmail_updates.json');
-          if (siblingUrl && siblingUrl !== baseFeedUrl) {
-            const gRes = await fetch('/api/jobs/feed-proxy', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ url: siblingUrl, bustCache: !silent }),
-            });
-            if (gRes.ok) {
-              const gData = await gRes.json();
-              const updates = Array.isArray(gData?.updates) ? gData.updates : [];
-              if (updates.length > 0) {
-                const validStatuses = new Set<AppStatus>([
-                  'Applied',
-                  'Assessment',
-                  'Interview',
-                  'Offer',
-                  'Rejected',
-                ]);
-                const nextRows = [...appliedRowsRef.current];
-                for (const u of updates) {
-                  const st = String(u?.status || '') as AppStatus;
-                  if (!validStatuses.has(st)) continue;
-                  const id = String(u?.id || '').trim();
-                  const comp = String(u?.company || '').trim();
-                  const role = String(u?.role || '').trim();
-                  const subj = String(u?.lastEmailSubject || '').trim();
-                  const compKey = comp.toLowerCase();
 
-                  const byIdIdx = id ? nextRows.findIndex((r) => r.id === id) : -1;
-                  const matchIdx =
-                    byIdIdx >= 0
-                      ? byIdIdx
-                      : compKey
-                        ? nextRows.findIndex(
-                            (r) =>
-                              r.company.toLowerCase().includes(compKey) ||
-                              compKey.includes(r.company.toLowerCase())
-                          )
-                        : -1;
-                  if (matchIdx >= 0) {
-                    if (
-                      nextRows[matchIdx].status !== st ||
-                      (subj && nextRows[matchIdx].lastEmailSubject !== subj)
-                    ) {
-                      nextRows[matchIdx] = {
-                        ...nextRows[matchIdx],
-                        status: st,
-                        lastEmailSubject: subj || nextRows[matchIdx].lastEmailSubject,
-                      };
-                      gmailUpdated++;
-                    }
-                  } else if (comp || role) {
-                    nextRows.unshift({
-                      id: id || makeId('gm_as'),
-                      source: 'Gmail',
-                      company: comp || 'Unknown',
-                      role: role || subj.slice(0, 90) || 'Application Update',
-                      dateApplied: String(u?.dateApplied || todayIso()).slice(0, 10),
-                      status: st,
-                      url: '',
-                      origin: 'gmail',
-                      lastEmailSubject: subj,
-                    });
-                    gmailAdded++;
-                  }
-                }
-                if (gmailUpdated > 0 || gmailAdded > 0) {
-                  persistApplied(nextRows);
-                  addedApplied += gmailAdded;
-                  const gDate = gData?.updatedAt ? formatLocalDateTime(String(gData.updatedAt)) : '';
-                  setGmailMessage(
-                    `Background Gmail sync${gDate ? ` (${gDate})` : ''}: Updated ${gmailUpdated}, Added ${gmailAdded}.`
-                  );
-                }
+      if (!hasConfiguredFeed) {
+        const res = await fetch('/api/jobs/default-feed', { cache: 'no-store' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Could not load shared feed.');
+
+        let nextApplied = appliedRowsRef.current;
+        if (data.jobs) {
+          const parsed = parseJobsFeedPayload(data.jobs);
+          if (parsed.applied.length) {
+            const r = dedupeApplied(nextApplied, parsed.applied);
+            nextApplied = r.merged;
+            persistApplied(r.merged);
+            addedApplied += r.added;
+          }
+          if (parsed.needsAction.length) {
+            const r = dedupeNeeds(needsRowsRef.current, parsed.needsAction, nextApplied, dismissedStoreRef.current);
+            persistNeeds(r.merged);
+            addedNeeds += r.added;
+          }
+          if (parsed.runLog) {
+            persistRunLog(parsed.runLog);
+            importedLog = true;
+          }
+        }
+
+        if (!silent) {
+          setScanProgress({
+            active: true,
+            step: 'Updating run_log.json...',
+            current: 2,
+            total: 4,
+          });
+        }
+        if (data.runLog) {
+          persistRunLog(normalizeRunLog(data.runLog, data.source === 'github' ? 'GitHub Actions (job_hunter)' : 'Shared repo run_log.json'));
+          importedLog = true;
+        }
+
+        if (!silent) {
+          setScanProgress({
+            active: true,
+            step: 'Checking Gmail updates...',
+            current: 3,
+            total: 4,
+          });
+        }
+        if (data.gmailUpdates) {
+          const gRes = applyGmailUpdatesPayload(data.gmailUpdates, silent);
+          gmailUpdated = gRes.gmailUpdated;
+          gmailAdded = gRes.gmailAdded;
+          addedApplied += gmailAdded;
+        }
+      } else {
+        if (feedConfig.feedUrl.trim()) {
+          const res = await fetch('/api/jobs/feed-proxy', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ url: feedConfig.feedUrl.trim(), bustCache: true }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || 'Could not fetch jobs.json feed.');
+          const parsed = parseJobsFeedPayload(data);
+          let nextApplied = appliedRowsRef.current;
+          if (parsed.applied.length) {
+            const r = dedupeApplied(nextApplied, parsed.applied);
+            nextApplied = r.merged;
+            persistApplied(r.merged);
+            addedApplied = r.added;
+          }
+          if (parsed.needsAction.length) {
+            const r = dedupeNeeds(needsRowsRef.current, parsed.needsAction, nextApplied, dismissedStoreRef.current);
+            persistNeeds(r.merged);
+            addedNeeds = r.added;
+          }
+          if (parsed.runLog) {
+            persistRunLog(parsed.runLog);
+            importedLog = true;
+          }
+        }
+
+        const explicitRunLogUrl = feedConfig.runLogUrl.trim();
+        const baseFeedForLog = feedConfig.feedUrl.trim();
+        const derivedRunLogUrl =
+          !explicitRunLogUrl && baseFeedForLog && /^https?:\/\//i.test(baseFeedForLog)
+            ? baseFeedForLog.replace(/[^/?#]+(?=[?#]|$)/, 'run_log.json')
+            : '';
+        const targetRunLogUrl =
+          explicitRunLogUrl || (derivedRunLogUrl !== baseFeedForLog ? derivedRunLogUrl : '');
+
+        if (!silent) {
+          setScanProgress({
+            active: true,
+            step: targetRunLogUrl
+              ? 'Updating run_log.json...'
+              : 'Preparing scan summary...',
+            current: 2,
+            total: 4,
+          });
+        }
+
+        if (targetRunLogUrl) {
+          const res = await fetch('/api/jobs/feed-proxy', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ url: targetRunLogUrl, bustCache: true }),
+          });
+          if (res.ok) {
+            const data = await res.json();
+            persistRunLog(normalizeRunLog(data, 'Remote run_log.json'));
+            importedLog = true;
+          } else if (explicitRunLogUrl) {
+            const data = await res.json().catch(() => ({}));
+            throw new Error(data.error || 'Could not fetch run_log.json.');
+          }
+        }
+
+        if (!silent) {
+          setScanProgress({
+            active: true,
+            step: 'Checking Gmail updates...',
+            current: 3,
+            total: 4,
+          });
+        }
+
+        // Silently pull optional gmail_updates.json generated by GitHub Actions (gmail_scan.py)
+        const baseFeedUrl = (feedConfig.feedUrl || feedConfig.runLogUrl).trim();
+        if (baseFeedUrl && /^https?:\/\//i.test(baseFeedUrl)) {
+          try {
+            const siblingUrl = baseFeedUrl.replace(/[^/?#]+(?=[?#]|$)/, 'gmail_updates.json');
+            if (siblingUrl && siblingUrl !== baseFeedUrl) {
+              const gRes = await fetch('/api/jobs/feed-proxy', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ url: siblingUrl, bustCache: true }),
+              });
+              if (gRes.ok) {
+                const gData = await gRes.json();
+                const mergedGmail = applyGmailUpdatesPayload(gData, silent);
+                gmailUpdated = mergedGmail.gmailUpdated;
+                gmailAdded = mergedGmail.gmailAdded;
+                addedApplied += gmailAdded;
               }
             }
+          } catch {
+            // Optional file — ignore quietly if not yet created in the repo
           }
-        } catch {
-          // Optional file — ignore quietly if not yet created in the repo
         }
       }
 
-      persistFeedConfig({ ...feedConfig, lastSyncedAt: new Date().toISOString() });
+      const completedIso = new Date().toISOString();
+      persistFeedConfig({ ...feedConfig, lastSyncedAt: completedIso });
       const gmailNote =
         gmailUpdated > 0 || gmailAdded > 0
           ? `, Gmail +${gmailAdded} / ${gmailUpdated} updated`
@@ -1225,31 +1227,62 @@ function CommandCenter() {
       setFeedStatus(
         `Feed synced (0 Gemini tokens): +${addedNeeds} Needs Action, +${addedApplied} Applied${importedLog ? ', Run Log updated' : ''}${gmailNote}.`
       );
-      if (!silent || addedNeeds > 0 || addedApplied > 0 || gmailUpdated > 0) {
-        notify(`Feed synced: +${addedNeeds} queued, +${addedApplied} applied${gmailNote}.`, 'success');
-      }
 
-      // Also auto-scan Gmail quietly if a valid session is connected in this browser tab
       if (gmailToken && !isSyncingGmail) {
         void handleScanGmail({ silent: true });
+      }
+
+      if (!silent) {
+        setScanProgress({
+          active: true,
+          step: 'Finalizing results...',
+          current: 4,
+          total: 4,
+        });
+        setScanSummary({
+          ok: true,
+          completedAt: formatLocalDateTime(completedIso),
+          addedNeeds,
+          addedApplied: addedApplied - gmailAdded,
+          gmailAdded,
+          gmailUpdated,
+          updatedRunLog: importedLog,
+        });
+      } else if (addedNeeds > 0 || addedApplied > 0 || gmailUpdated > 0) {
+        notify(`Feed synced: +${addedNeeds} queued, +${addedApplied} applied${gmailNote}.`, 'success');
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Feed sync failed.';
       setFeedStatus(msg);
-      if (!silent) notify(msg, 'error');
+      if (!silent) {
+        setScanSummary({
+          ok: false,
+          completedAt: formatLocalDateTime(new Date().toISOString()),
+          addedNeeds: 0,
+          addedApplied: 0,
+          gmailAdded: 0,
+          gmailUpdated: 0,
+          updatedRunLog: false,
+          error: msg,
+        });
+      }
     } finally {
       setIsSyncingFeed(false);
+      if (!silent) {
+        setScanProgress({ active: false, step: '', current: 0, total: 4 });
+      }
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [feedConfig, appliedRows, needsRows, dismissedStore, gmailToken, isSyncingGmail]);
+  }, [feedConfig, gmailToken, isSyncingGmail, applyGmailUpdatesPayload]);
 
-  // Automatic feed sync on load (if stale > 5 min) and every 4 hours while open
+  // Automatic feed sync on load (always loads shared GitHub/repo feed if queue is empty or stale > 5 min) and every 4 hours while open
   useEffect(() => {
-    const hasFeed = Boolean(feedConfig.feedUrl.trim() || feedConfig.runLogUrl.trim());
-    if (!hasFeed) return;
-
     const lastMs = feedConfig.lastSyncedAt ? new Date(feedConfig.lastSyncedAt).getTime() : 0;
-    const isStale = !lastMs || Number.isNaN(lastMs) || Date.now() - lastMs > 5 * 60 * 1000;
+    const isStale =
+      needsRows.length === 0 ||
+      !lastMs ||
+      Number.isNaN(lastMs) ||
+      Date.now() - lastMs > 5 * 60 * 1000;
 
     if (!autoSyncedOnMountRef.current && isStale) {
       autoSyncedOnMountRef.current = true;
@@ -1261,7 +1294,7 @@ function CommandCenter() {
       void handleSyncFeedNow({ silent: true });
     }, FOUR_HOURS_MS);
     return () => window.clearInterval(interval);
-  }, [feedConfig.feedUrl, feedConfig.runLogUrl, feedConfig.lastSyncedAt, handleSyncFeedNow]);
+  }, [feedConfig.feedUrl, feedConfig.runLogUrl, feedConfig.lastSyncedAt, needsRows.length, handleSyncFeedNow]);
 
   const handleImportJsonFile = async (file: File) => {
     setFeedStatus(null);
@@ -1317,15 +1350,6 @@ function CommandCenter() {
   };
 
   const handleFullScan = async () => {
-    if (!feedConfig.feedUrl.trim() && !feedConfig.runLogUrl.trim()) {
-      if (gmailToken) {
-        await handleScanGmail({ silent: false });
-        return;
-      }
-      setTab('profile');
-      notify('Add your jobs.json / run_log.json feed URL in Profile & Feed first.', 'warning');
-      return;
-    }
     await handleSyncFeedNow({ silent: false });
   };
 
@@ -1468,12 +1492,12 @@ function CommandCenter() {
                   platforms={platforms}
                   keywordRules={keywordRules}
                   isScanning={isSyncingFeed}
-                  hasFeedUrl={Boolean(feedConfig.feedUrl.trim() || feedConfig.runLogUrl.trim())}
+                  hasFeedUrl
                   onScanNow={handleFullScan}
                   onMarkApplied={handleMarkApplied}
                   onDeleteRow={handleDeleteNeeds}
                   onUpdateRowNote={handleUpdateNeedsNote}
-                  onDraftNoteWithPool={handleDraftNoteWithPool}
+                  onDraftNote={handleDraftNote}
                   onNotify={notify}
                 />
               )}
@@ -1484,7 +1508,6 @@ function CommandCenter() {
                   platforms={platforms}
                   feedConfig={feedConfig}
                   keywordRules={keywordRules}
-                  apiKeys={apiKeys}
                   isSyncingFeed={isSyncingFeed}
                   feedStatus={feedStatus}
                   onSaveProfile={persistProfile}
@@ -1500,11 +1523,6 @@ function CommandCenter() {
                   onSyncFeedNow={handleSyncFeedNow}
                   onImportJsonFile={handleImportJsonFile}
                   onLoadDemo={handleLoadDemo}
-                  onAddKey={handleAddKey}
-                  onToggleKey={handleToggleKey}
-                  onResetKey={handleResetKey}
-                  onDeleteKey={handleDeleteKey}
-                  onExpireCooldowns={handleExpireCooldowns}
                   onNotify={notify}
                 />
               )}
@@ -1513,8 +1531,6 @@ function CommandCenter() {
                 <RunLogTab
                   runLog={runLog}
                   geminiUsage={geminiUsage}
-                  apiKeys={apiKeys}
-                  keySwitches={keySwitches}
                   appliedCount={appliedRows.length}
                   needsActionCount={needsRows.length}
                   lastFeedSyncText={lastFeedSyncText}
@@ -1526,25 +1542,13 @@ function CommandCenter() {
                   onScanGmail={() => handleScanGmail({ silent: false })}
                   onDisconnectGmail={handleDisconnectGmail}
                   isSyncingFeed={isSyncingFeed}
-                  hasFeedUrl={Boolean(feedConfig.feedUrl.trim() || feedConfig.runLogUrl.trim())}
+                  hasFeedUrl
                   onScanNow={handleFullScan}
                   onImportRunLogFile={handleImportRunLogFile}
                   onResetGeminiCounter={() => {
                     persistUsage(resetGeminiUsage());
-                    persistApiKeys(
-                      apiKeys.map((k) => ({ ...k, requestsToday: 0, usageDate: todayIso() }))
-                    );
-                    notify('Daily API counters reset to 0.', 'neutral');
+                    notify('Daily AI call counter reset to 0.', 'neutral');
                   }}
-                  onClearSwitches={() => {
-                    handleClearSwitches();
-                    notify('Switch log cleared.', 'neutral');
-                  }}
-                  onAddKey={handleAddKey}
-                  onToggleKey={handleToggleKey}
-                  onResetKey={handleResetKey}
-                  onDeleteKey={handleDeleteKey}
-                  onExpireCooldowns={handleExpireCooldowns}
                   onNotify={notify}
                 />
               )}
@@ -1552,6 +1556,11 @@ function CommandCenter() {
           </AnimatePresence>
         </main>
 
+        <ScanProgressOverlay
+          progress={scanProgress}
+          summary={scanSummary}
+          onDismissSummary={() => setScanSummary(null)}
+        />
         <ToastStack toasts={toasts} onDismiss={dismissToast} />
       </div>
     </MotionConfig>

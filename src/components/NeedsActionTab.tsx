@@ -46,7 +46,7 @@ interface NeedsActionTabProps {
   onMarkApplied: (row: NeedsActionRow) => void;
   onDeleteRow: (id: string) => void;
   onUpdateRowNote: (id: string, note: string) => void;
-  onDraftNoteWithPool: (
+  onDraftNote: (
     row: NeedsActionRow,
     question: string
   ) => Promise<{ ok: boolean; answer?: string; meta?: string; error?: string }>;
@@ -67,7 +67,7 @@ export function NeedsActionTab({
   onMarkApplied,
   onDeleteRow,
   onUpdateRowNote,
-  onDraftNoteWithPool,
+  onDraftNote,
   onNotify,
 }: NeedsActionTabProps) {
   const [trackFilter, setTrackFilter] = useState<'All' | TrackType>('All');
@@ -162,7 +162,7 @@ export function NeedsActionTab({
     setDraftError(null);
     setDraftMeta(null);
     try {
-      const result = await onDraftNoteWithPool(drawerRow, questionInput.trim());
+      const result = await onDraftNote(drawerRow, questionInput.trim());
       if (!result.ok) {
         setDraftError(result.error || 'Could not draft answer.');
         return;
@@ -197,15 +197,61 @@ export function NeedsActionTab({
 
       {/* Unified Track Dropdown, Keyword Filter Indicators & Table Filter */}
       <div className="flex flex-wrap items-center justify-between gap-2.5 bg-white border border-[#E2E8F0] rounded-xl px-4 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-        <div className="flex flex-wrap items-center gap-2.5 text-[12.5px]">
-          <DarkDropdown
-            value={trackFilter}
-            options={trackFilterOptions}
-            onChange={setTrackFilter}
-            align="left"
-            ariaLabel="Filter queue by track"
-            popoverWidthClass="min-w-[184px]"
-          />
+        <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
+          <div className="sm:hidden">
+            <DarkDropdown
+              value={trackFilter}
+              options={trackFilterOptions}
+              onChange={setTrackFilter}
+              align="left"
+              ariaLabel="Filter queue by track"
+              popoverWidthClass="min-w-[184px]"
+            />
+          </div>
+
+          <div
+            role="tablist"
+            aria-label="Filter queue by track"
+            className="hidden sm:inline-flex items-center gap-0.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg p-0.5"
+          >
+            {(['All', ...TRACK_TYPES] as Array<'All' | TrackType>).map((t) => {
+              const active = trackFilter === t;
+              const count = trackCounts[t] ?? 0;
+              return (
+                <button
+                  key={t}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setTrackFilter(t)}
+                  className={`h-8 inline-flex items-center gap-1.5 px-2.5 rounded-md text-[12px] font-semibold transition-all duration-150 cursor-pointer whitespace-nowrap ${
+                    active
+                      ? t === 'Hackathon'
+                        ? 'bg-[#7C3AED] text-white shadow-[0_1px_2px_rgba(124,58,237,0.28)]'
+                        : 'bg-[#0F172A] text-white shadow-[0_1px_2px_rgba(15,23,42,0.18)]'
+                      : t === 'Hackathon'
+                        ? 'text-[#6D28D9] hover:bg-[#F5F3FF]'
+                        : 'text-[#475569] hover:text-[#0F172A] hover:bg-white'
+                  }`}
+                >
+                  {t !== 'All' && (
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${active ? 'bg-white' : TRACK_BADGE_STYLES[t].dot}`}
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span>{t}</span>
+                  <span
+                    className={`font-mono text-[11px] tabular-nums ${
+                      active ? 'text-white/85' : 'text-[#64748B]'
+                    }`}
+                  >
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
 
           {keywordRules.include.length > 0 && (
             <button
@@ -254,8 +300,8 @@ export function NeedsActionTab({
             onClick={() => void onScanNow()}
             title={
               hasFeedUrl
-                ? 'Run full ApplyDesk scan (jobs, run log & Gmail updates)'
-                : 'Configure your jobs.json URL in Profile & Feed'
+                ? 'Pull latest jobs, hackathons, run log & Gmail updates from GitHub'
+                : 'Pull latest shared jobs & hackathons feed'
             }
             className="h-9 inline-flex items-center gap-1.5 px-3.5 text-[12.5px] font-semibold text-white bg-[#2563EB] rounded-lg shadow-[0_1px_3px_rgba(37,99,235,0.3)] hover:bg-[#1D4ED8] disabled:opacity-60 active:scale-[0.98] transition-all duration-150 cursor-pointer whitespace-nowrap"
           >
@@ -433,7 +479,7 @@ export function NeedsActionTab({
                           <button
                             type="button"
                             onClick={() => openTailorDrawer(row)}
-                            title="Optional short answer drawer (Key Pool)"
+                            title="Optional short answer drawer"
                             className={`h-7 inline-flex items-center gap-1 px-2 text-[11.5px] font-medium border rounded-md active:scale-[0.98] transition-all cursor-pointer ${
                               row.tailoredNote
                                 ? 'text-[#6D28D9] border-[#DDD6FE] bg-[#F5F3FF]'
@@ -534,7 +580,7 @@ export function NeedsActionTab({
                 className="h-10 inline-flex items-center justify-center gap-1.5 px-4 text-[12.5px] font-semibold text-white bg-[#2563EB] rounded-lg shadow-[0_2px_6px_rgba(37,99,235,0.28)] hover:bg-[#1D4ED8] disabled:opacity-60 active:scale-[0.98] transition-all cursor-pointer"
               >
                 {drafting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-                {drafting ? 'Generating...' : 'Generate via Key Pool (Gemini → Groq → OpenRouter)'}
+                {drafting ? 'Generating...' : 'Generate Draft Answer'}
               </button>
 
               {draftMeta && (

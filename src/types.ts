@@ -677,7 +677,9 @@ export function normalizeOpportunityUrl(raw?: unknown): string {
     });
     for (const k of keysToDelete) parsed.searchParams.delete(k);
 
-    parsed.hash = '';
+    if (host !== 'mail.google.com') {
+      parsed.hash = '';
+    }
     const normalizedPath = parsed.pathname.replace(/\/+$/, '') || '/';
     parsed.pathname =
       host.includes('linkedin.com') && normalizedPath.startsWith('/jobs/view/')
@@ -734,6 +736,7 @@ const KNOWN_PLATFORM_RULES: Array<{ match: (host: string) => boolean; label: str
   { match: (h) => h.includes('wellfound.com'), label: 'Wellfound' },
   { match: (h) => h.includes('remoteok.com'), label: 'RemoteOK' },
   { match: (h) => h.includes('arbeitnow.com'), label: 'Arbeitnow' },
+  { match: (h) => h === 'mail.google.com', label: 'Gmail' },
   { match: (h) => h === 'news.google.com', label: 'Google News' },
   { match: (h) => h.includes('google.'), label: 'Google Jobs' },
 ];
@@ -755,6 +758,12 @@ export interface ResolvedRowLinks {
 }
 
 export function resolveRowLinks(row: {
+  id?: string;
+  source?: string;
+  company?: string;
+  role?: string;
+  origin?: string;
+  lastEmailSubject?: string;
   url?: string;
   platformUrl?: string;
   directUrl?: string;
@@ -775,6 +784,69 @@ export function resolveRowLinks(row: {
   // Strictly enforce platform_url FIRST, falling back to direct_url only if platform_url is absent
   const primaryUrl = pUrl || dUrl;
   if (!primaryUrl) {
+    const srcRaw = String(row.source || '').trim();
+    const srcLow = srcRaw.toLowerCase();
+    const idRaw = String(row.id || '').trim();
+    const queryText = [row.company, row.role].filter(Boolean).join(' ').trim();
+
+    // 1. Gmail rows link straight to the exact email thread/message (or Gmail search)
+    if (row.origin === 'gmail' || srcLow === 'gmail' || idRaw.startsWith('gm_')) {
+      const msgId = idRaw.startsWith('gm_') ? idRaw.slice(3).trim() : '';
+      const validMsgId = /^[a-z0-9]{10,}$/i.test(msgId) && !msgId.startsWith('as_');
+      const fallbackGmailUrl = validMsgId
+        ? `https://mail.google.com/mail/u/0/#inbox/${msgId}`
+        : `https://mail.google.com/mail/u/0/#search/${encodeURIComponent(row.lastEmailSubject || queryText || 'application')}`;
+      return {
+        primaryUrl: fallbackGmailUrl,
+        primaryLabel: 'Open in Gmail',
+        primaryDomain: 'mail.google.com',
+        isDirectCareerOnly: false,
+        secondaryUrl: '',
+        secondaryLabel: '',
+      };
+    }
+
+    // 2. Match source name against known platforms so user lands on the originating board
+    const matchedPlatform = srcLow
+      ? DEFAULT_PLATFORM_LINKS.find(
+          (p) =>
+            p.name.toLowerCase() === srcLow ||
+            p.domain.toLowerCase().includes(srcLow) ||
+            srcLow.includes(p.name.toLowerCase().split(' ')[0])
+        )
+      : undefined;
+
+    if (matchedPlatform) {
+      const boardUrl = buildSearchLink(
+        matchedPlatform.urlTemplate,
+        matchedPlatform.domain,
+        queryText || matchedPlatform.name
+      );
+      return {
+        primaryUrl: boardUrl,
+        primaryLabel: `Open on ${matchedPlatform.name}`,
+        primaryDomain: matchedPlatform.domain,
+        isDirectCareerOnly: false,
+        secondaryUrl: '',
+        secondaryLabel: '',
+      };
+    }
+
+    // 3. Final fallback: search directly for the company + role (plus source if known)
+    if (queryText) {
+      const searchQ = srcRaw && srcLow !== 'manual' && srcLow !== 'feed'
+        ? `${queryText} ${srcRaw}`
+        : queryText;
+      return {
+        primaryUrl: `https://www.google.com/search?q=${encodeURIComponent(searchQ)}`,
+        primaryLabel: srcRaw && srcLow !== 'manual' ? `Find on ${srcRaw}` : 'Find source',
+        primaryDomain: 'google.com',
+        isDirectCareerOnly: false,
+        secondaryUrl: '',
+        secondaryLabel: '',
+      };
+    }
+
     return {
       primaryUrl: '',
       primaryLabel: 'No link',

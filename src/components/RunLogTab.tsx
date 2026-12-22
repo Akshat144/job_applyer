@@ -1,23 +1,15 @@
 import { useRef, useState } from 'react';
 import { Check, Clock, Compass, Copy, FileJson, Loader2, Mail, RotateCcw } from 'lucide-react';
 import {
-  ApiKeyEntry,
-  ApiProvider,
   GeminiUsageDaily,
-  KeySwitchEvent,
-  PROVIDER_META,
   RunLogData,
   formatDateDMY,
   formatLocalDateTime,
-  formatMaskedKeyLabel,
 } from '../types';
-import { KeyPoolPanel } from './KeyPoolPanel';
 
 interface RunLogTabProps {
   runLog: RunLogData | null;
   geminiUsage: GeminiUsageDaily;
-  apiKeys: ApiKeyEntry[];
-  keySwitches: KeySwitchEvent[];
   appliedCount: number;
   needsActionCount: number;
   lastFeedSyncText: string;
@@ -33,20 +25,12 @@ interface RunLogTabProps {
   onScanNow: () => Promise<void>;
   onImportRunLogFile: (file: File) => Promise<void>;
   onResetGeminiCounter: () => void;
-  onClearSwitches: () => void;
-  onAddKey: (provider: ApiProvider, secret: string, label: string, model: string) => void;
-  onToggleKey: (id: string) => void;
-  onResetKey: (id: string) => void;
-  onDeleteKey: (id: string) => void;
-  onExpireCooldowns: () => void;
   onNotify?: (message: string, tone?: 'success' | 'warning' | 'error' | 'neutral') => void;
 }
 
 export function RunLogTab({
   runLog,
   geminiUsage,
-  apiKeys,
-  keySwitches,
   appliedCount,
   needsActionCount,
   lastFeedSyncText,
@@ -62,12 +46,6 @@ export function RunLogTab({
   onScanNow,
   onImportRunLogFile,
   onResetGeminiCounter,
-  onClearSwitches,
-  onAddKey,
-  onToggleKey,
-  onResetKey,
-  onDeleteKey,
-  onExpireCooldowns,
   onNotify,
 }: RunLogTabProps) {
   const fileRef = useRef<HTMLInputElement>(null);
@@ -90,16 +68,6 @@ export function RunLogTab({
   const totalAutoSubmitted = platforms.reduce((s, p) => s + (p.autoSubmitted || 0), 0);
   const totalNeedsAction = platforms.reduce((s, p) => s + (p.needsAction || 0), 0);
   const totalSkipped = runLog?.totalSkipped ?? platforms.reduce((s, p) => s + (p.skipped || 0), 0);
-  const poolCallsToday = apiKeys.reduce((s, k) => s + (k.requestsToday || 0), 0);
-  const activeKeysCount = apiKeys.filter((k) => k.enabled && k.status === 'active').length;
-  const coolingKeysCount = apiKeys.filter((k) => k.enabled && k.status === 'cooldown').length;
-
-  const keyStatusDot =
-    activeKeysCount > 0
-      ? 'bg-[#059669]'
-      : coolingKeysCount > 0
-        ? 'bg-[#D97706]'
-        : 'bg-[#94A3B8]';
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -127,36 +95,15 @@ export function RunLogTab({
       `Needs action (log): ${totalNeedsAction} | Active queue: ${needsActionCount}`,
       `Applied & Status total: ${appliedCount}`,
       `Skipped / blocked: ${totalSkipped}`,
-      `Pool API calls today: ${poolCallsToday} (Server web search: ${geminiUsage.searchCalls})`,
+      `AI calls today (server): ${geminiUsage.count}`,
       `Feed sync: ${lastFeedSyncText}`,
     ];
-    if (apiKeys.length > 0) {
-      lines.push('', 'API Key Pool (today):');
-      for (const k of apiKeys) {
-        const statusText = !k.enabled
-          ? 'Disabled'
-          : k.status === 'cooldown'
-            ? 'Cooling down'
-            : k.status === 'invalid'
-              ? 'Invalid'
-              : 'Active';
-        lines.push(
-          `- ${formatMaskedKeyLabel(k)} [${PROVIDER_META[k.provider].label}] · ${statusText} · ${k.requestsToday} req`
-        );
-      }
-    }
     if (platforms.length > 0) {
       lines.push('', 'By platform:');
       for (const p of platforms) {
         lines.push(
           `- ${p.platform}: scanned=${p.scanned}, auto=${p.autoSubmitted}, needs_action=${p.needsAction}, skipped=${p.skipped}${p.notes ? ` (${p.notes})` : ''}`
         );
-      }
-    }
-    if (keySwitches.length > 0) {
-      lines.push('', 'Key failover switches:');
-      for (const sw of keySwitches.slice(0, 15)) {
-        lines.push(`- [${sw.timestamp}] ${sw.task}: ${sw.fromKey} -> ${sw.toKey} (${sw.reason})`);
       }
     }
     if (runLog?.blockedEvents?.length) {
@@ -248,8 +195,8 @@ export function RunLogTab({
             onClick={() => void onScanNow()}
             title={
               hasFeedUrl
-                ? 'Fetch latest jobs.json and run_log.json now (bypasses cache)'
-                : 'Configure your jobs.json URL in Profile & Feed'
+                ? 'Pull latest finished Job Hunter Feed results (jobs.json, run_log.json, gmail_updates.json)'
+                : 'Pull latest shared jobs & hackathons feed'
             }
             className="h-8 inline-flex items-center gap-1.5 px-3 font-sans text-[12px] font-semibold text-white bg-[#2563EB] rounded-lg shadow-[0_1px_2px_rgba(37,99,235,0.28)] hover:bg-[#1D4ED8] disabled:opacity-60 active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
           >
@@ -335,7 +282,7 @@ export function RunLogTab({
           <div>
             <h2 className="text-[13.5px] font-bold text-[#0F172A]">System &amp; Sync Status</h2>
             <p className="text-[11.5px] text-[#64748B]">
-              API keys, feed sync, call counters, and optional read-only Gmail sync
+              Powered by GitHub Secrets &amp; server environment (no API keys stored on this website)
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -343,7 +290,7 @@ export function RunLogTab({
               type="button"
               disabled={isSyncingGmail}
               onClick={() => void onScanGmail()}
-              title="Optional read-only Gmail sync: last 14 days, keyword-filtered in JS, 1 batched call via Key Pool"
+              title="Optional one-time browser scan (Google tokens expire after ~1 hour). Automatic Gmail scanning runs inside GitHub Actions via gmail_updates.json."
               className="h-9 inline-flex items-center gap-1.5 px-3.5 text-[12.5px] font-semibold text-white bg-[#2563EB] rounded-lg shadow-[0_1px_3px_rgba(37,99,235,0.3)] hover:bg-[#1D4ED8] disabled:opacity-60 active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
             >
               {isSyncingGmail ? (
@@ -351,7 +298,7 @@ export function RunLogTab({
               ) : (
                 <Mail className="w-3.5 h-3.5" />
               )}
-              {isSyncingGmail ? 'Scanning...' : gmailConnected ? 'Scan Gmail Inbox' : 'Connect & Scan Gmail'}
+              {isSyncingGmail ? 'Scanning...' : 'Manual Gmail Scan'}
             </button>
 
             {gmailConnected && (
@@ -367,20 +314,7 @@ export function RunLogTab({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#E2E8F0]">
-          <div className="px-4 py-3.5 flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <div className="text-[11.5px] font-semibold text-[#475569]">API Keys Active</div>
-              <div className="text-[11px] font-mono text-[#64748B] truncate">
-                {coolingKeysCount > 0 ? `${coolingKeysCount} cooling down` : 'Gemini → Groq → OR'}
-              </div>
-            </div>
-            <span className="inline-flex items-center gap-1.5 font-mono text-[15px] font-semibold text-[#0F172A] tabular-nums shrink-0">
-              <span className={`w-2 h-2 rounded-full ${keyStatusDot}`} aria-hidden="true" />
-              {activeKeysCount}/{apiKeys.length}
-            </span>
-          </div>
-
+        <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[#E2E8F0]">
           <div className="px-4 py-3.5 flex items-center justify-between gap-2">
             <div className="min-w-0">
               <div className="text-[11.5px] font-semibold text-[#475569]">jobs.json Feed</div>
@@ -389,19 +323,19 @@ export function RunLogTab({
               </div>
             </div>
             <span className="font-mono text-[12px] font-semibold text-[#334155] shrink-0">
-              {runLog ? formatDateDMY(runLog.runDate) : 'Local'}
+              {runLog ? formatDateDMY(runLog.runDate) : 'Built-in'}
             </span>
           </div>
 
           <div className="px-4 py-3.5 flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <div className="text-[11.5px] font-semibold text-[#475569]">API Calls Today</div>
+              <div className="text-[11.5px] font-semibold text-[#475569]">AI Calls Today</div>
               <div className="text-[11px] font-mono text-[#64748B] tabular-nums">
-                Pool {poolCallsToday} · Search {geminiUsage.searchCalls}
+                Managed via GitHub/Server Secrets
               </div>
             </div>
             <span className="font-mono text-[15px] font-semibold text-[#2563EB] tabular-nums shrink-0">
-              {poolCallsToday + geminiUsage.searchCalls}
+              {geminiUsage.count}
             </span>
           </div>
 
@@ -409,17 +343,19 @@ export function RunLogTab({
             <div className="min-w-0">
               <div className="text-[11.5px] font-semibold text-[#475569]">Gmail Inbox</div>
               <div className="text-[11px] font-mono text-[#64748B] truncate">
-                {gmailConnected ? gmailEmail || 'Connected (read-only)' : 'Optional · not connected'}
+                {gmailConnected
+                  ? gmailEmail || 'Browser session active'
+                  : 'Auto via GitHub Actions'}
               </div>
             </div>
             <span
               className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-[11px] font-semibold shrink-0 ${
                 gmailConnected
                   ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#047857]'
-                  : 'bg-[#F1F5F9] border-[#CBD5E1] text-[#64748B]'
+                  : 'bg-[#EFF6FF] border-[#BFDBFE] text-[#1D4ED8]'
               }`}
             >
-              {gmailConnected ? 'Connected' : 'Idle'}
+              {gmailConnected ? 'Connected' : 'Background'}
             </span>
           </div>
         </div>
@@ -483,61 +419,6 @@ export function RunLogTab({
         </div>
       </div>
 
-      {/* Live API Key Pool Manager */}
-      <KeyPoolPanel
-        apiKeys={apiKeys}
-        onAddKey={onAddKey}
-        onToggleKey={onToggleKey}
-        onResetKey={onResetKey}
-        onDeleteKey={onDeleteKey}
-        onExpireCooldowns={onExpireCooldowns}
-        compact
-      />
-
-      {/* Key Failover / Rotation Switch Log */}
-      <div className="bg-white border border-[#E2E8F0] rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-        <div className="px-4 py-2.5 border-b border-[#E2E8F0] bg-[#F8FAFC]/60 flex items-center justify-between gap-2">
-          <span className="text-[11px] font-semibold uppercase tracking-[0.05em] text-[#475569]">
-            Key Rotation / Failover Switches
-            <span className="ml-2 font-mono text-[#64748B] tabular-nums">{keySwitches.length}</span>
-          </span>
-          {keySwitches.length > 0 && (
-            <button
-              type="button"
-              onClick={onClearSwitches}
-              className="text-[11.5px] font-medium text-[#64748B] hover:text-[#BE123C] transition-colors cursor-pointer"
-            >
-              Clear log
-            </button>
-          )}
-        </div>
-        {keySwitches.length === 0 ? (
-          <div className="px-4 py-7 text-center text-[12.5px] text-[#64748B]">
-            No key switches recorded. Failovers triggered by HTTP 429, auth errors, or CORS/network issues will appear here.
-          </div>
-        ) : (
-          <ul className="divide-y divide-[#F1F5F9] font-mono text-[12px]">
-            {keySwitches.map((sw, i) => (
-              <li
-                key={`${sw.timestamp}-${i}`}
-                className="px-4 py-2.5 flex flex-wrap items-center gap-2.5 hover:bg-[#F8FAFC] transition-colors"
-              >
-                <span className="text-[#64748B] tabular-nums shrink-0">{formatLocalDateTime(sw.timestamp)}</span>
-                <span className="px-2 py-0.5 rounded-full bg-[#EFF6FF] border border-[#BFDBFE] font-sans text-[11px] font-semibold text-[#1D4ED8]">
-                  {sw.task}
-                </span>
-                <span className="text-[#B45309] font-medium">{sw.fromKey}</span>
-                <span className="text-[#94A3B8]" aria-hidden="true">→</span>
-                <span className="text-[#0F172A] font-semibold">{sw.toKey}</span>
-                <span className="ml-auto inline-flex items-center px-2 py-0.5 rounded-full bg-[#FFF1F2] border border-[#FECDD3] text-[11px] font-medium text-[#BE123C]">
-                  {sw.reason}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-
       {/* Per-Platform Breakdown */}
       <div className="bg-white border border-[#E2E8F0] rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
         <div className="px-4 py-2.5 border-b border-[#E2E8F0] bg-[#F8FAFC]/60 text-[11px] font-semibold uppercase tracking-[0.05em] text-[#475569]">
@@ -559,7 +440,7 @@ export function RunLogTab({
               {platforms.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-10 px-4 text-center font-sans text-[#64748B]">
-                    Run &ldquo;Search Free APIs&rdquo; in Needs Action or import a run_log.json file to populate platform stats.
+                    Click Scan to pull the latest GitHub Actions run log or import a run_log.json file.
                   </td>
                 </tr>
               ) : (
