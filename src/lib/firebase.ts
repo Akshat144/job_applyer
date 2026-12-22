@@ -174,8 +174,53 @@ export async function signInWithGoogle(): Promise<User> {
   }
 }
 
+const GMAIL_SESSION_KEY = 'applydesk_v2_gmail_session';
+const GMAIL_TOKEN_TTL_MS = 50 * 60 * 1000;
+
+export function saveGmailSession(accessToken: string, email: string): void {
+  try {
+    const payload = {
+      accessToken,
+      email,
+      expiresAt: Date.now() + GMAIL_TOKEN_TTL_MS,
+    };
+    localStorage.setItem(GMAIL_SESSION_KEY, JSON.stringify(payload));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function loadSavedGmailSession(): { accessToken: string; email: string } | null {
+  try {
+    const raw = localStorage.getItem(GMAIL_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as {
+      accessToken?: string;
+      email?: string;
+      expiresAt?: number;
+    };
+    if (
+      !parsed?.accessToken ||
+      typeof parsed.expiresAt !== 'number' ||
+      Date.now() >= parsed.expiresAt
+    ) {
+      localStorage.removeItem(GMAIL_SESSION_KEY);
+      return null;
+    }
+    cachedGmailAccessToken = parsed.accessToken;
+    return { accessToken: parsed.accessToken, email: String(parsed.email || '') };
+  } catch {
+    return null;
+  }
+}
+
 export async function signOutUser(): Promise<void> {
   cachedGmailAccessToken = null;
+  try {
+    localStorage.removeItem(GMAIL_SESSION_KEY);
+  } catch {
+    // ignore
+  }
   if (auth.currentUser) {
     await auth.signOut();
   }
@@ -205,6 +250,7 @@ export async function connectGmail(
       );
     }
     cachedGmailAccessToken = credential.accessToken;
+    saveGmailSession(cachedGmailAccessToken, result.user.email || loginHint || '');
     return { user: result.user, accessToken: cachedGmailAccessToken };
   } finally {
     isSigningIn = false;
@@ -213,10 +259,15 @@ export async function connectGmail(
 
 export function clearGmailToken(): void {
   cachedGmailAccessToken = null;
+  try {
+    localStorage.removeItem(GMAIL_SESSION_KEY);
+  } catch {
+    // ignore
+  }
 }
 
 export async function disconnectGmail(): Promise<void> {
-  cachedGmailAccessToken = null;
+  clearGmailToken();
   // Keep user signed into ApplyDesk cloud sync when disconnecting only Gmail token
 }
 

@@ -50,10 +50,12 @@ import {
 } from './lib/localStore';
 import { downloadChromeExtensionZip } from './lib/autofillExtension';
 import {
+  clearGmailToken,
   connectGmail,
   describeAuthError,
   disconnectGmail,
   isQuotaExceededError,
+  loadSavedGmailSession,
   onAuthUserChanged,
   signInWithGoogle,
   signOutUser,
@@ -134,9 +136,11 @@ function CommandCenter() {
   const [keywordRules, setKeywordRules] = useState<KeywordRules>(() => loadKeywordRules());
   const [dismissedStore, setDismissedStore] = useState<DismissedStore>(() => loadDismissedStore());
 
-  // Optional in-memory Gmail OAuth state (never persisted to localStorage)
-  const [gmailEmail, setGmailEmail] = useState('');
-  const [gmailToken, setGmailToken] = useState<string | null>(null);
+  // Gmail OAuth session (kept for the lifetime of the short-lived Google access token)
+  const [gmailEmail, setGmailEmail] = useState(() => loadSavedGmailSession()?.email || '');
+  const [gmailToken, setGmailToken] = useState<string | null>(
+    () => loadSavedGmailSession()?.accessToken || null
+  );
   const [isSyncingGmail, setIsSyncingGmail] = useState(false);
   const [gmailMessage, setGmailMessage] = useState<string | null>(null);
   const [gmailLastScannedAt, setGmailLastScannedAt] = useState<string>(() => {
@@ -301,9 +305,20 @@ function CommandCenter() {
         setFeedConfig(merged.feedConfig);
         feedConfigRef.current = merged.feedConfig;
         saveFeedConfig(merged.feedConfig);
-        setKeywordRules(merged.keywordRules);
-        keywordRulesRef.current = merged.keywordRules;
-        saveKeywordRules(merged.keywordRules);
+        const mergedKeywordRules: KeywordRules = {
+          ...merged.keywordRules,
+          matchResumeKeywords:
+            merged.keywordRules.matchResumeKeywords !== undefined
+              ? merged.keywordRules.matchResumeKeywords
+              : Boolean(keywordRulesRef.current.matchResumeKeywords),
+          resumeSyncedKeywords:
+            merged.keywordRules.resumeSyncedKeywords !== undefined
+              ? merged.keywordRules.resumeSyncedKeywords
+              : keywordRulesRef.current.resumeSyncedKeywords || [],
+        };
+        setKeywordRules(mergedKeywordRules);
+        keywordRulesRef.current = mergedKeywordRules;
+        saveKeywordRules(mergedKeywordRules);
         setDismissedStore(merged.dismissedStore);
         dismissedStoreRef.current = merged.dismissedStore;
         saveDismissedStore(merged.dismissedStore);
@@ -341,12 +356,23 @@ function CommandCenter() {
               saveProfile(p);
             },
             onFeedSettings: (f, kw) => {
+              const nextKw: KeywordRules = {
+                ...kw,
+                matchResumeKeywords:
+                  kw.matchResumeKeywords !== undefined
+                    ? kw.matchResumeKeywords
+                    : Boolean(keywordRulesRef.current.matchResumeKeywords),
+                resumeSyncedKeywords:
+                  kw.resumeSyncedKeywords !== undefined
+                    ? kw.resumeSyncedKeywords
+                    : keywordRulesRef.current.resumeSyncedKeywords || [],
+              };
               feedConfigRef.current = f;
-              keywordRulesRef.current = kw;
+              keywordRulesRef.current = nextKw;
               setFeedConfig(f);
-              setKeywordRules(kw);
+              setKeywordRules(nextKw);
               saveFeedConfig(f);
-              saveKeywordRules(kw);
+              saveKeywordRules(nextKw);
             },
             onDismissed: (d) => {
               dismissedStoreRef.current = d;
@@ -715,15 +741,17 @@ function CommandCenter() {
     persistNeeds(needsRows.map((r) => (r.id === id ? { ...r, tailoredNote: note } : r)));
   };
 
-  // Optional manual browser Gmail Sync (classified server-side via GEMINI_API_KEY; no browser keys)
-  const handleScanGmail = async (opts?: { silent?: boolean }) => {
+  // One-time Gmail connect + automatic scan (runs inside main Scan once connected)
+  const handleScanGmail = async (opts?: {
+    silent?: boolean;
+  }): Promise<{ ok: boolean; added: number; updated: number }> => {
     const silent = opts?.silent === true;
     if (!silent) setGmailMessage(null);
     let token = gmailToken;
     if (!token) {
-      if (silent) return;
+      if (silent) return { ok: false, added: 0, updated: 0 };
       try {
-        const res = await connectGmail(profile.email || undefined);
+        const res = await connectGmail(profile.email || cloudUser?.email || undefined);
         token = res.accessToken;
         setGmailToken(res.accessToken);
         setGmailEmail(res.user.email || '');
@@ -731,7 +759,7 @@ function CommandCenter() {
         const msg = describeAuthError(err);
         setGmailMessage(msg);
         notify(msg, 'error');
-        return;
+        return { ok: false, added: 0, updated: 0 };
       }
     }
 
@@ -747,13 +775,10 @@ function CommandCenter() {
       });
       const data = await res.json();
       if (res.status === 401) {
+        clearGmailToken();
         setGmailToken(null);
-        setGmailMessage(
-          silent
-            ? 'Browser Gmail session expired.'
-            : data.error || 'Gmail session expired — please reconnect.'
-        );
-        return;
+        setGmailMessage('Gmail session expired — click Add Gmail to reconnect.');
+        return { ok: false, added: 0, updated: 0 };
       }
       if (!res.ok) throw new Error(data.error || 'Gmail sync failed.');
       if (data.geminiCallsUsed) {
@@ -821,8 +846,13 @@ function CommandCenter() {
       setGmailMessage(
         `Scanned ${data.scannedCount ?? 0} email(s) (14d) · ${data.filteredCount ?? events.length} matched · Updated ${updatedCount}, Added ${addedCount}.`
       );
+      if (!silent) {
+        notify(`Gmail connected and scanned (${updatedCount} updated, ${addedCount} added).`, 'success');
+      }
+      return { ok: true, added: addedCount, updated: updatedCount };
     } catch (err) {
       setGmailMessage(err instanceof Error ? err.message : 'Gmail scan failed.');
+      return { ok: false, added: 0, updated: 0 };
     } finally {
       setIsSyncingGmail(false);
     }
@@ -1526,7 +1556,17 @@ function CommandCenter() {
       persistFeedConfig({ ...feedConfigRef.current, lastSyncedAt: completedIso });
 
       if (gmailToken && !isSyncingGmail) {
-        void handleScanGmail({ silent: true });
+        setScanProgress({
+          active: true,
+          step: 'Scanning Gmail for application updates...',
+          current: 7,
+          total: 7,
+        });
+        const gLive = await handleScanGmail({ silent: true });
+        if (gLive.ok) {
+          gmailAdded += gLive.added;
+          gmailUpdated += gLive.updated;
+        }
       }
 
       const sourceCount = Number(donePayload.sourceCount || 0);
@@ -1759,7 +1799,9 @@ function CommandCenter() {
                   gmailConnected={Boolean(gmailToken)}
                   isSyncingGmail={isSyncingGmail}
                   gmailMessage={gmailMessage}
-                  onScanGmail={() => handleScanGmail({ silent: false })}
+                  onScanGmail={async () => {
+                    await handleScanGmail({ silent: false });
+                  }}
                   onDisconnectGmail={handleDisconnectGmail}
                   isSyncingFeed={isSyncingFeed}
                   hasFeedUrl

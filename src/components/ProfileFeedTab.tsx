@@ -279,19 +279,27 @@ export function ProfileFeedTab({
       branch: targetProfile.branch,
     });
     const seen = new Set(keywordRules.include.map((k) => k.toLowerCase()));
+    const trackedSeen = new Set((keywordRules.resumeSyncedKeywords || []).map((k) => k.toLowerCase()));
+    const tracked = [...(keywordRules.resumeSyncedKeywords || [])];
     const merged = [...keywordRules.include];
     let added = 0;
     for (const kw of extracted) {
-      if (!seen.has(kw.toLowerCase())) {
-        seen.add(kw.toLowerCase());
+      const lower = kw.toLowerCase();
+      if (!seen.has(lower)) {
+        seen.add(lower);
         merged.push(kw);
         added++;
+        if (!trackedSeen.has(lower)) {
+          trackedSeen.add(lower);
+          tracked.push(kw);
+        }
       }
     }
     onSaveKeywordRules({
       ...keywordRules,
       include: merged,
       matchResumeKeywords: enableFlag,
+      resumeSyncedKeywords: tracked,
     });
     if (extracted.length === 0) {
       const msg = 'Upload a resume or add skills first — keywords will auto-sync as soon as you do.';
@@ -313,11 +321,30 @@ export function ProfileFeedTab({
     if (nextOn) {
       syncResumeKeywords(profile, true, true);
     } else {
+      const trackedList = keywordRules.resumeSyncedKeywords || [];
+      const fallbackExtracted =
+        trackedList.length > 0
+          ? trackedList
+          : extractResumeKeywords({
+              skills: profile.skills,
+              resumeText: profile.resumeText,
+              branch: profile.branch,
+            });
+      const removeSet = new Set(fallbackExtracted.map((k) => k.toLowerCase()));
+      const nextInclude = keywordRules.include.filter(
+        (k) => !removeSet.has(k.toLowerCase())
+      );
+      const removedCount = keywordRules.include.length - nextInclude.length;
       onSaveKeywordRules({
         ...keywordRules,
+        include: nextInclude,
         matchResumeKeywords: false,
+        resumeSyncedKeywords: [],
       });
-      const msg = 'Auto-sync paused. Existing keywords remain in Keywords — edit or remove anytime.';
+      const msg =
+        removedCount > 0
+          ? `Turned off — removed ${removedCount} resume keyword${removedCount === 1 ? '' : 's'} from Include Keywords.`
+          : 'Turned off — no resume keywords to remove.';
       setResumeMatchNotice(msg);
       onNotify?.(msg, 'neutral');
     }

@@ -173,6 +173,9 @@ export function loadKeywordRules(): KeywordRules {
       ? saved.exclude.map((s) => String(s || '').trim()).filter(Boolean)
       : [...DEFAULT_EXCLUDE_KEYWORDS],
     matchResumeKeywords: Boolean(saved.matchResumeKeywords),
+    resumeSyncedKeywords: Array.isArray(saved.resumeSyncedKeywords)
+      ? saved.resumeSyncedKeywords.map((s) => String(s || '').trim()).filter(Boolean)
+      : [],
   };
 }
 

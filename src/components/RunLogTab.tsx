@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Check, Clock, Compass, Copy, FileJson, RotateCcw } from 'lucide-react';
+import { Check, Clock, Compass, Copy, FileJson, Mail, RotateCcw } from 'lucide-react';
 import {
   GeminiUsageDaily,
   RunLogData,
@@ -278,21 +278,38 @@ export function RunLogTab({
 
       {/* Dedicated System & Sync Status Home */}
       <section className="bg-white border border-[#E2E8F0] rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-        <div className="px-4 py-3 border-b border-[#E2E8F0] flex flex-wrap items-center justify-between gap-2 bg-[#F8FAFC]/60">
+        <div className="px-3.5 sm:px-4 py-3 border-b border-[#E2E8F0] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 bg-[#F8FAFC]/60">
           <div>
             <h2 className="text-[13.5px] font-bold text-[#0F172A]">System &amp; Sync Status</h2>
             <p className="text-[11.5px] text-[#64748B]">
               Feed sync status, daily AI usage, and last Gmail scan time
             </p>
           </div>
-          {gmailConnected && (
+          {gmailConnected ? (
+            <div className="flex items-center justify-between sm:justify-end gap-2">
+              {gmailEmail && (
+                <span className="text-[11.5px] font-mono text-[#047857] bg-[#ECFDF5] border border-[#A7F3D0] rounded-lg px-2.5 py-1 truncate max-w-[200px]">
+                  {gmailEmail}
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => void onDisconnectGmail()}
+                className="h-9 sm:h-8 px-3 text-[12px] font-medium text-[#475569] bg-white border border-[#CBD5E1] rounded-lg hover:text-[#BE123C] hover:border-[#FECDD3] hover:bg-[#FFF1F2] active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap shrink-0"
+                title={gmailEmail}
+              >
+                Disconnect Gmail
+              </button>
+            </div>
+          ) : (
             <button
               type="button"
-              onClick={() => void onDisconnectGmail()}
-              className="h-8 px-3 text-[12px] font-medium text-[#475569] bg-white border border-[#CBD5E1] rounded-lg hover:text-[#BE123C] hover:border-[#FECDD3] hover:bg-[#FFF1F2] active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
-              title={gmailEmail}
+              disabled={isSyncingGmail}
+              onClick={() => void onScanGmail()}
+              className="h-9 sm:h-8 w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3 text-[12.5px] sm:text-[12px] font-semibold text-[#1D4ED8] bg-[#EFF6FF] border border-[#BFDBFE] rounded-lg hover:bg-[#2563EB] hover:text-white hover:border-[#2563EB] disabled:opacity-60 active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap shrink-0"
             >
-              Disconnect Browser Gmail
+              <Mail className="w-3.5 h-3.5" />
+              {isSyncingGmail ? 'Connecting Gmail...' : 'Add Gmail'}
             </button>
           )}
         </div>
@@ -326,19 +343,25 @@ export function RunLogTab({
             <div className="min-w-0">
               <div className="text-[11.5px] font-semibold text-[#475569]">Gmail Last Scanned</div>
               <div className="text-[11px] font-mono text-[#64748B] truncate tabular-nums">
-                {gmailLastScannedAt
-                  ? formatLocalDateTime(gmailLastScannedAt)
-                  : 'Not scanned yet'}
+                {isSyncingGmail
+                  ? 'Scanning Gmail...'
+                  : gmailLastScannedAt
+                    ? formatLocalDateTime(gmailLastScannedAt)
+                    : gmailConnected
+                      ? 'Ready — runs on Scan'
+                      : 'Not connected yet'}
               </div>
             </div>
             <span
               className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-[11px] font-semibold shrink-0 ${
-                gmailLastScannedAt
-                  ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#047857]'
-                  : 'bg-[#F1F5F9] border-[#CBD5E1] text-[#64748B]'
+                isSyncingGmail
+                  ? 'bg-[#EFF6FF] border-[#BFDBFE] text-[#1D4ED8]'
+                  : gmailLastScannedAt
+                    ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#047857]'
+                    : 'bg-[#F1F5F9] border-[#CBD5E1] text-[#64748B]'
               }`}
             >
-              {gmailLastScannedAt ? 'Scanned' : 'Pending'}
+              {isSyncingGmail ? 'Scanning' : gmailLastScannedAt ? 'Scanned' : 'Pending'}
             </span>
           </div>
         </div>
