@@ -812,7 +812,7 @@ export function ProfileFeedTab({
 
               <AccordionSection
                 title="Custom Platform Links"
-                subtitle="Quick-launch boards shown in Needs Action (Internshala, Unstop, YC, IIT pages)"
+                subtitle="Saved job boards and quick-open links (Internshala, Unstop, YC, gov portals, etc.)"
                 countLabel={`${platforms.length}`}
                 open={showCustomPlatforms}
                 onToggle={() => setShowCustomPlatforms((v) => !v)}
@@ -851,16 +851,21 @@ export function ProfileFeedTab({
                         <span className="ml-2 text-[11.5px] font-mono text-[#64748B]">{p.domain}</span>
                       </div>
                       <div className="flex items-center gap-2.5 shrink-0">
-                        {sanitizeExternalUrl(p.urlTemplate.replace('{query}', 'intern')) && (
-                          <a
-                            href={sanitizeExternalUrl(p.urlTemplate.replace('{query}', 'intern'))}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-[12px] font-medium text-[#2563EB] hover:text-[#1D4ED8] transition-colors"
-                          >
-                            Open
-                          </a>
-                        )}
+                        {(() => {
+                          const openHref =
+                            sanitizeExternalUrl((p.urlTemplate || '').replace('{query}', 'intern')) ||
+                            sanitizeExternalUrl(p.domain);
+                          return openHref ? (
+                            <a
+                              href={openHref}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-[12px] font-medium text-[#2563EB] hover:text-[#1D4ED8] transition-colors"
+                            >
+                              Open
+                            </a>
+                          ) : null;
+                        })()}
                         <button
                           type="button"
                           onClick={() => onDeletePlatform(p.id)}

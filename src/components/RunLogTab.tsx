@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Check, Clock, Copy, FileJson, Loader2, Mail, RefreshCw, RotateCcw } from 'lucide-react';
+import { Check, Clock, Compass, Copy, FileJson, Loader2, Mail, RotateCcw } from 'lucide-react';
 import {
   ApiKeyEntry,
   ApiProvider,
@@ -176,12 +176,22 @@ export function RunLogTab({
   };
 
   const lastScanRaw = runLog?.updatedAt || runLog?.runDate || '';
-  const lastScanFormatted = lastScanRaw ? formatLocalDateTime(lastScanRaw) : 'No scan recorded yet';
-  const lastManualSyncFormatted = lastSyncedAt ? formatLocalDateTime(lastSyncedAt) : 'Not synced yet';
+  const hasRunScan = Boolean(lastScanRaw);
+  const displayRaw = lastScanRaw || lastSyncedAt || '';
+  const lastScanFormatted = displayRaw ? formatLocalDateTime(displayRaw) : 'No scan recorded yet';
+  const lastManualSyncFormatted = lastSyncedAt ? formatLocalDateTime(lastSyncedAt) : '';
+  const sourceLabelLower = String(runLog?.sourceLabel || '').toLowerCase();
+  const isAutoScan =
+    hasRunScan &&
+    (sourceLabelLower.includes('github actions') ||
+      sourceLabelLower.includes('job_hunter') ||
+      sourceLabelLower.includes('schedule') ||
+      sourceLabelLower.includes('auto'));
+  const scanModeLabel = displayRaw ? (isAutoScan ? '(auto)' : '(manual)') : '';
   const lastScanAgeText = (() => {
-    if (!lastScanRaw) return '';
-    const utcNorm = lastScanRaw.match(/^(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2})(?::(\d{2}))?\s*UTC$/i);
-    const ts = new Date(utcNorm ? `${utcNorm[1]}T${utcNorm[2]}:${utcNorm[3] || '00'}Z` : lastScanRaw).getTime();
+    if (!displayRaw) return '';
+    const utcNorm = displayRaw.match(/^(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2})(?::(\d{2}))?\s*UTC$/i);
+    const ts = new Date(utcNorm ? `${utcNorm[1]}T${utcNorm[2]}:${utcNorm[3] || '00'}Z` : displayRaw).getTime();
     if (Number.isNaN(ts)) return '';
     const mins = Math.max(0, Math.floor((Date.now() - ts) / 60000));
     if (mins < 2) return 'just now';
@@ -193,20 +203,32 @@ export function RunLogTab({
 
   return (
     <div className="space-y-4">
-      {/* Prominent Last Scan Date & Time + Full Verification Counts */}
+      {/* Prominent Single Last Scan Date & Time + Full Verification Counts */}
       <div className="bg-white border border-[#BFDBFE] rounded-xl shadow-[0_1px_3px_rgba(37,99,235,0.06)]">
         <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-3 rounded-t-xl">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-8 h-8 rounded-lg bg-[#EFF6FF] border border-[#BFDBFE] flex items-center justify-center text-[#2563EB] shrink-0">
               <Clock className="w-4 h-4" />
             </div>
-            <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 min-w-0">
+            <div
+              className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0"
+              title={
+                lastManualSyncFormatted && hasRunScan
+                  ? `Feed last pulled in app: ${lastManualSyncFormatted}`
+                  : undefined
+              }
+            >
               <span className="text-[11px] uppercase tracking-[0.06em] font-semibold text-[#2563EB]">
                 Last Scan
               </span>
               <span className="font-mono text-[13.5px] font-semibold text-[#0F172A] tabular-nums">
                 {lastScanFormatted}
               </span>
+              {scanModeLabel && (
+                <span className="text-[12px] font-semibold text-[#475569]">
+                  {scanModeLabel}
+                </span>
+              )}
               {lastScanAgeText && (
                 <span className="px-1.5 py-0.5 rounded bg-[#EFF6FF] border border-[#BFDBFE] font-mono text-[10.5px] font-semibold text-[#1D4ED8] tabular-nums">
                   {lastScanAgeText}
@@ -220,30 +242,20 @@ export function RunLogTab({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 text-[11.5px] font-mono tabular-nums">
-            <div className="flex items-center gap-2">
-              <span className="text-[#64748B] uppercase tracking-[0.05em] text-[10.5px] font-sans font-semibold">
-                Last Manual Sync
-              </span>
-              <span className="px-2 py-0.5 rounded-md bg-[#F1F5F9] border border-[#E2E8F0] text-[#334155] font-medium">
-                {lastManualSyncFormatted}
-              </span>
-            </div>
-            <button
-              type="button"
-              disabled={isSyncingFeed}
-              onClick={() => void onScanNow()}
-              title={
-                hasFeedUrl
-                  ? 'Fetch latest jobs.json and run_log.json now (bypasses cache)'
-                  : 'Configure your jobs.json URL in Profile & Feed'
-              }
-              className="h-8 inline-flex items-center gap-1.5 px-3 font-sans text-[12px] font-semibold text-white bg-[#2563EB] rounded-lg shadow-[0_1px_2px_rgba(37,99,235,0.28)] hover:bg-[#1D4ED8] disabled:opacity-60 active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${isSyncingFeed ? 'animate-spin' : ''}`} />
-              {isSyncingFeed ? 'Scanning...' : 'Scan Now'}
-            </button>
-          </div>
+          <button
+            type="button"
+            disabled={isSyncingFeed}
+            onClick={() => void onScanNow()}
+            title={
+              hasFeedUrl
+                ? 'Fetch latest jobs.json and run_log.json now (bypasses cache)'
+                : 'Configure your jobs.json URL in Profile & Feed'
+            }
+            className="h-8 inline-flex items-center gap-1.5 px-3 font-sans text-[12px] font-semibold text-white bg-[#2563EB] rounded-lg shadow-[0_1px_2px_rgba(37,99,235,0.28)] hover:bg-[#1D4ED8] disabled:opacity-60 active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
+          >
+            <Compass className={`w-4 h-4 stroke-[2.2] ${isSyncingFeed ? 'animate-spin' : ''}`} />
+            {isSyncingFeed ? 'Scanning...' : 'Scan'}
+          </button>
         </div>
 
         {/* 7-Metric Scan Verification Strip */}

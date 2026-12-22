@@ -344,11 +344,11 @@ export function AppliedTab({
         )}
       </AnimatePresence>
 
-      {/* Clean Data Table */}
-      <div className="bg-white border border-[#E2E8F0] rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-        <div className="overflow-x-auto max-h-[calc(100vh-248px)] overflow-y-auto">
+      {/* Clean Data Table — full-width, page-level scroll */}
+      <div className="bg-white border-y border-[#E2E8F0] -mx-3 sm:-mx-5">
+        <div className="overflow-x-auto md:overflow-visible">
           <table className="w-full text-left border-collapse text-[13px]">
-            <thead className="sticky top-0 z-10 bg-[#F8FAFC]/95 backdrop-blur-md">
+            <thead className="sticky top-14 z-10 bg-[#F8FAFC]/95 backdrop-blur-md">
               <tr className="border-b border-[#E2E8F0] text-[11px] uppercase tracking-[0.05em] text-[#64748B]">
                 <th className="py-2.5 px-4 font-semibold w-28">Source</th>
                 <th className="py-2.5 px-4 font-semibold">Company / Institute</th>

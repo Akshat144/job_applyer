@@ -3,8 +3,8 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   Check,
   CheckCircle2,
+  Compass,
   Copy,
-  Download,
   ExternalLink,
   Layers,
   Loader2,
@@ -23,17 +23,13 @@ import {
   TRACK_BADGE_STYLES,
   TRACK_TYPES,
   TrackType,
-  buildSearchLink,
   extractLocation,
   formatDateDMY,
   matchesKeywordList,
   normalizeTrack,
   resolveRowLinks,
 } from '../types';
-import {
-  buildStudentAutofillPacket,
-  downloadChromeExtensionZip,
-} from '../lib/autofillExtension';
+import { buildStudentAutofillPacket } from '../lib/autofillExtension';
 import { DarkDropdown, DropdownOption } from './DarkDropdown';
 import { KpiStrip } from './KpiStrip';
 
@@ -44,14 +40,12 @@ interface NeedsActionTabProps {
   profile: StudentProfile;
   platforms: PlatformLink[];
   keywordRules: KeywordRules;
-  isSearchingFree: boolean;
-  isSearchingGemini: boolean;
-  searchStatus: string | null;
+  isScanning: boolean;
+  hasFeedUrl: boolean;
+  onScanNow: () => Promise<void>;
   onMarkApplied: (row: NeedsActionRow) => void;
   onDeleteRow: (id: string) => void;
   onUpdateRowNote: (id: string, note: string) => void;
-  onRunFreeSearch: (query: string) => Promise<void>;
-  onRunGeminiSearch: (query: string) => Promise<void>;
   onDraftNoteWithPool: (
     row: NeedsActionRow,
     question: string
@@ -66,28 +60,20 @@ export function NeedsActionTab({
   totalApplied,
   activeInterviewsAssessments,
   profile,
-  platforms,
   keywordRules,
-  isSearchingFree,
-  isSearchingGemini,
-  searchStatus,
+  isScanning,
+  hasFeedUrl,
+  onScanNow,
   onMarkApplied,
   onDeleteRow,
   onUpdateRowNote,
-  onRunFreeSearch,
-  onRunGeminiSearch,
   onDraftNoteWithPool,
   onNotify,
 }: NeedsActionTabProps) {
   const [trackFilter, setTrackFilter] = useState<'All' | TrackType>('All');
   const [includeOnly, setIncludeOnly] = useState(false);
   const [filterText, setFilterText] = useState('');
-  const [searchQuery, setSearchQuery] = useState(
-    () => profile.skills.split(',').slice(0, 2).join(' ').trim() || 'software engineer intern'
-  );
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [downloadingExt, setDownloadingExt] = useState(false);
-  const [showAllPlatforms, setShowAllPlatforms] = useState(false);
 
   // Optional Tailor Note / Short Answer drawer
   const [drawerRow, setDrawerRow] = useState<NeedsActionRow | null>(null);
@@ -161,16 +147,6 @@ export function NeedsActionTab({
     setTimeout(() => setCopiedId((cur) => (cur === row.id ? null : cur)), 1800);
   };
 
-  const handleDownloadExtension = async () => {
-    setDownloadingExt(true);
-    try {
-      await downloadChromeExtensionZip();
-      onNotify?.('Chrome Autofill Extension (.zip) downloaded.', 'success');
-    } finally {
-      setDownloadingExt(false);
-    }
-  };
-
   const openTailorDrawer = (row: NeedsActionRow) => {
     setDrawerRow(row);
     setDraftOutput(row.tailoredNote || '');
@@ -219,99 +195,6 @@ export function NeedsActionTab({
         needsActionCount={visibleAfterExclude.length}
       />
 
-      {/* Discovery & Launch Bar */}
-      <div className="bg-white border border-[#E2E8F0] rounded-xl px-4 py-3 space-y-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative flex-1 min-w-[220px] max-w-md">
-            <Search className="w-3.5 h-3.5 text-[#94A3B8] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Role / keywords (e.g. AI intern, SDE, research)"
-              className="w-full h-9 pl-8.5 pr-3 text-[12.5px] bg-[#F8FAFC] border border-[#CBD5E1] rounded-lg text-[#0F172A] placeholder-[#94A3B8] transition-all duration-150 focus:outline-none focus:bg-white focus:border-[#2563EB] focus:ring-3 focus:ring-[#2563EB]/15"
-            />
-          </div>
-
-          <button
-            type="button"
-            disabled={isSearchingFree}
-            onClick={() => void onRunFreeSearch(searchQuery)}
-            title="Queries Greenhouse, Lever, RemoteOK, and Arbeitnow with your Include/Exclude rules applied server-side"
-            className="h-9 inline-flex items-center gap-1.5 px-3.5 text-[12.5px] font-semibold text-white bg-[#2563EB] rounded-lg shadow-[0_1px_3px_rgba(37,99,235,0.3)] hover:bg-[#1D4ED8] disabled:opacity-60 active:scale-[0.98] transition-all duration-150 cursor-pointer whitespace-nowrap"
-          >
-            {isSearchingFree ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <Search className="w-3.5 h-3.5" />
-            )}
-            Search Free APIs
-          </button>
-
-          <button
-            type="button"
-            disabled={isSearchingGemini}
-            onClick={() => void onRunGeminiSearch(searchQuery)}
-            title="Explicitly runs 1 web search call with your Include/Exclude rules enforced on the server"
-            className="h-9 inline-flex items-center gap-1.5 px-3 text-[12.5px] font-semibold text-[#6D28D9] bg-[#F5F3FF] border border-[#DDD6FE] rounded-lg hover:bg-[#EDE9FE] hover:border-[#C4B5FD] disabled:opacity-60 active:scale-[0.98] transition-all duration-150 cursor-pointer whitespace-nowrap"
-          >
-            {isSearchingGemini ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <Sparkles className="w-3.5 h-3.5 text-[#7C3AED]" />
-            )}
-            Web Search (1 call)
-          </button>
-
-          <button
-            type="button"
-            disabled={downloadingExt}
-            onClick={() => void handleDownloadExtension()}
-            className="ml-auto h-9 inline-flex items-center gap-1.5 px-3 text-[12px] font-medium text-[#334155] bg-white border border-[#CBD5E1] rounded-lg hover:bg-[#F8FAFC] hover:border-[#94A3B8] active:scale-[0.98] transition-all duration-150 cursor-pointer whitespace-nowrap"
-          >
-            <Download className="w-3.5 h-3.5 text-[#64748B]" />
-            Extension (.zip)
-          </button>
-        </div>
-
-        {/* Direct Launch Links */}
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11.5px] text-[#64748B] pt-0.5">
-          <span className="uppercase tracking-[0.05em] text-[10.5px] font-semibold text-[#94A3B8]">
-            Launch ({platforms.length})
-          </span>
-          {(showAllPlatforms ? platforms : platforms.slice(0, 7)).map((p) => {
-            const href = buildSearchLink(p.urlTemplate, p.domain, searchQuery);
-            return href ? (
-              <a
-                key={p.id}
-                href={href}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-[#475569] hover:text-[#2563EB] font-medium transition-colors whitespace-nowrap"
-              >
-                {p.name}
-                <ExternalLink className="w-2.5 h-2.5 opacity-60" />
-              </a>
-            ) : null;
-          })}
-          {platforms.length > 7 && (
-            <button
-              type="button"
-              onClick={() => setShowAllPlatforms((v) => !v)}
-              className="text-[11.5px] font-semibold text-[#2563EB] hover:text-[#1D4ED8] transition-colors cursor-pointer whitespace-nowrap"
-            >
-              {showAllPlatforms ? 'Show less' : `+${platforms.length - 7} more`}
-            </button>
-          )}
-        </div>
-      </div>
-
-      {searchStatus && (
-        <div className="px-4 py-2.5 bg-[#EFF6FF] border border-[#BFDBFE] rounded-xl text-[12px] font-medium text-[#1E40AF]">
-          {searchStatus}
-        </div>
-      )}
-
       {/* Unified Track Dropdown, Keyword Filter Indicators & Table Filter */}
       <div className="flex flex-wrap items-center justify-between gap-2.5 bg-white border border-[#E2E8F0] rounded-xl px-4 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
         <div className="flex flex-wrap items-center gap-2.5 text-[12.5px]">
@@ -353,23 +236,40 @@ export function NeedsActionTab({
           )}
         </div>
 
-        <div className="relative">
-          <Search className="w-3.5 h-3.5 text-[#94A3B8] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="text"
-            value={filterText}
-            onChange={(e) => setFilterText(e.target.value)}
-            placeholder="Filter queue..."
-            className="h-9 pl-8.5 pr-3 w-52 text-[12.5px] bg-[#F8FAFC] border border-[#CBD5E1] rounded-lg text-[#0F172A] placeholder-[#94A3B8] transition-all duration-150 focus:outline-none focus:bg-white focus:border-[#2563EB] focus:ring-3 focus:ring-[#2563EB]/15"
-          />
+        <div className="flex items-center gap-2 ml-auto">
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-[#94A3B8] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={filterText}
+              onChange={(e) => setFilterText(e.target.value)}
+              placeholder="Filter queue..."
+              className="h-9 pl-8.5 pr-3 w-52 text-[12.5px] bg-[#F8FAFC] border border-[#CBD5E1] rounded-lg text-[#0F172A] placeholder-[#94A3B8] transition-all duration-150 focus:outline-none focus:bg-white focus:border-[#2563EB] focus:ring-3 focus:ring-[#2563EB]/15"
+            />
+          </div>
+
+          <button
+            type="button"
+            disabled={isScanning}
+            onClick={() => void onScanNow()}
+            title={
+              hasFeedUrl
+                ? 'Run full ApplyDesk scan (jobs, run log & Gmail updates)'
+                : 'Configure your jobs.json URL in Profile & Feed'
+            }
+            className="h-9 inline-flex items-center gap-1.5 px-3.5 text-[12.5px] font-semibold text-white bg-[#2563EB] rounded-lg shadow-[0_1px_3px_rgba(37,99,235,0.3)] hover:bg-[#1D4ED8] disabled:opacity-60 active:scale-[0.98] transition-all duration-150 cursor-pointer whitespace-nowrap"
+          >
+            <Compass className={`w-4 h-4 stroke-[2.2] ${isScanning ? 'animate-spin' : ''}`} />
+            {isScanning ? 'Scanning...' : 'Scan'}
+          </button>
         </div>
       </div>
 
-      {/* Queue Data Table */}
-      <div className="bg-white border border-[#E2E8F0] rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-        <div className="overflow-x-auto max-h-[calc(100vh-305px)] overflow-y-auto">
+      {/* Queue Data Table — full-width, page-level scroll */}
+      <div className="bg-white border-y border-[#E2E8F0] -mx-3 sm:-mx-5">
+        <div className="overflow-x-auto md:overflow-visible">
           <table className="w-full text-left border-collapse text-[13px]">
-            <thead className="sticky top-0 z-10 bg-[#F8FAFC]/95 backdrop-blur-md">
+            <thead className="sticky top-14 z-10 bg-[#F8FAFC]/95 backdrop-blur-md">
               <tr className="border-b border-[#E2E8F0] text-[11px] uppercase tracking-[0.05em] text-[#64748B]">
                 <th className="py-2.5 px-4 font-semibold w-28">Source</th>
                 <th className="py-2.5 px-4 font-semibold">Company / Institute</th>
@@ -389,16 +289,16 @@ export function NeedsActionTab({
                         <Layers className="w-5 h-5 stroke-[1.7]" />
                       </div>
                       <p className="text-[13px] font-medium text-[#475569]">
-                        Queue is empty. Sync your jobs.json feed or search public boards.
+                        Queue is empty. Run a scan to sync your latest jobs feed.
                       </p>
                       <button
                         type="button"
-                        disabled={isSearchingFree}
-                        onClick={() => void onRunFreeSearch(searchQuery)}
-                        className="mt-1 h-9 inline-flex items-center gap-1.5 px-4 text-[12.5px] font-semibold text-white bg-[#2563EB] rounded-lg shadow-[0_1px_3px_rgba(37,99,235,0.3)] hover:bg-[#1D4ED8] active:scale-[0.98] transition-all cursor-pointer"
+                        disabled={isScanning}
+                        onClick={() => void onScanNow()}
+                        className="mt-1 h-9 inline-flex items-center gap-1.5 px-4 text-[12.5px] font-semibold text-white bg-[#2563EB] rounded-lg shadow-[0_1px_3px_rgba(37,99,235,0.3)] hover:bg-[#1D4ED8] disabled:opacity-60 active:scale-[0.98] transition-all cursor-pointer"
                       >
-                        <Search className="w-3.5 h-3.5" />
-                        Search Free APIs
+                        <Compass className={`w-4 h-4 stroke-[2.2] ${isScanning ? 'animate-spin' : ''}`} />
+                        {isScanning ? 'Scanning...' : 'Scan'}
                       </button>
                     </div>
                   </td>
