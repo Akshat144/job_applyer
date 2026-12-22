@@ -452,9 +452,45 @@ async function ensureUserRootDoc(uid: string, displayName: string): Promise<void
   }
 }
 
+const PROFILE_ALLOWED_KEYS = new Set([
+  'ownerId', 'fullName', 'email', 'phone', 'college', 'branch',
+  'graduationYear', 'cgpa', 'skills', 'githubUrl', 'linkedinUrl',
+  'portfolioUrl', 'location', 'workAuthorization', 'resumeFileName',
+  'resumeText', 'profileUpdatedAt', 'updatedAt',
+]);
+const PROFILE_REQUIRED_KEYS = ['ownerId', 'fullName', 'email', 'resumeText', 'updatedAt'];
+
+function isPermissionDenied(err: unknown): boolean {
+  const code = err && typeof err === 'object' && 'code' in err ? String((err as { code: unknown }).code) : '';
+  const msg = err instanceof Error ? err.message : String(err || '');
+  return (
+    code === 'permission-denied' ||
+    msg.includes('Missing or insufficient permissions') ||
+    msg.includes('PERMISSION_DENIED')
+  );
+}
+
+function docHasCleanPrivateSchema(
+  data: Record<string, unknown>,
+  uid: string,
+  allowedKeys: Set<string>,
+  requiredKeys: string[]
+): boolean {
+  if (data.ownerId !== uid) return false;
+  for (const k of requiredKeys) {
+    if (!(k in data)) return false;
+  }
+  for (const k of Object.keys(data)) {
+    if (!allowedKeys.has(k)) return false;
+  }
+  return true;
+}
+
 type PendingWriteOp = {
   ref: ReturnType<typeof doc>;
   data: Record<string, unknown>;
+  recreateData?: Record<string, unknown>;
+  repairFirst?: boolean;
   isUpdate?: boolean;
   onSuccess?: () => void;
 };
@@ -463,8 +499,29 @@ async function commitBatchedWrites(ops: PendingWriteOp[]): Promise<void> {
   if (ops.length === 0) return;
   let firstError: { err: unknown; path: string | null } | null = null;
 
-  for (let i = 0; i < ops.length; i += BATCH_CHUNK) {
-    const slice = ops.slice(i, i + BATCH_CHUNK);
+  // Handle legacy/incompatible private docs via safe owner delete + clean create first
+  const normalOps: PendingWriteOp[] = [];
+  for (const op of ops) {
+    if (op.repairFirst && op.recreateData) {
+      try {
+        await deleteDoc(op.ref);
+        await setDoc(op.ref, op.recreateData);
+        op.onSuccess?.();
+      } catch (repairErr) {
+        console.error('Firestore schema-repair write failed:', {
+          path: op.ref.path,
+          keys: Object.keys(op.recreateData),
+          error: repairErr instanceof Error ? repairErr.message : String(repairErr),
+        });
+        if (!firstError) firstError = { err: repairErr, path: op.ref.path };
+      }
+    } else {
+      normalOps.push(op);
+    }
+  }
+
+  for (let i = 0; i < normalOps.length; i += BATCH_CHUNK) {
+    const slice = normalOps.slice(i, i + BATCH_CHUNK);
     const batch = writeBatch(db);
     for (const op of slice) {
       if (op.isUpdate) {
@@ -487,6 +544,22 @@ async function commitBatchedWrites(ops: PendingWriteOp[]): Promise<void> {
           }
           op.onSuccess?.();
         } catch (docErr) {
+          if (op.isUpdate && op.recreateData && isPermissionDenied(docErr)) {
+            try {
+              await deleteDoc(op.ref);
+              await setDoc(op.ref, op.recreateData);
+              op.onSuccess?.();
+              continue;
+            } catch (repairErr) {
+              console.error('Firestore recreate-after-denied failed:', {
+                path: op.ref.path,
+                keys: Object.keys(op.recreateData),
+                error: repairErr instanceof Error ? repairErr.message : String(repairErr),
+              });
+              if (!firstError) firstError = { err: repairErr, path: op.ref.path };
+              continue;
+            }
+          }
           console.error('Firestore single-op write failed:', {
             path: op.ref.path,
             isUpdate: Boolean(op.isUpdate),
@@ -567,6 +640,8 @@ async function loadAndMergeWorkspaceInner(
   const cloudNeeds: NeedsActionRow[] = [];
   const cloudPlatforms: PlatformLink[] = [];
 
+  let profileNeedsRepair = false;
+
   try {
     const [
       profSnap,
@@ -590,7 +665,14 @@ async function loadAndMergeWorkspaceInner(
 
     if (profSnap.exists()) {
       knownIds.privateDocs.add('profile');
-      cloudProfile = docToProfile(profSnap.data());
+      const rawProf = profSnap.data();
+      profileNeedsRepair = !docHasCleanPrivateSchema(
+        rawProf,
+        uid,
+        PROFILE_ALLOWED_KEYS,
+        PROFILE_REQUIRED_KEYS
+      );
+      cloudProfile = docToProfile(rawProf);
     }
     if (feedSnap.exists()) {
       knownIds.privateDocs.add('feedSettings');
@@ -671,6 +753,7 @@ async function loadAndMergeWorkspaceInner(
     writeOps.push({
       ref: doc(db, 'users', uid, 'private', 'dismissed'),
       data: sanitizeDismissedPayload(uid, mergedDismissed, !isUpdate),
+      recreateData: sanitizeDismissedPayload(uid, mergedDismissed, true),
       isUpdate,
       onSuccess: () => knownIds.privateDocs.add('dismissed'),
     });
@@ -681,11 +764,13 @@ async function loadAndMergeWorkspaceInner(
   if (cloudProfile && hasProfileData(cloudProfile)) {
     const cloudNewer = isoTime(cloudProfile.updatedAt) >= isoTime(local.profile.updatedAt);
     mergedProfile = hasProfileData(local.profile) && !cloudNewer ? local.profile : cloudProfile;
-    if (mergedProfile === local.profile) {
+    if (mergedProfile === local.profile || profileNeedsRepair) {
       const isUpdate = knownIds.privateDocs.has('profile');
       writeOps.push({
         ref: doc(db, 'users', uid, 'private', 'profile'),
         data: sanitizeProfilePayload(uid, mergedProfile, !isUpdate),
+        recreateData: sanitizeProfilePayload(uid, mergedProfile, true),
+        repairFirst: isUpdate && profileNeedsRepair,
         isUpdate,
         onSuccess: () => knownIds.privateDocs.add('profile'),
       });
@@ -695,6 +780,8 @@ async function loadAndMergeWorkspaceInner(
     writeOps.push({
       ref: doc(db, 'users', uid, 'private', 'profile'),
       data: sanitizeProfilePayload(uid, local.profile, !isUpdate),
+      recreateData: sanitizeProfilePayload(uid, local.profile, true),
+      repairFirst: isUpdate && profileNeedsRepair,
       isUpdate,
       onSuccess: () => knownIds.privateDocs.add('profile'),
     });
@@ -713,6 +800,7 @@ async function loadAndMergeWorkspaceInner(
       writeOps.push({
         ref: doc(db, 'users', uid, 'private', 'feedSettings'),
         data: sanitizeFeedSettingsPayload(uid, local.feedConfig, local.keywordRules, false),
+        recreateData: sanitizeFeedSettingsPayload(uid, local.feedConfig, local.keywordRules, true),
         isUpdate: true,
         onSuccess: () => knownIds.privateDocs.add('feedSettings'),
       });
@@ -726,6 +814,7 @@ async function loadAndMergeWorkspaceInner(
         writeOps.push({
           ref: doc(db, 'users', uid, 'private', 'feedSettings'),
           data: sanitizeFeedSettingsPayload(uid, local.feedConfig, local.keywordRules, false),
+          recreateData: sanitizeFeedSettingsPayload(uid, local.feedConfig, local.keywordRules, true),
           isUpdate: true,
           onSuccess: () => knownIds.privateDocs.add('feedSettings'),
         });
@@ -750,6 +839,7 @@ async function loadAndMergeWorkspaceInner(
       writeOps.push({
         ref: doc(db, 'users', uid, 'private', 'runLog'),
         data: sanitizeRunLogPayload(uid, local.runLog, false),
+        recreateData: sanitizeRunLogPayload(uid, local.runLog, true),
         isUpdate: true,
         onSuccess: () => knownIds.privateDocs.add('runLog'),
       });
@@ -783,6 +873,7 @@ async function loadAndMergeWorkspaceInner(
         writeOps.push({
           ref: doc(db, 'users', uid, 'private', 'usage'),
           data: sanitizeUsagePayload(uid, mergedUsage, false),
+          recreateData: sanitizeUsagePayload(uid, mergedUsage, true),
           isUpdate: true,
           onSuccess: () => knownIds.privateDocs.add('usage'),
         });
@@ -791,6 +882,7 @@ async function loadAndMergeWorkspaceInner(
       writeOps.push({
         ref: doc(db, 'users', uid, 'private', 'usage'),
         data: sanitizeUsagePayload(uid, local.geminiUsage, false),
+        recreateData: sanitizeUsagePayload(uid, local.geminiUsage, true),
         isUpdate: true,
         onSuccess: () => knownIds.privateDocs.add('usage'),
       });
@@ -1081,25 +1173,50 @@ export function subscribeToWorkspace(
   };
 }
 
-// Single-doc write helpers (quota efficient)
+// Single-doc write helpers (quota efficient, with safe owner recreate on legacy schema)
+async function writePrivateDocWithRepair(
+  knownIds: KnownCloudIds,
+  docKey: string,
+  ref: ReturnType<typeof doc>,
+  updateData: Record<string, unknown>,
+  createData: Record<string, unknown>
+): Promise<void> {
+  const isUpdate = knownIds.privateDocs.has(docKey);
+  try {
+    if (isUpdate) {
+      await updateDoc(ref, updateData);
+    } else {
+      await setDoc(ref, createData);
+      knownIds.privateDocs.add(docKey);
+    }
+  } catch (err) {
+    if (isUpdate && isPermissionDenied(err)) {
+      try {
+        await deleteDoc(ref);
+        await setDoc(ref, createData);
+        knownIds.privateDocs.add(docKey);
+        return;
+      } catch (repairErr) {
+        handleFirestoreError(repairErr, OperationType.WRITE, ref.path);
+      }
+    }
+    handleFirestoreError(err, OperationType.WRITE, ref.path);
+  }
+}
+
 export async function syncProfileDoc(
   uid: string,
   knownIds: KnownCloudIds,
   profile: StudentProfile
 ): Promise<void> {
   const ref = doc(db, 'users', uid, 'private', 'profile');
-  const isUpdate = knownIds.privateDocs.has('profile');
-  const data = sanitizeProfilePayload(uid, profile, !isUpdate);
-  try {
-    if (isUpdate) {
-      await updateDoc(ref, data);
-    } else {
-      await setDoc(ref, data);
-      knownIds.privateDocs.add('profile');
-    }
-  } catch (err) {
-    handleFirestoreError(err, OperationType.WRITE, ref.path);
-  }
+  await writePrivateDocWithRepair(
+    knownIds,
+    'profile',
+    ref,
+    sanitizeProfilePayload(uid, profile, false),
+    sanitizeProfilePayload(uid, profile, true)
+  );
 }
 
 export async function syncFeedSettingsDoc(
@@ -1109,18 +1226,13 @@ export async function syncFeedSettingsDoc(
   keywordRules: KeywordRules
 ): Promise<void> {
   const ref = doc(db, 'users', uid, 'private', 'feedSettings');
-  const isUpdate = knownIds.privateDocs.has('feedSettings');
-  const data = sanitizeFeedSettingsPayload(uid, feedConfig, keywordRules, !isUpdate);
-  try {
-    if (isUpdate) {
-      await updateDoc(ref, data);
-    } else {
-      await setDoc(ref, data);
-      knownIds.privateDocs.add('feedSettings');
-    }
-  } catch (err) {
-    handleFirestoreError(err, OperationType.WRITE, ref.path);
-  }
+  await writePrivateDocWithRepair(
+    knownIds,
+    'feedSettings',
+    ref,
+    sanitizeFeedSettingsPayload(uid, feedConfig, keywordRules, false),
+    sanitizeFeedSettingsPayload(uid, feedConfig, keywordRules, true)
+  );
 }
 
 export async function syncDismissedDoc(
@@ -1129,18 +1241,13 @@ export async function syncDismissedDoc(
   store: DismissedStore
 ): Promise<void> {
   const ref = doc(db, 'users', uid, 'private', 'dismissed');
-  const isUpdate = knownIds.privateDocs.has('dismissed');
-  const data = sanitizeDismissedPayload(uid, store, !isUpdate);
-  try {
-    if (isUpdate) {
-      await updateDoc(ref, data);
-    } else {
-      await setDoc(ref, data);
-      knownIds.privateDocs.add('dismissed');
-    }
-  } catch (err) {
-    handleFirestoreError(err, OperationType.WRITE, ref.path);
-  }
+  await writePrivateDocWithRepair(
+    knownIds,
+    'dismissed',
+    ref,
+    sanitizeDismissedPayload(uid, store, false),
+    sanitizeDismissedPayload(uid, store, true)
+  );
 }
 
 export async function syncRunLogDoc(
@@ -1149,18 +1256,13 @@ export async function syncRunLogDoc(
   runLog: RunLogData
 ): Promise<void> {
   const ref = doc(db, 'users', uid, 'private', 'runLog');
-  const isUpdate = knownIds.privateDocs.has('runLog');
-  const data = sanitizeRunLogPayload(uid, runLog, !isUpdate);
-  try {
-    if (isUpdate) {
-      await updateDoc(ref, data);
-    } else {
-      await setDoc(ref, data);
-      knownIds.privateDocs.add('runLog');
-    }
-  } catch (err) {
-    handleFirestoreError(err, OperationType.WRITE, ref.path);
-  }
+  await writePrivateDocWithRepair(
+    knownIds,
+    'runLog',
+    ref,
+    sanitizeRunLogPayload(uid, runLog, false),
+    sanitizeRunLogPayload(uid, runLog, true)
+  );
 }
 
 export async function syncUsageDoc(
@@ -1169,18 +1271,13 @@ export async function syncUsageDoc(
   usage: GeminiUsageDaily
 ): Promise<void> {
   const ref = doc(db, 'users', uid, 'private', 'usage');
-  const isUpdate = knownIds.privateDocs.has('usage');
-  const data = sanitizeUsagePayload(uid, usage, !isUpdate);
-  try {
-    if (isUpdate) {
-      await updateDoc(ref, data);
-    } else {
-      await setDoc(ref, data);
-      knownIds.privateDocs.add('usage');
-    }
-  } catch (err) {
-    handleFirestoreError(err, OperationType.WRITE, ref.path);
-  }
+  await writePrivateDocWithRepair(
+    knownIds,
+    'usage',
+    ref,
+    sanitizeUsagePayload(uid, usage, false),
+    sanitizeUsagePayload(uid, usage, true)
+  );
 }
 
 export async function syncAppliedChanges(
