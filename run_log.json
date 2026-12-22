@@ -1,27 +1,27 @@
 {
-  "runDate": "2026-12-21 20:49 UTC",
+  "runDate": "2026-12-22 04:40 UTC",
   "sourceLabel": "GitHub Actions (job_hunter)",
-  "updatedAt": "2026-12-21T20:49:40Z",
-  "newlyAdded": 64,
-  "totalScanned": 3027,
-  "totalStored": 64,
-  "totalSkipped": 58,
+  "updatedAt": "2026-12-22T04:40:14Z",
+  "newlyAdded": 22,
+  "totalScanned": 3035,
+  "totalStored": 86,
+  "totalSkipped": 59,
   "aiCallsUsed": 0,
   "platforms": [
     {
       "platform": "LinkedIn",
-      "scanned": 60,
+      "scanned": 70,
       "autoSubmitted": 0,
-      "needsAction": 44,
+      "needsAction": 54,
       "skipped": 16,
       "notes": "python-jobspy"
     },
     {
       "platform": "Indeed",
-      "scanned": 31,
+      "scanned": 29,
       "autoSubmitted": 0,
-      "needsAction": 24,
-      "skipped": 7,
+      "needsAction": 21,
+      "skipped": 8,
       "notes": "python-jobspy"
     },
     {
@@ -34,15 +34,15 @@
     },
     {
       "platform": "Naukri",
-      "scanned": 49,
+      "scanned": 47,
       "autoSubmitted": 0,
-      "needsAction": 19,
+      "needsAction": 17,
       "skipped": 30,
       "notes": "python-jobspy"
     },
     {
       "platform": "Greenhouse",
-      "scanned": 2572,
+      "scanned": 2574,
       "autoSubmitted": 0,
       "needsAction": 0,
       "skipped": 3,
@@ -59,30 +59,30 @@
   ],
   "blockedEvents": [
     {
-      "timestamp": "2026-12-21 20:49 UTC",
+      "timestamp": "2026-12-22 04:40 UTC",
       "site": "boards-api.greenhouse.io/huggingface",
       "reason": "HTTP 404"
     },
     {
-      "timestamp": "2026-12-21 20:49 UTC",
+      "timestamp": "2026-12-22 04:40 UTC",
       "site": "boards-api.greenhouse.io/notion",
       "reason": "HTTP 404"
     },
     {
-      "timestamp": "2026-12-21 20:49 UTC",
+      "timestamp": "2026-12-22 04:40 UTC",
       "site": "boards-api.greenhouse.io/razorpay",
       "reason": "HTTP 404"
     },
     {
-      "timestamp": "2026-12-21 20:49 UTC",
+      "timestamp": "2026-12-22 04:40 UTC",
       "site": "api.lever.co/mistral",
       "reason": "HTTP 404"
     },
     {
-      "timestamp": "2026-12-21 20:49 UTC",
+      "timestamp": "2026-12-22 04:40 UTC",
       "site": "api.lever.co/atlassian",
       "reason": "HTTP 404"
     }
   ],
-  "notes": "Newly added: 64 | Total stored: 64 | Skipped/blocked: 58 | AI calls used: 0"
+  "notes": "Newly added: 22 | Total stored: 86 | Skipped/blocked: 59 | AI calls used: 0"
 }
