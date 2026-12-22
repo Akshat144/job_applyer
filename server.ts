@@ -1445,6 +1445,12 @@ app.post('/api/scan/live', async (req, res) => {
           continue;
         }
         if (!passesRules(role, `${loc} ${stipend}`, track)) continue;
+        const cardPlain = card.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+        const extractedDl = extractServerLastDate(cardPlain);
+        if (extractedDl && isEndDateStrictlyPast(extractedDl)) {
+          closedCount++;
+          continue;
+        }
         collected.push({
           id: makeLiveJobId('Internshala', company, role, url),
           source: 'Internshala',
@@ -1452,7 +1458,7 @@ app.post('/api/scan/live', async (req, res) => {
           role,
           track,
           location: loc,
-          deadlineOrPosted: todayStr,
+          deadlineOrPosted: extractedDl ? `Last date ${extractedDl}` : '',
           url,
           platform_url: url,
           reason: `${loc} · ${label}`,
@@ -1494,6 +1500,15 @@ app.post('/api/scan/live', async (req, res) => {
           closedCount++;
           continue;
         }
+        const rssDl = extractServerLastDate(`${it.title} ${it.summary}`);
+        if (rssDl && isEndDateStrictlyPast(rssDl)) {
+          closedCount++;
+          continue;
+        }
+        if (!rssDl && it.pubDate && isFeedDateOlderThanDays(it.pubDate, 21)) {
+          closedCount++;
+          continue;
+        }
         const finalTrack = classifyLiveTrack(it.title, it.summary, track);
         if (!passesRules(it.title, it.summary, finalTrack)) continue;
         collected.push({
@@ -1503,7 +1518,7 @@ app.post('/api/scan/live', async (req, res) => {
           role: it.title,
           track: finalTrack,
           location: '',
-          deadlineOrPosted: it.pubDate || todayStr,
+          deadlineOrPosted: rssDl ? `Last date ${rssDl}` : it.pubDate || todayStr,
           url,
           platform_url: url,
           reason: `${label} · Open-web discovery`,
@@ -1552,6 +1567,15 @@ app.post('/api/scan/live', async (req, res) => {
           closedCount++;
           continue;
         }
+        const portalDl = extractServerLastDate(hay);
+        if (portalDl && isEndDateStrictlyPast(portalDl)) {
+          closedCount++;
+          continue;
+        }
+        if (!portalDl && it.pubDate && isFeedDateOlderThanDays(it.pubDate, 21)) {
+          closedCount++;
+          continue;
+        }
         const finalTrack = classifyLiveTrack(it.title, it.summary, src.defaultCat);
         if (!passesRules(it.title, it.summary, finalTrack)) continue;
         collected.push({
@@ -1561,7 +1585,7 @@ app.post('/api/scan/live', async (req, res) => {
           role: it.title,
           track: finalTrack,
           location: '',
-          deadlineOrPosted: it.pubDate || todayStr,
+          deadlineOrPosted: portalDl ? `Last date ${portalDl}` : it.pubDate || todayStr,
           url,
           platform_url: url,
           reason: `${src.domain} · RSS discovery`,
@@ -2545,6 +2569,54 @@ const SERVER_MONTH_IDX: Record<string, number> = {
 
 function isListingTextClosed(text: string): boolean {
   return SERVER_CLOSED_LISTING_RE.test(String(text || ''));
+}
+
+const SERVER_INLINE_LAST_DATE_RE =
+  /\b(?:last\s+date(?:\s+to\s+apply)?|apply\s+by|deadline|closes?|closing(?:\s+date)?|due(?:\s+date)?|ends?\s+on|submissions?\s+(?:due|close))\s*[:\-–—]?\s*([A-Za-z0-9,/\-\s]{4,36})/i;
+
+function extractServerLastDate(text: string): string {
+  const m = String(text || '').match(SERVER_INLINE_LAST_DATE_RE);
+  if (!m?.[1]) return '';
+  const seg = m[1];
+  const iso = seg.match(/\b(20\d{2}-\d{2}-\d{2})\b/);
+  if (iso?.[1]) return iso[1];
+  const dmy = seg.match(/\b(\d{1,2})\s+(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?:[,\s]+(20\d{2}))?\b/i);
+  if (dmy) {
+    const day = Number(dmy[1]);
+    const month = SERVER_MONTH_IDX[dmy[2].toLowerCase()];
+    const now = new Date();
+    let year = dmy[3] ? Number(dmy[3]) : now.getFullYear();
+    if (!dmy[3]) {
+      const approx = (new Date(year, month, day).getTime() - now.getTime()) / (1000 * 60 * 60 * 24);
+      if (approx < -180) year += 1;
+      else if (approx > 240) year -= 1;
+    }
+    const mm = String(month + 1).padStart(2, '0');
+    const dd = String(day).padStart(2, '0');
+    return `${year}-${mm}-${dd}`;
+  }
+  const mdy = seg.match(/\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+(\d{1,2})(?:[,\s]+(20\d{2}))?\b/i);
+  if (mdy) {
+    const month = SERVER_MONTH_IDX[mdy[1].toLowerCase()];
+    const day = Number(mdy[2]);
+    const now = new Date();
+    let year = mdy[3] ? Number(mdy[3]) : now.getFullYear();
+    if (!mdy[3]) {
+      const approx = (new Date(year, month, day).getTime() - now.getTime()) / (1000 * 60 * 60 * 24);
+      if (approx < -180) year += 1;
+      else if (approx > 240) year -= 1;
+    }
+    const mm = String(month + 1).padStart(2, '0');
+    const dd = String(day).padStart(2, '0');
+    return `${year}-${mm}-${dd}`;
+  }
+  return '';
+}
+
+function isFeedDateOlderThanDays(raw: string, maxDays: number): boolean {
+  const ts = Date.parse(String(raw || '').trim());
+  if (Number.isNaN(ts)) return false;
+  return (Date.now() - ts) / (1000 * 60 * 60 * 24) > maxDays;
 }
 
 function isEndDateStrictlyPast(raw: string): boolean {

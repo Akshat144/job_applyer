@@ -643,10 +643,63 @@ export function isDateStrictlyPast(date: Date, now = new Date(), graceHours = 12
 }
 
 const DEADLINE_SOURCE_SET = new Set(['unstop', 'devpost', 'devfolio', 'mlh']);
-const DEADLINE_HINT_RE = /\b(deadline|due|closes?|closing|ends?|ending|last\s+date|until|expires?|window)\b/i;
+const DEADLINE_HINT_RE = /\b(deadline|due|closes?|closing|ends?|ending|last\s+date|apply\s+by|until|expires?|window)\b/i;
+const INLINE_LAST_DATE_RE =
+  /\b(?:last\s+date(?:\s+to\s+apply)?|apply\s+by|deadline|closes?|closing(?:\s+date)?|due(?:\s+date)?|ends?\s+on|submissions?\s+(?:due|close))\s*[:\-–—]?\s*([A-Za-z0-9,/\-\s]{4,36})/i;
 const POSTED_ONLY_RE = /^\s*posted\b/i;
+const STALE_FEED_SOURCE_RE = /\b(rss|news|web discovery|developersindia|internshala|wellfound|naukri|indeed|prosple|cutshort|glassdoor|hellointern|cuvette|myinternships)\b/i;
 const APPLIED_DATE_CONTEXT_RE =
   /\b(interview|assessment|coding\s+test|online\s+test|\boa\b|deadline|due|closes?|closing|last\s+date|expires?|scheduled|meeting|call|event|session|demo\s*day|pitch\s*day|final\s+round|grand\s+finale|round\s*\d+|level\s*\d+|submission)\b/i;
+
+export interface LastDateInfo {
+  label: string;
+  date: Date | null;
+  urgency: 'none' | 'soon' | 'today' | 'passed';
+}
+
+export function getNeedsRowLastDate(row: NeedsActionRow, now = new Date()): LastDateInfo {
+  const dlRaw = String(row.deadlineOrPosted || '').trim();
+  const track = normalizeTrack(row.track, row.role, row.summary || '');
+  const srcLow = String(row.source || '').trim().toLowerCase();
+
+  let date: Date | null = null;
+
+  // 1. Direct deadline sources / hackathons / explicitly labeled deadline strings
+  if (
+    dlRaw &&
+    !/^(recent|open|tba|ongoing|rolling|today)$/i.test(dlRaw) &&
+    !POSTED_ONLY_RE.test(dlRaw) &&
+    (track === 'Hackathon' || DEADLINE_SOURCE_SET.has(srcLow) || DEADLINE_HINT_RE.test(dlRaw))
+  ) {
+    date = extractLatestDateFromText(dlRaw, now);
+  }
+
+  // 2. Fallback: extract explicit "Last date / Apply by / Deadline" from summary or reason
+  if (!date) {
+    const hay = `${row.summary || ''} ${row.reason || ''}`;
+    const m = hay.match(INLINE_LAST_DATE_RE);
+    if (m?.[1]) {
+      date = extractLatestDateFromText(m[1], now);
+    }
+  }
+
+  if (!date) {
+    return { label: '—', date: null, urgency: 'none' };
+  }
+
+  const label = formatDateDMY(date.toISOString().slice(0, 10));
+  const diffHours = (date.getTime() - now.getTime()) / (1000 * 60 * 60);
+  if (isDateStrictlyPast(date, now)) {
+    return { label, date, urgency: 'passed' };
+  }
+  if (diffHours <= 24) {
+    return { label, date, urgency: 'today' };
+  }
+  if (diffHours <= 72) {
+    return { label, date, urgency: 'soon' };
+  }
+  return { label, date, urgency: 'none' };
+}
 
 export function getNeedsRowExpiryReason(row: NeedsActionRow, now = new Date()): string | null {
   const closedHay = `${row.role || ''} ${row.summary || ''} ${row.reason || ''}`;
@@ -654,21 +707,21 @@ export function getNeedsRowExpiryReason(row: NeedsActionRow, now = new Date()): 
     return 'Marked closed or expired';
   }
 
-  const dlRaw = String(row.deadlineOrPosted || '').trim();
-  if (!dlRaw || /^(recent|open|tba|ongoing|rolling|today)$/i.test(dlRaw)) {
-    return null;
+  // 1. Explicit or inferred Last Date has passed
+  const lastDate = getNeedsRowLastDate(row, now);
+  if (lastDate.date && lastDate.urgency === 'passed') {
+    return `Last date passed (${lastDate.label})`;
   }
 
-  const track = normalizeTrack(row.track, row.role, row.summary || '');
-  const srcLow = String(row.source || '').trim().toLowerCase();
-  const isDeadlineValue =
-    !POSTED_ONLY_RE.test(dlRaw) &&
-    (track === 'Hackathon' || DEADLINE_SOURCE_SET.has(srcLow) || DEADLINE_HINT_RE.test(dlRaw));
-
-  if (isDeadlineValue) {
-    const latest = extractLatestDateFromText(dlRaw, now);
-    if (latest && isDateStrictlyPast(latest, now)) {
-      return `Deadline passed (${formatDateDMY(latest.toISOString().slice(0, 10))})`;
+  // 2. Outdated RSS/discovery feed postings older than 21 days (when no future Last Date exists)
+  const dlRaw = String(row.deadlineOrPosted || '').trim();
+  if (!lastDate.date && dlRaw && STALE_FEED_SOURCE_RE.test(row.source || '')) {
+    const postedDate = extractLatestDateFromText(dlRaw, now);
+    if (postedDate) {
+      const ageDays = (now.getTime() - postedDate.getTime()) / (1000 * 60 * 60 * 24);
+      if (ageDays > 21) {
+        return `Outdated feed (${Math.floor(ageDays)}d old)`;
+      }
     }
   }
 

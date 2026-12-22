@@ -32,12 +32,13 @@ import {
   TrackType,
   cleanCompanyName,
   extractLocation,
-  formatDateDMY,
+  getNeedsRowLastDate,
   matchesKeywordList,
   normalizeTrack,
   resolveRowLinks,
 } from '../types';
 import { buildStudentAutofillPacket } from '../lib/autofillExtension';
+import { CompanyValueInfo, getCompanyValueInfo, getValueBadgeClass } from '../lib/companyValue';
 import { DarkDropdown, DropdownOption } from './DarkDropdown';
 import { HackathonDrawer } from './HackathonDrawer';
 import { KpiStrip } from './KpiStrip';
@@ -66,25 +67,10 @@ interface NeedsActionTabProps {
   onNotify?: (message: string, tone?: 'success' | 'warning' | 'error' | 'neutral') => void;
 }
 
-type SortKey = 'default' | 'date' | 'company' | 'role' | 'location' | 'track' | 'source';
+type SortKey = 'default' | 'value' | 'date' | 'company' | 'role' | 'location' | 'track' | 'source';
 type SortDir = 'asc' | 'desc';
 
 const EASE = [0.22, 1, 0.36, 1] as const;
-
-function parseSortableDate(raw?: string): number {
-  const s = String(raw || '').trim();
-  if (!s) return 0;
-  const iso = s.match(/(\d{4})-(\d{2})-(\d{2})/);
-  if (iso) {
-    return new Date(`${iso[1]}-${iso[2]}-${iso[3]}T00:00:00`).getTime() || 0;
-  }
-  const dmy = s.match(/(\d{2})\/(\d{2})\/(\d{4})/);
-  if (dmy) {
-    return new Date(`${dmy[3]}-${dmy[2]}-${dmy[1]}T00:00:00`).getTime() || 0;
-  }
-  const ts = Date.parse(s.replace(/^(posted|window|due|deadline)\s+/i, ''));
-  return Number.isNaN(ts) ? 0 : ts;
-}
 
 function getShortOpenLabel(primaryLabel: string, isDirectCareerOnly: boolean): string {
   if (isDirectCareerOnly) return 'Career site';
@@ -129,7 +115,7 @@ export function NeedsActionTab({
   const [hackathonCache, setHackathonCache] = useState<
     Record<string, { hackathonStages: HackathonStage[]; hackathonFetchedAt?: string }>
   >({});
-  const [sortKey, setSortKey] = useState<SortKey>('default');
+  const [sortKey, setSortKey] = useState<SortKey>('value');
   const [sortDir, setSortDir] = useState<SortDir>('desc');
   const [currentPage, setCurrentPage] = useState(1);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -173,7 +159,9 @@ export function NeedsActionTab({
         displayCompany: string;
         matchesInclude: boolean;
         loc: { label: string; fullLabel: string; isRemote: boolean };
+        lastDate: { label: string; date: Date | null; urgency: 'none' | 'soon' | 'today' | 'passed' };
         dateTs: number;
+        valueInfo: CompanyValueInfo;
       }
     > = [];
     let hidden = 0;
@@ -188,6 +176,14 @@ export function NeedsActionTab({
       const normalizedTrack = normalizeTrack(r.track, r.role, r.summary || '');
       const displayCompany = cleanCompanyName(r.company);
       const loc = extractLocation(r);
+      const lastDate = getNeedsRowLastDate(r);
+      const valueInfo = getCompanyValueInfo({
+        company: displayCompany,
+        source: r.source,
+        role: r.role,
+        summary: r.summary,
+        reason: r.reason,
+      });
       const matchesInclude =
         keywordRules.include.length > 0 &&
         matchesKeywordList(`${displayCompany} ${hay}`, keywordRules.include);
@@ -199,7 +195,9 @@ export function NeedsActionTab({
         displayCompany,
         matchesInclude,
         loc,
-        dateTs: parseSortableDate(r.deadlineOrPosted),
+        lastDate,
+        dateTs: lastDate.date ? lastDate.date.getTime() : 0,
+        valueInfo,
       });
     }
     return { visibleAfterExclude: kept, hiddenByExclude: hidden, includeMatchCount: incMatches };
@@ -229,14 +227,16 @@ export function NeedsActionTab({
 
   const sortOptions: Array<DropdownOption<string>> = useMemo(
     () => [
-      { value: 'default', label: 'Default Order' },
-      { value: 'date_desc', label: 'Newest First' },
-      { value: 'date_asc', label: 'Oldest / Soonest' },
+      { value: 'value_desc', label: 'Value (High → Low)' },
+      { value: 'value_asc', label: 'Value (Low → High)' },
+      { value: 'date_asc', label: 'Last Date (Soonest)' },
+      { value: 'date_desc', label: 'Last Date (Latest)' },
       { value: 'company_asc', label: 'Company (A–Z)' },
       { value: 'role_asc', label: 'Role (A–Z)' },
       { value: 'track_asc', label: 'Track (A–Z)' },
       { value: 'source_asc', label: 'Source (A–Z)' },
       { value: 'location_asc', label: 'Location (A–Z)' },
+      { value: 'default', label: 'Feed Order' },
     ],
     []
   );
@@ -259,7 +259,7 @@ export function NeedsActionTab({
       setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
     } else {
       setSortKey(key);
-      setSortDir(key === 'date' ? 'desc' : 'asc');
+      setSortDir(key === 'value' ? 'desc' : 'asc');
     }
   };
 
@@ -288,6 +288,14 @@ export function NeedsActionTab({
     const factor = sortDir === 'asc' ? 1 : -1;
     return [...list].sort((a, b) => {
       switch (sortKey) {
+        case 'value': {
+          const scoreDiff = (a.valueInfo.score - b.valueInfo.score) * factor;
+          if (scoreDiff !== 0) return scoreDiff;
+          if (a.dateTs && b.dateTs) return a.dateTs - b.dateTs;
+          if (a.dateTs) return -1;
+          if (b.dateTs) return 1;
+          return a.displayCompany.localeCompare(b.displayCompany);
+        }
         case 'date': {
           if (!a.dateTs && !b.dateTs) return 0;
           if (!a.dateTs) return 1;
@@ -430,7 +438,7 @@ export function NeedsActionTab({
             fullWidth
             align="right"
             ariaLabel="Sort opportunities"
-            popoverWidthClass="min-w-[180px]"
+            popoverWidthClass="min-w-[196px]"
           />
         </div>
 
@@ -548,7 +556,7 @@ export function NeedsActionTab({
             onChange={handleSortDropdown}
             align="right"
             ariaLabel="Sort opportunities"
-            popoverWidthClass="min-w-[180px]"
+            popoverWidthClass="min-w-[196px]"
           />
 
           <div className="relative">
@@ -611,7 +619,8 @@ export function NeedsActionTab({
                       setTrackFilter('All');
                       setIncludeOnly(false);
                       setFilterText('');
-                      setSortKey('default');
+                      setSortKey('value');
+                      setSortDir('desc');
                     }}
                     className="mt-1 h-9 px-3.5 text-[12.5px] font-medium text-[#334155] bg-white border border-[#CBD5E1] rounded-lg hover:bg-[#F8FAFC] cursor-pointer"
                   >
@@ -628,7 +637,7 @@ export function NeedsActionTab({
               const subMeta = getCleanSubMeta(row.reason || '', row.loc.fullLabel, row.loc.label);
               const openText = getShortOpenLabel(links.primaryLabel, links.isDirectCareerOnly);
               const isMenuOpen = openMenuId === row.id;
-              const dateLabel = formatDateDMY(row.deadlineOrPosted);
+              const dateLabel = row.lastDate.date ? row.lastDate.label : '';
               const isHackathon = row.normalizedTrack === 'Hackathon';
               const cachedHack = hackathonCache[row.id];
 
@@ -648,8 +657,18 @@ export function NeedsActionTab({
                       <div className="font-semibold text-[#0F172A] text-[13.5px] leading-snug truncate">
                         {row.displayCompany}
                       </div>
-                      <div className="text-[11.5px] font-medium text-[#64748B] truncate">
-                        {row.source}
+                      <div className="mt-0.5 flex items-center gap-1.5 min-w-0">
+                        <span className="text-[11.5px] font-medium text-[#64748B] truncate">
+                          {row.source}
+                        </span>
+                        {row.valueInfo.badge && (
+                          <span
+                            title={row.valueInfo.tooltip}
+                            className={`inline-flex items-center px-1.5 py-0.25 rounded border font-mono text-[10px] font-semibold tabular-nums shrink-0 ${getValueBadgeClass(row.valueInfo.tier)}`}
+                          >
+                            {row.valueInfo.badge}
+                          </span>
+                        )}
                       </div>
                     </div>
                     <span
@@ -699,8 +718,16 @@ export function NeedsActionTab({
                         )
                       )}
                       {dateLabel && (
-                        <span className="font-mono text-[11px] text-[#64748B] tabular-nums">
-                          {dateLabel}
+                        <span
+                          className={`font-mono text-[11px] tabular-nums ${
+                            row.lastDate.urgency === 'today' || row.lastDate.urgency === 'passed'
+                              ? 'font-semibold text-[#BE123C]'
+                              : row.lastDate.urgency === 'soon'
+                                ? 'font-semibold text-[#B45309]'
+                                : 'text-[#475569]'
+                          }`}
+                        >
+                          Last date: {dateLabel}
                         </span>
                       )}
                     </div>
@@ -881,13 +908,13 @@ export function NeedsActionTab({
                     {renderSortIcon('track')}
                   </button>
                 </th>
-                <th className="py-2.5 px-3 xl:px-4 font-semibold w-[122px] xl:w-[140px]">
+                <th className="py-2.5 px-3 xl:px-4 font-semibold w-[122px] xl:w-[138px]">
                   <button
                     type="button"
                     onClick={() => toggleHeaderSort('date')}
                     className="inline-flex items-center gap-1 hover:text-[#0F172A] transition-colors cursor-pointer uppercase"
                   >
-                    <span>Posted / Window</span>
+                    <span>Last Date</span>
                     {renderSortIcon('date')}
                   </button>
                 </th>
@@ -924,7 +951,8 @@ export function NeedsActionTab({
                             setTrackFilter('All');
                             setIncludeOnly(false);
                             setFilterText('');
-                            setSortKey('default');
+                            setSortKey('value');
+                            setSortDir('desc');
                           }}
                           className="mt-1 h-8 px-3 text-[12px] font-medium text-[#334155] bg-white border border-[#CBD5E1] rounded-lg hover:bg-[#F8FAFC] cursor-pointer"
                         >
@@ -967,8 +995,18 @@ export function NeedsActionTab({
                           >
                             {row.displayCompany}
                           </div>
-                          <div className="mt-0.5 text-[11.5px] font-medium text-[#64748B] truncate">
-                            {row.source}
+                          <div className="mt-0.5 flex items-center gap-1.5 min-w-0">
+                            <span className="text-[11.5px] font-medium text-[#64748B] truncate">
+                              {row.source}
+                            </span>
+                            {row.valueInfo.badge && (
+                              <span
+                                title={row.valueInfo.tooltip}
+                                className={`inline-flex items-center px-1.5 py-0.25 rounded border font-mono text-[10px] font-semibold tabular-nums shrink-0 ${getValueBadgeClass(row.valueInfo.tier)}`}
+                              >
+                                {row.valueInfo.badge}
+                              </span>
+                            )}
                           </div>
                         </div>
                       </td>
@@ -1036,11 +1074,24 @@ export function NeedsActionTab({
                         </span>
                       </td>
 
-                      {/* Posted / Window */}
-                      <td className="py-3 px-4 align-middle font-mono tabular-nums text-[11.5px] text-[#64748B]">
-                        <div className="truncate" title={row.deadlineOrPosted}>
-                          {formatDateDMY(row.deadlineOrPosted) || '—'}
-                        </div>
+                      {/* Last Date (application deadline) */}
+                      <td className="py-3 px-4 align-middle font-mono tabular-nums text-[11.5px]">
+                        {row.lastDate.date ? (
+                          <span
+                            className={`inline-flex items-center truncate ${
+                              row.lastDate.urgency === 'today' || row.lastDate.urgency === 'passed'
+                                ? 'px-2 py-0.5 rounded-full bg-[#FFF1F2] border border-[#FECDD3] font-semibold text-[#BE123C]'
+                                : row.lastDate.urgency === 'soon'
+                                  ? 'px-2 py-0.5 rounded-full bg-[#FFFBEB] border border-[#FDE68A] font-semibold text-[#B45309]'
+                                  : 'text-[#334155]'
+                            }`}
+                            title={`Last date: ${row.lastDate.label}`}
+                          >
+                            {row.lastDate.label}
+                          </span>
+                        ) : (
+                          <span className="text-[#CBD5E1]" title="No closing date listed by source">—</span>
+                        )}
                       </td>
 
                       {/* Fixed-width Uniform Stacked Action Buttons (one below the other) */}
