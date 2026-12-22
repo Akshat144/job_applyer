@@ -6,16 +6,22 @@ import {
   AppliedRow,
   FeedConfig,
   GeminiUsageDaily,
+  HackathonStage,
   KeywordRules,
   NeedsActionRow,
   PlatformLink,
   RunLogData,
   StudentProfile,
+  createDefaultHackathonStages,
   extractLocation,
   formatLocalDateTime,
+  getAppliedRowExpiryReason,
+  getNeedsRowExpiryReason,
+  mapHackathonStageToStatus,
   normalizeFingerprint,
   normalizeOpportunityUrl,
   normalizeTrack,
+  resolveRowLinks,
   sanitizeExternalUrl,
 } from './types';
 import type { User } from 'firebase/auth';
@@ -120,6 +126,84 @@ function parsePlatformFromUrl(raw: string): { ok: true; link: PlatformLink } | {
       isCustom: true,
     },
   };
+}
+
+const GMAIL_GENERIC_COMPANIES = new Set([
+  'unknown',
+  'google',
+  'gmail',
+  'mail',
+  'email',
+  'noreply',
+  'linkedin',
+  'indeed',
+  'unstop',
+  'internshala',
+  'naukri',
+  'devfolio',
+  'devpost',
+  'wellfound',
+  'glassdoor',
+  'greenhouse',
+  'lever',
+  'workday',
+  'ashby',
+  'ashbyhq',
+  'smartrecruiters',
+  'icims',
+  'hackerrank',
+  'codesignal',
+  'codility',
+  'careers',
+  'recruiting',
+  'talent',
+  'jobs',
+  'team',
+  'india',
+  'tech',
+  'software',
+  'labs',
+  'lab',
+  'ai',
+]);
+
+const GMAIL_EXPLICIT_APPLIED_RE =
+  /\b(thank you for applying|thanks for applying|thank you for submitting your application|thanks for submitting your application|we (have )?received your application|received your application|application (has been|was|is) (successfully )?(received|submitted|under review|confirmed)|application confirmation|confirming (receipt of )?your application|successfully applied|you (have )?applied (to|for))\b/i;
+
+function normalizeCompanyForMatch(raw: string): string {
+  return String(raw || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]+/g, ' ')
+    .replace(/\b(inc|incorporated|llc|ltd|limited|pvt|private|corp|corporation|co|technologies|technology|solutions|group|india)\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function findStrictCompanyMatch(rows: AppliedRow[], rawCompany: string): number {
+  const target = normalizeCompanyForMatch(rawCompany);
+  if (!target || target.length < 3 || GMAIL_GENERIC_COMPANIES.has(target)) return -1;
+
+  // 1. Exact normalized match
+  const exactIdx = rows.findIndex((r) => normalizeCompanyForMatch(r.company) === target);
+  if (exactIdx >= 0) return exactIdx;
+
+  // 2. Strict whole-word containment (only when shorter normalized name is >= 4 chars & non-generic)
+  const escapeReg = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return rows.findIndex((r) => {
+    const existing = normalizeCompanyForMatch(r.company);
+    if (!existing || existing.length < 4 || GMAIL_GENERIC_COMPANIES.has(existing)) return false;
+    const shorter = existing.length <= target.length ? existing : target;
+    const longer = existing.length <= target.length ? target : existing;
+    if (shorter.length < 4 || GMAIL_GENERIC_COMPANIES.has(shorter)) return false;
+    return new RegExp(`\\b${escapeReg(shorter)}\\b`, 'i').test(longer);
+  });
+}
+
+function shouldAdvanceStatus(current: AppStatus, next: AppStatus): boolean {
+  if (current === next) return false;
+  // Never downgrade an existing Interview / Assessment / Offer / Rejected row back to Applied
+  if (next === 'Applied' && current !== 'Applied') return false;
+  return true;
 }
 
 function CommandCenter() {
@@ -716,6 +800,32 @@ function CommandCenter() {
     persistApplied(appliedRows.map((r) => (r.id === id ? { ...r, status } : r)));
   };
 
+  const handleUpdateHackathon = (
+    id: string,
+    patch: {
+      hackathonStages: HackathonStage[];
+      hackathonCurrentStage: string;
+      hackathonFetchedAt?: string;
+    }
+  ) => {
+    persistApplied(
+      appliedRows.map((r) => {
+        if (r.id !== id) return r;
+        const mappedStatus = mapHackathonStageToStatus(
+          patch.hackathonCurrentStage,
+          patch.hackathonStages
+        );
+        return {
+          ...r,
+          status: mappedStatus,
+          hackathonStages: patch.hackathonStages,
+          hackathonCurrentStage: patch.hackathonCurrentStage,
+          ...(patch.hackathonFetchedAt ? { hackathonFetchedAt: patch.hackathonFetchedAt } : {}),
+        };
+      })
+    );
+  };
+
   const handleDeleteApplied = (id: string) => {
     persistApplied(appliedRows.filter((r) => r.id !== id));
   };
@@ -724,28 +834,57 @@ function CommandCenter() {
     persistApplied([{ ...row, id: makeId('app') }, ...appliedRows]);
   };
 
-  // Actions: Needs Action -> Mark Applied
-  const handleMarkApplied = (row: NeedsActionRow) => {
+  // Actions: Needs Action -> Mark Applied / Registered
+  const handleMarkApplied = (
+    row: NeedsActionRow,
+    extra?: { hackathonStages?: HackathonStage[]; hackathonFetchedAt?: string }
+  ) => {
     const loc = extractLocation(row).label;
+    const category = normalizeTrack(row.track, row.role, row.summary || '');
+    const isHackathon = category === 'Hackathon';
+    const stages = isHackathon
+      ? extra?.hackathonStages && extra.hackathonStages.length > 0
+        ? extra.hackathonStages
+        : row.hackathonStages && row.hackathonStages.length > 0
+          ? row.hackathonStages
+          : createDefaultHackathonStages()
+      : undefined;
+    const startingStage = isHackathon ? stages?.[0]?.label || 'Registered' : undefined;
     const moved: AppliedRow = {
       id: makeId('app'),
       source: row.source,
       company: row.company,
       role: row.role,
-      category: normalizeTrack(row.track, row.role, row.summary || ''),
+      category,
       location: loc,
       dateApplied: todayIso(),
-      status: 'Applied',
+      status: isHackathon
+        ? mapHackathonStageToStatus(startingStage || 'Registered', stages)
+        : 'Applied',
       url: row.url,
       platformUrl: row.platformUrl,
       directUrl: row.directUrl,
       linkStatus: row.linkStatus,
       notes: row.tailoredNote || row.reason || '',
       origin: 'manual',
+      ...(isHackathon
+        ? {
+            hackathonStages: stages,
+            hackathonCurrentStage: startingStage,
+            ...(extra?.hackathonFetchedAt || row.hackathonFetchedAt
+              ? { hackathonFetchedAt: extra?.hackathonFetchedAt || row.hackathonFetchedAt }
+              : {}),
+          }
+        : {}),
     };
     persistApplied([moved, ...appliedRows]);
     persistNeeds(needsRows.filter((r) => r.id !== row.id));
-    notify(`Moved ${row.company} to Applied & Status.`, 'success');
+    notify(
+      isHackathon
+        ? `Marked ${row.company} registered. Click it anytime to manage rounds & dates.`
+        : `Moved ${row.company} to Applied & Status.`,
+      'success'
+    );
   };
 
   const handleDeleteNeeds = (id: string) => {
@@ -841,11 +980,14 @@ function CommandCenter() {
         status: AppStatus;
         company: string;
         role: string;
+        applicationConfirmed?: boolean;
+        referencesApplication?: boolean;
       }>;
 
       const validStatuses = new Set<AppStatus>(['Applied', 'Assessment', 'Interview', 'Offer', 'Rejected']);
       let updatedCount = 0;
       let addedCount = 0;
+      let skippedUnmatched = Number(data.ignoredCount || 0);
       const nextRows = [...appliedRowsRef.current];
       const existingIds = new Set(nextRows.map((r) => r.id));
 
@@ -854,46 +996,62 @@ function CommandCenter() {
         const gmailRowId = `gm_${ev.id}`;
         const company = String(ev.company || '').trim();
         const role = String(ev.role || '').trim();
-        const compKey = company.toLowerCase();
         const idIdx = nextRows.findIndex((r) => r.id === gmailRowId);
-        const matchIdx =
-          idIdx >= 0
-            ? idIdx
-            : compKey && compKey !== 'unknown'
-              ? nextRows.findIndex((r) => {
-                  const existingComp = r.company.toLowerCase();
-                  return (
-                    existingComp.length >= 2 &&
-                    (existingComp.includes(compKey) || compKey.includes(existingComp))
-                  );
-                })
-              : -1;
+        const matchIdx = idIdx >= 0 ? idIdx : findStrictCompanyMatch(nextRows, company);
+
         if (matchIdx >= 0) {
-          nextRows[matchIdx] = {
-            ...nextRows[matchIdx],
-            status: ev.status,
-            lastEmailSubject: ev.subject,
-          };
-          updatedCount++;
-        } else if (!existingIds.has(gmailRowId)) {
+          const prevRow = nextRows[matchIdx];
+          const nextStatus = shouldAdvanceStatus(prevRow.status, ev.status)
+            ? ev.status
+            : prevRow.status;
+          if (nextStatus !== prevRow.status || prevRow.lastEmailSubject !== ev.subject) {
+            nextRows[matchIdx] = {
+              ...prevRow,
+              status: nextStatus,
+              lastEmailSubject: ev.subject,
+            };
+            updatedCount++;
+          }
+        } else if (
+          ev.status === 'Applied' &&
+          (ev.applicationConfirmed === true || GMAIL_EXPLICIT_APPLIED_RE.test(ev.subject)) &&
+          !existingIds.has(gmailRowId)
+        ) {
+          // Only create a NEW row in Applied & Status when the email explicitly confirms you applied
           existingIds.add(gmailRowId);
           nextRows.unshift({
             id: gmailRowId,
             source: 'Gmail',
-            company: company || ev.sender.split('<')[0].trim().slice(0, 60) || 'Unknown',
+            company: company || 'Unknown',
             role: role || ev.subject.slice(0, 90),
             category: normalizeTrack(undefined, role, ev.subject),
             dateApplied: ev.date || todayIso(),
-            status: ev.status,
+            status: 'Applied',
             url: `https://mail.google.com/mail/u/0/#inbox/${ev.id}`,
             origin: 'gmail',
             lastEmailSubject: ev.subject,
           });
           addedCount++;
+        } else {
+          // Never insert unapplied emails/opportunities directly into Applied or Interview
+          skippedUnmatched++;
         }
       }
 
-      if (updatedCount > 0 || addedCount > 0) persistApplied(nextRows);
+      const now = new Date();
+      const keptRows: AppliedRow[] = [];
+      let expiredRemoved = 0;
+      for (const r of nextRows) {
+        if (getAppliedRowExpiryReason(r, now)) {
+          expiredRemoved++;
+        } else {
+          keptRows.push(r);
+        }
+      }
+
+      if (updatedCount > 0 || addedCount > 0 || expiredRemoved > 0) {
+        persistApplied(keptRows);
+      }
       const scannedIso = new Date().toISOString();
       setGmailLastScannedAt(scannedIso);
       try {
@@ -902,11 +1060,18 @@ function CommandCenter() {
         // ignore quota errors
       }
       const modeSuffix = data.classifierMode === 'rules' ? ' (rule matcher)' : '';
-      const summaryMsg = `Scanned ${data.scannedCount ?? 0} email(s) (14d) · ${data.filteredCount ?? events.length} matched · Updated ${updatedCount}, Added ${addedCount}${modeSuffix}.`;
+      const skippedText =
+        skippedUnmatched > 0 ? ` · Skipped ${skippedUnmatched} unmatched/opportunity` : '';
+      const expiredText =
+        expiredRemoved > 0 ? ` · Removed ${expiredRemoved} past-dated` : '';
+      const summaryMsg = `Scanned ${data.scannedCount ?? 0} email(s) (14d) · Updated ${updatedCount}, Added ${addedCount} confirmed${expiredText}${skippedText}${modeSuffix}.`;
       setGmailMessage(summaryMsg);
       setGmailMessageTone(data.warning ? 'warning' : 'info');
       if (!silent) {
-        notify(`Gmail scanned (${updatedCount} updated, ${addedCount} added).`, 'success');
+        notify(
+          `Gmail scanned (${updatedCount} updated, ${addedCount} confirmed added${expiredRemoved > 0 ? `, ${expiredRemoved} past-dated removed` : ''}).`,
+          'success'
+        );
       }
       return { ok: true, added: addedCount, updated: updatedCount };
     } catch (err) {
@@ -1077,6 +1242,9 @@ function CommandCenter() {
           'Rejected',
         ]);
         const nextRows = [...appliedRowsRef.current];
+        const existingIds = new Set(nextRows.map((r) => r.id));
+        let skippedUnmatched = 0;
+
         for (const u of updates) {
           const st = String(u?.status || '') as AppStatus;
           if (!validStatuses.has(st)) continue;
@@ -1084,33 +1252,32 @@ function CommandCenter() {
           const comp = String(u?.company || '').trim();
           const role = String(u?.role || '').trim();
           const subj = String(u?.lastEmailSubject || '').trim();
-          const compKey = comp.toLowerCase();
 
           const byIdIdx = id ? nextRows.findIndex((r) => r.id === id) : -1;
-          const matchIdx =
-            byIdIdx >= 0
-              ? byIdIdx
-              : compKey
-                ? nextRows.findIndex(
-                    (r) =>
-                      r.company.toLowerCase().includes(compKey) ||
-                      compKey.includes(r.company.toLowerCase())
-                  )
-                : -1;
+          const matchIdx = byIdIdx >= 0 ? byIdIdx : findStrictCompanyMatch(nextRows, comp);
+
           if (matchIdx >= 0) {
+            const prevRow = nextRows[matchIdx];
+            const nextStatus = shouldAdvanceStatus(prevRow.status, st) ? st : prevRow.status;
             if (
-              nextRows[matchIdx].status !== st ||
-              (subj && nextRows[matchIdx].lastEmailSubject !== subj)
+              nextStatus !== prevRow.status ||
+              (subj && prevRow.lastEmailSubject !== subj)
             ) {
               nextRows[matchIdx] = {
-                ...nextRows[matchIdx],
-                status: st,
-                lastEmailSubject: subj || nextRows[matchIdx].lastEmailSubject,
+                ...prevRow,
+                status: nextStatus,
+                lastEmailSubject: subj || prevRow.lastEmailSubject,
               };
               gmailUpdated++;
             }
-          } else if (comp || role) {
+          } else if (
+            st === 'Applied' &&
+            (u?.applicationConfirmed === true || GMAIL_EXPLICIT_APPLIED_RE.test(subj)) &&
+            (comp || role)
+          ) {
             const rowId = id || makeId('gm_as');
+            if (existingIds.has(rowId)) continue;
+            existingIds.add(rowId);
             const msgId = rowId.startsWith('gm_') ? rowId.slice(3) : '';
             const emailUrl =
               sanitizeExternalUrl(String(u?.url || '')) ||
@@ -1121,19 +1288,44 @@ function CommandCenter() {
               id: rowId,
               source: 'Gmail',
               company: comp || 'Unknown',
-              role: role || subj.slice(0, 90) || 'Application Update',
+              role: role || subj.slice(0, 90) || 'Application Confirmation',
+              category: normalizeTrack(undefined, role, subj),
               dateApplied: String(u?.dateApplied || todayIso()).slice(0, 10),
-              status: st,
+              status: 'Applied',
               url: emailUrl,
               origin: 'gmail',
               lastEmailSubject: subj,
             });
             gmailAdded++;
+          } else {
+            skippedUnmatched++;
           }
         }
         if (gmailUpdated > 0 || gmailAdded > 0) {
           persistApplied(nextRows);
         }
+        const rawGDate = gData?.updatedAt ? String(gData.updatedAt).trim() : '';
+        if (rawGDate) {
+          setGmailLastScannedAt(rawGDate);
+          try {
+            localStorage.setItem('applydesk_v2_gmail_last_scanned', rawGDate);
+          } catch {
+            // ignore quota errors
+          }
+        }
+        const gDate = rawGDate ? formatLocalDateTime(rawGDate) : '';
+        const skippedText =
+          skippedUnmatched > 0 ? ` · Skipped ${skippedUnmatched} unmatched/opportunity` : '';
+        if (gmailUpdated > 0 || gmailAdded > 0 || skippedUnmatched > 0) {
+          setGmailMessage(
+            `Gmail scan${gDate ? ` (${gDate})` : ''}: Updated ${gmailUpdated}, Added ${gmailAdded} confirmed${skippedText}.`
+          );
+        } else if (gDate && !silent) {
+          setGmailMessage(
+            `Gmail scanned (${gDate}): Up to date (no new email updates).`
+          );
+        }
+        return { gmailUpdated, gmailAdded };
       }
       const rawGDate = gData?.updatedAt ? String(gData.updatedAt).trim() : '';
       if (rawGDate) {
@@ -1145,11 +1337,7 @@ function CommandCenter() {
         }
       }
       const gDate = rawGDate ? formatLocalDateTime(rawGDate) : '';
-      if (gmailUpdated > 0 || gmailAdded > 0) {
-        setGmailMessage(
-          `Gmail scan${gDate ? ` (${gDate})` : ''}: Updated ${gmailUpdated}, Added ${gmailAdded}.`
-        );
-      } else if (gDate && !silent) {
+      if (gDate && !silent) {
         setGmailMessage(
           `Gmail scanned (${gDate}): Up to date (no new email updates).`
         );
@@ -1516,7 +1704,7 @@ function CommandCenter() {
       active: true,
       step: 'Starting live multi-source web scan...',
       current: 0,
-      total: 7,
+      total: 8,
     });
 
     try {
@@ -1588,13 +1776,108 @@ function CommandCenter() {
 
       const incomingRaw = Array.isArray(donePayload.jobs) ? donePayload.jobs : [];
       const parsed = parseJobsFeedPayload(incomingRaw);
+      const nowCheck = new Date();
+      // Never accept newly scanned items that are already closed or past deadline
+      const freshOpenIncoming = parsed.needsAction.filter((r) => !getNeedsRowExpiryReason(r, nowCheck));
+      const freshClosedSkipped = parsed.needsAction.length - freshOpenIncoming.length;
+
       const { merged, added, skippedProtected } = dedupeNeeds(
         needsRowsRef.current,
-        parsed.needsAction,
+        freshOpenIncoming,
         appliedRowsRef.current,
         dismissedStoreRef.current
       );
-      persistNeeds(merged);
+
+      // Step 8: Check existing Queue items (deadline + live URL open/closed status)
+      // and Applied items (past interview/assessment/deadline/hackathon final date)
+      setScanProgress({
+        active: true,
+        step: 'Checking existing Queue & Applied items for closed or past dates...',
+        current: 8,
+        total: 8,
+      });
+
+      let queueClosedRemoved = 0;
+      let queueBrokenRemoved = 0;
+      const closedRemovedRows: NeedsActionRow[] = [];
+      const localOpenQueue: NeedsActionRow[] = [];
+
+      for (const r of merged) {
+        if (getNeedsRowExpiryReason(r, nowCheck)) {
+          queueClosedRemoved++;
+          closedRemovedRows.push(r);
+        } else {
+          localOpenQueue.push(r);
+        }
+      }
+
+      // Live URL status check for existing & queued items (capped at 120)
+      let finalQueue = localOpenQueue;
+      const checkCandidates = localOpenQueue
+        .map((r) => ({ id: r.id, url: resolveRowLinks(r).primaryUrl, source: r.source }))
+        .filter(
+          (c) =>
+            c.url &&
+            /^https?:\/\//i.test(c.url) &&
+            !c.url.includes('news.google.com') &&
+            !c.url.includes('mail.google.com') &&
+            !c.url.includes('google.com/search')
+        )
+        .slice(0, 120);
+
+      if (checkCandidates.length > 0) {
+        try {
+          const checkResp = await fetch('/api/opportunities/check-status', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ items: checkCandidates }),
+          });
+          if (checkResp.ok) {
+            const checkData = (await checkResp.json()) as {
+              results?: Array<{ id: string; status: 'open' | 'closed' | 'broken' | 'unknown'; reason?: string }>;
+            };
+            const closedIds = new Set<string>();
+            const brokenIds = new Set<string>();
+            for (const item of checkData.results || []) {
+              if (item.status === 'closed') closedIds.add(item.id);
+              else if (item.status === 'broken') brokenIds.add(item.id);
+            }
+            if (closedIds.size > 0 || brokenIds.size > 0) {
+              const kept: NeedsActionRow[] = [];
+              for (const r of localOpenQueue) {
+                if (closedIds.has(r.id)) {
+                  queueClosedRemoved++;
+                  closedRemovedRows.push(r);
+                } else if (brokenIds.has(r.id)) {
+                  queueBrokenRemoved++;
+                  closedRemovedRows.push(r);
+                } else {
+                  kept.push(r);
+                }
+              }
+              finalQueue = kept;
+            }
+          }
+        } catch {
+          // Non-fatal: keep queue intact if status check endpoint fails transiently
+        }
+      }
+
+      persistNeeds(finalQueue);
+
+      // Record removed closed/broken queue items in dismissedStore so they stay gone
+      if (closedRemovedRows.length > 0) {
+        let nextDismissed = dismissedStoreRef.current;
+        for (const rm of closedRemovedRows) {
+          nextDismissed = recordDismissedRow(nextDismissed, rm);
+        }
+        dismissedStoreRef.current = nextDismissed;
+        setDismissedStore(nextDismissed);
+        const uid = cloudUserRef.current?.uid;
+        if (uid && cloudReadyRef.current) {
+          void syncDismissedDoc(uid, knownCloudIdsRef.current, nextDismissed).catch(reportCloudError);
+        }
+      }
 
       let gmailAdded = 0;
       let gmailUpdated = 0;
@@ -1604,27 +1887,12 @@ function CommandCenter() {
         gmailUpdated = gRes.gmailUpdated;
       }
 
-      const completedIso = String(donePayload.updatedAt || new Date().toISOString());
-      if (donePayload.runLog) {
-        const normLog = normalizeRunLog(
-          {
-            ...donePayload.runLog,
-            newlyAdded: added,
-            deduplicatedCount:
-              Number(donePayload.runLog.deduplicatedCount || 0) + skippedProtected,
-          },
-          String(donePayload.runLog.sourceLabel || 'Live Scan')
-        );
-        persistRunLog(normLog);
-      }
-      persistFeedConfig({ ...feedConfigRef.current, lastSyncedAt: completedIso });
-
       if (gmailTokenRef.current && !isSyncingGmail) {
         setScanProgress({
           active: true,
           step: 'Scanning Gmail for application updates...',
-          current: 7,
-          total: 7,
+          current: 8,
+          total: 8,
         });
         const gLive = await handleScanGmail({ silent: true });
         if (gLive.ok) {
@@ -1633,15 +1901,61 @@ function CommandCenter() {
         }
       }
 
+      // Check existing Applied rows for passed interview/assessment/deadline/hackathon final dates
+      let appliedExpiredRemoved = 0;
+      const keptApplied: AppliedRow[] = [];
+      for (const r of appliedRowsRef.current) {
+        if (getAppliedRowExpiryReason(r, nowCheck)) {
+          appliedExpiredRemoved++;
+        } else {
+          keptApplied.push(r);
+        }
+      }
+      if (appliedExpiredRemoved > 0) {
+        persistApplied(keptApplied);
+      }
+
+      const completedIso = String(donePayload.updatedAt || new Date().toISOString());
+      const totalQueueRemoved = queueClosedRemoved + queueBrokenRemoved;
+      const cleanupParts: string[] = [];
+      if (totalQueueRemoved > 0) cleanupParts.push(`${totalQueueRemoved} closed/broken removed from Queue`);
+      if (appliedExpiredRemoved > 0) cleanupParts.push(`${appliedExpiredRemoved} past-dated removed from Applied`);
+
+      if (donePayload.runLog) {
+        const prevNotes = String(donePayload.runLog.notes || '');
+        const normLog = normalizeRunLog(
+          {
+            ...donePayload.runLog,
+            newlyAdded: Math.max(0, added - freshClosedSkipped),
+            droppedClosed:
+              Number(donePayload.runLog.droppedClosed || 0) +
+              freshClosedSkipped +
+              queueClosedRemoved +
+              appliedExpiredRemoved,
+            droppedBroken: Number(donePayload.runLog.droppedBroken || 0) + queueBrokenRemoved,
+            deduplicatedCount:
+              Number(donePayload.runLog.deduplicatedCount || 0) + skippedProtected,
+            notes: cleanupParts.length > 0 ? `${prevNotes} · ${cleanupParts.join(' · ')}` : prevNotes,
+          },
+          String(donePayload.runLog.sourceLabel || 'Live Scan')
+        );
+        persistRunLog(normLog);
+      }
+      persistFeedConfig({ ...feedConfigRef.current, lastSyncedAt: completedIso });
+
       const sourceCount = Number(donePayload.sourceCount || 0);
       const totalScanned = Number(donePayload.totalScanned || 0);
+      const cleanupSuffix = cleanupParts.length > 0 ? ` · ${cleanupParts.join(', ')}.` : '.';
       setFeedStatus(
-        `Live scan complete: scraped ${totalScanned} listings across ${sourceCount} sources · +${added} new queued.`
+        `Live scan complete: scraped ${totalScanned} listings across ${sourceCount} sources · +${Math.max(0, added - freshClosedSkipped)} new open queued${cleanupSuffix}`
       );
+      if (cleanupParts.length > 0) {
+        notify(`Cleaned up: ${cleanupParts.join(', ')}.`, 'neutral');
+      }
       setScanSummary({
         ok: true,
         completedAt: formatLocalDateTime(completedIso),
-        addedNeeds: added,
+        addedNeeds: Math.max(0, added - freshClosedSkipped),
         addedApplied: gmailAdded,
         gmailAdded,
         gmailUpdated,
@@ -1698,7 +2012,9 @@ function CommandCenter() {
   ];
 
   const activeInterviewsAssessments = appliedRows.filter(
-    (r) => r.status === 'Interview' || r.status === 'Assessment'
+    (r) =>
+      normalizeTrack(r.category, r.role, r.notes || '') !== 'Hackathon' &&
+      (r.status === 'Interview' || r.status === 'Assessment')
   ).length;
   const lastFeedSyncText = formatLastSync(feedConfig.lastSyncedAt);
 
@@ -1809,6 +2125,7 @@ function CommandCenter() {
                   rows={appliedRows}
                   needsActionCount={needsRows.length}
                   onUpdateStatus={handleUpdateAppliedStatus}
+                  onUpdateHackathon={handleUpdateHackathon}
                   onDeleteRow={handleDeleteApplied}
                   onAddRow={handleAddApplied}
                 />

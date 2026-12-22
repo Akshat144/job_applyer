@@ -24,6 +24,9 @@ import {
   RunLogData,
   RunLogPlatformEntry,
   StudentProfile,
+  decodeHackathonNotes,
+  encodeHackathonNotes,
+  mapHackathonStageToStatus,
   normalizeFingerprint,
   normalizeOpportunityUrl,
   normalizeTrack,
@@ -239,19 +242,37 @@ const VALID_STATUSES = new Set(['Applied', 'Assessment', 'Interview', 'Offer', '
 const VALID_ORIGINS = new Set(['auto', 'manual', 'gmail']);
 
 function sanitizeAppliedPayload(uid: string, row: AppliedRow, isCreate: boolean) {
-  const status = VALID_STATUSES.has(row.status) ? row.status : 'Applied';
+  const category = normalizeTrack(row.category, row.role, row.notes || '');
+  const status =
+    category === 'Hackathon' && (row.hackathonCurrentStage || (row.hackathonStages && row.hackathonStages.length > 0))
+      ? mapHackathonStageToStatus(row.hackathonCurrentStage || row.hackathonStages?.[0]?.label || '', row.hackathonStages)
+      : VALID_STATUSES.has(row.status)
+        ? row.status
+        : 'Applied';
+  const encodedNotes =
+    category === 'Hackathon' || row.hackathonStages?.length || row.hackathonCurrentStage
+      ? encodeHackathonNotes(
+          row.notes || '',
+          {
+            hackathonStages: row.hackathonStages,
+            hackathonCurrentStage: row.hackathonCurrentStage,
+            hackathonFetchedAt: row.hackathonFetchedAt,
+          },
+          6000
+        )
+      : clamp(row.notes || '', 6000);
   const payload: Record<string, unknown> = {
     source: clamp(row.source || 'Manual', 80),
     company: clamp(row.company || 'Unknown', 160) || 'Unknown',
     role: clamp(row.role || 'Opportunity', 220) || 'Opportunity',
-    category: normalizeTrack(row.category, row.role, row.notes || ''),
+    category,
     location: clamp(row.location || '', 160),
     dateApplied: clamp(row.dateApplied || new Date().toISOString().slice(0, 10), 40),
     status,
     url: clamp(row.url || '', 1000),
     platformUrl: clamp(row.platformUrl || '', 1000),
     directUrl: clamp(row.directUrl || '', 1000),
-    notes: clamp(row.notes || '', 6000),
+    notes: encodedNotes,
     lastEmailSubject: clamp(row.lastEmailSubject || '', 300),
     updatedAt: serverTimestamp(),
   };
@@ -355,12 +376,13 @@ function docToRunLog(data: Record<string, unknown>): RunLogData {
 }
 
 function docToApplied(id: string, data: Record<string, unknown>): AppliedRow {
+  const decoded = decodeHackathonNotes(data.notes);
   return {
     id,
     source: String(data.source || 'Manual'),
     company: String(data.company || ''),
     role: String(data.role || ''),
-    category: normalizeTrack(data.category, String(data.role || ''), String(data.notes || '')),
+    category: normalizeTrack(data.category, String(data.role || ''), decoded.notes),
     location: String(data.location || ''),
     dateApplied: String(data.dateApplied || ''),
     status: VALID_STATUSES.has(String(data.status)) ? (data.status as AppliedRow['status']) : 'Applied',
@@ -371,9 +393,12 @@ function docToApplied(id: string, data: Record<string, unknown>): AppliedRow {
       data.linkStatus === 'verified' || data.linkStatus === 'unverified_antibot'
         ? data.linkStatus
         : undefined,
-    notes: String(data.notes || ''),
+    notes: decoded.notes,
     origin: VALID_ORIGINS.has(String(data.origin)) ? (data.origin as AppliedRow['origin']) : undefined,
     lastEmailSubject: String(data.lastEmailSubject || ''),
+    ...(decoded.hackathonStages ? { hackathonStages: decoded.hackathonStages } : {}),
+    ...(decoded.hackathonCurrentStage ? { hackathonCurrentStage: decoded.hackathonCurrentStage } : {}),
+    ...(decoded.hackathonFetchedAt ? { hackathonFetchedAt: decoded.hackathonFetchedAt } : {}),
   };
 }
 

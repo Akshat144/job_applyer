@@ -358,6 +358,14 @@ export interface StudentProfile {
   updatedAt: string;
 }
 
+export interface HackathonStage {
+  id: string;
+  label: string;
+  date?: string;
+  description?: string;
+  completed?: boolean;
+}
+
 export interface AppliedRow {
   id: string;
   source: string;
@@ -374,6 +382,9 @@ export interface AppliedRow {
   notes?: string;
   origin?: 'auto' | 'manual' | 'gmail';
   lastEmailSubject?: string;
+  hackathonStages?: HackathonStage[];
+  hackathonCurrentStage?: string;
+  hackathonFetchedAt?: string;
 }
 
 export interface NeedsActionRow {
@@ -391,6 +402,321 @@ export interface NeedsActionRow {
   reason?: string;
   summary?: string;
   tailoredNote?: string;
+  hackathonStages?: HackathonStage[];
+  hackathonFetchedAt?: string;
+}
+
+const HACK_META_RE = /\n?\[\[AD_HACK:([\s\S]*?)\]\]\s*$/;
+
+export function createDefaultHackathonStages(): HackathonStage[] {
+  return [
+    { id: 'stg_reg', label: 'Registered', date: '', completed: true },
+    { id: 'stg_l1', label: 'Level 1: Idea Submission', date: '', completed: false },
+    { id: 'stg_l2', label: 'Level 2: Prototype / Build', date: '', completed: false },
+    { id: 'stg_final', label: 'Final Round / Demo', date: '', completed: false },
+  ];
+}
+
+export function sanitizeHackathonStages(raw: unknown): HackathonStage[] {
+  if (!Array.isArray(raw)) return [];
+  const out: HackathonStage[] = [];
+  for (let i = 0; i < raw.length && out.length < 16; i++) {
+    const item = raw[i];
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Record<string, unknown>;
+    const label = String(obj.label ?? obj.title ?? obj.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 90);
+    if (!label) continue;
+    const id = String(obj.id || `stg_${i + 1}`).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48) || `stg_${i + 1}`;
+    const date = String(obj.date ?? '').replace(/\s+/g, ' ').trim().slice(0, 80);
+    const description = String(obj.description ?? '').replace(/\s+/g, ' ').trim().slice(0, 220);
+    out.push({
+      id,
+      label,
+      ...(date ? { date } : {}),
+      ...(description ? { description } : {}),
+      completed: Boolean(obj.completed),
+    });
+  }
+  return out;
+}
+
+export function getHackathonCurrentStageLabel(row: Pick<AppliedRow, 'hackathonStages' | 'hackathonCurrentStage' | 'status'>): string {
+  const cur = String(row.hackathonCurrentStage || '').trim();
+  if (cur) return cur;
+  const stages = Array.isArray(row.hackathonStages) ? row.hackathonStages : [];
+  if (stages.length > 0) {
+    return stages[0].label;
+  }
+  if (row.status === 'Offer') return 'Winner / Selected';
+  if (row.status === 'Rejected') return 'Eliminated';
+  if (row.status === 'Interview') return 'Final Round';
+  if (row.status === 'Assessment') return 'Level 1';
+  return 'Registered';
+}
+
+export function mapHackathonStageToStatus(stageLabel: string, stages?: HackathonStage[]): AppStatus {
+  const s = String(stageLabel || '').toLowerCase();
+  if (/\b(winner|won|selected|champion|1st|2nd|3rd|podium|prize|award)\b/.test(s)) return 'Offer';
+  if (/\b(eliminated|not selected|rejected|disqualified|withdrawn|missed|dropped)\b/.test(s)) return 'Rejected';
+  if (/\b(final|finale|demo|pitch|judging|presentation|grand)\b/.test(s)) return 'Interview';
+  if (/\b(level\s*[2-9]|round\s*[2-9]|phase\s*[2-9]|semi|qualifier|shortlist|prototype|build|submission|quiz|eval|screening)\b/.test(s)) {
+    return 'Assessment';
+  }
+  if (Array.isArray(stages) && stages.length >= 3) {
+    const idx = stages.findIndex((st) => st.label.toLowerCase() === s);
+    if (idx === stages.length - 1) return 'Interview';
+    if (idx >= 1) return 'Assessment';
+  }
+  return 'Applied';
+}
+
+export function encodeHackathonNotes(
+  visibleNotes: string,
+  meta?: {
+    hackathonStages?: HackathonStage[];
+    hackathonCurrentStage?: string;
+    hackathonFetchedAt?: string;
+  },
+  maxTotal = 6000
+): string {
+  const cleanVisible = String(visibleNotes || '').replace(HACK_META_RE, '').trim();
+  const stages = sanitizeHackathonStages(meta?.hackathonStages);
+  const currentStage = String(meta?.hackathonCurrentStage || '').trim().slice(0, 90);
+  const fetchedAt = String(meta?.hackathonFetchedAt || '').trim().slice(0, 60);
+  if (stages.length === 0 && !currentStage && !fetchedAt) {
+    return cleanVisible.slice(0, maxTotal);
+  }
+
+  const compactStages = stages.map((st) => {
+    const c: Record<string, unknown> = { i: st.id, l: st.label };
+    if (st.date) c.d = st.date;
+    if (st.description) c.p = st.description.slice(0, 140);
+    if (st.completed) c.c = 1;
+    return c;
+  });
+
+  const payloadObj: Record<string, unknown> = { s: compactStages };
+  if (currentStage) payloadObj.cur = currentStage;
+  if (fetchedAt) payloadObj.at = fetchedAt;
+
+  let marker = `[[AD_HACK:${JSON.stringify(payloadObj)}]]`;
+  if (marker.length > 3500) {
+    // Drop descriptions if stages JSON is large so Firestore notes cap is always respected
+    const slimStages = compactStages.map(({ p: _p, ...rest }) => rest);
+    marker = `[[AD_HACK:${JSON.stringify({ ...payloadObj, s: slimStages })}]]`;
+  }
+  const budgetForVisible = Math.max(0, maxTotal - marker.length - 1);
+  const trimmedVisible = cleanVisible.slice(0, budgetForVisible);
+  return trimmedVisible ? `${trimmedVisible}\n${marker}` : marker;
+}
+
+export function decodeHackathonNotes(rawNotes: unknown): {
+  notes: string;
+  hackathonStages?: HackathonStage[];
+  hackathonCurrentStage?: string;
+  hackathonFetchedAt?: string;
+} {
+  const raw = String(rawNotes || '');
+  const match = raw.match(HACK_META_RE);
+  if (!match) {
+    return { notes: raw };
+  }
+  const notes = raw.slice(0, match.index).trim();
+  try {
+    const parsed = JSON.parse(match[1]) as {
+      s?: Array<{ i?: string; l?: string; d?: string; p?: string; c?: number | boolean }>;
+      cur?: string;
+      at?: string;
+    };
+    const stages = Array.isArray(parsed.s)
+      ? sanitizeHackathonStages(
+          parsed.s.map((st) => ({
+            id: st.i,
+            label: st.l,
+            date: st.d,
+            description: st.p,
+            completed: Boolean(st.c),
+          }))
+        )
+      : [];
+    return {
+      notes,
+      ...(stages.length > 0 ? { hackathonStages: stages } : {}),
+      ...(parsed.cur ? { hackathonCurrentStage: String(parsed.cur).slice(0, 90) } : {}),
+      ...(parsed.at ? { hackathonFetchedAt: String(parsed.at).slice(0, 60) } : {}),
+    };
+  } catch {
+    return { notes };
+  }
+}
+
+export const CLOSED_LISTING_RE =
+  /\b(applications?\s+(?:are\s+|have\s+)?closed|registrations?\s+(?:are\s+|have\s+)?closed|no\s+longer\s+accepting(?:\s+applications)?|this\s+(?:job|role|position|opportunity|internship|hackathon)\s+(?:is|has\s+been)\s+(?:closed|expired|filled|ended)|position\s+(?:is|has\s+been)\s+filled|hiring\s+(?:is\s+|has\s+)?closed|listing\s+(?:has\s+)?expired|deadline\s+(?:has\s+)?passed|submissions?\s+(?:are\s+|have\s+)?closed|event\s+(?:has\s+)?(?:ended|concluded)|hackathon\s+(?:has\s+)?(?:ended|concluded)|winners?\s+announced)\b/i;
+
+const MONTH_INDEX: Record<string, number> = {
+  jan: 0, january: 0,
+  feb: 1, february: 1,
+  mar: 2, march: 2,
+  apr: 3, april: 3,
+  may: 4,
+  jun: 5, june: 5,
+  jul: 6, july: 6,
+  aug: 7, august: 7,
+  sep: 8, sept: 8, september: 8,
+  oct: 9, october: 9,
+  nov: 10, november: 10,
+  dec: 11, december: 11,
+};
+
+function makeLocalEndOfDay(year: number, month: number, day: number): Date | null {
+  if (year < 2000 || year > 2100 || month < 0 || month > 11 || day < 1 || day > 31) return null;
+  const d = new Date(year, month, day, 23, 59, 59, 999);
+  if (Number.isNaN(d.getTime()) || d.getMonth() !== month) return null;
+  return d;
+}
+
+function inferSmartYear(month: number, day: number, now: Date): number {
+  const thisYear = now.getFullYear();
+  const candidate = new Date(thisYear, month, day, 12, 0, 0, 0);
+  const diffDays = (candidate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24);
+  // In Dec seeing "10 Jan" means upcoming Jan next year, not 11 months ago
+  if (diffDays < -180) return thisYear + 1;
+  if (diffDays > 240) return thisYear - 1;
+  return thisYear;
+}
+
+export function extractLatestDateFromText(raw: string, now = new Date()): Date | null {
+  const text = String(raw || '').replace(/[–—]/g, '-');
+  if (!text.trim()) return null;
+
+  const found: Date[] = [];
+
+  // 1. ISO YYYY-MM-DD
+  for (const m of text.matchAll(/\b(20\d{2})-(\d{2})-(\d{2})\b/g)) {
+    const d = makeLocalEndOfDay(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    if (d) found.push(d);
+  }
+
+  // 2. DD/MM/YYYY or DD-MM-YYYY
+  for (const m of text.matchAll(/\b(\d{1,2})[/-](\d{1,2})[/-](20\d{2})\b/g)) {
+    const a = Number(m[1]);
+    const b = Number(m[2]);
+    const y = Number(m[3]);
+    // Support both DD/MM/YYYY and MM/DD/YYYY unambiguously when one > 12
+    const day = b > 12 && a <= 12 ? b : a;
+    const month = b > 12 && a <= 12 ? a - 1 : b - 1;
+    const d = makeLocalEndOfDay(y, month, day);
+    if (d) found.push(d);
+  }
+
+  // 3. "15 Jan 2027" or "15 Jan"
+  for (const m of text.matchAll(/\b(\d{1,2})(?:st|nd|rd|th)?\s+(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?:[,\s]+(20\d{2}))?\b/gi)) {
+    const day = Number(m[1]);
+    const month = MONTH_INDEX[m[2].toLowerCase()];
+    const year = m[3] ? Number(m[3]) : inferSmartYear(month, day, now);
+    const d = makeLocalEndOfDay(year, month, day);
+    if (d) found.push(d);
+  }
+
+  // 4. "Jan 15, 2027" or "Jan 15 - Jan 20, 2027"
+  for (const m of text.matchAll(/\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+(\d{1,2})(?:st|nd|rd|th)?(?:[,\s]+(20\d{2}))?\b/gi)) {
+    const month = MONTH_INDEX[m[1].toLowerCase()];
+    const day = Number(m[2]);
+    let year = m[3] ? Number(m[3]) : 0;
+    if (!year) {
+      // Check trailing range year like "Jan 10 - Jan 20, 2027"
+      const tail = text.slice(m.index || 0, (m.index || 0) + 48).match(/\b(20\d{2})\b/);
+      year = tail ? Number(tail[1]) : inferSmartYear(month, day, now);
+    }
+    const d = makeLocalEndOfDay(year, month, day);
+    if (d) found.push(d);
+  }
+
+  if (found.length === 0) return null;
+  found.sort((a, b) => a.getTime() - b.getTime());
+  return found[found.length - 1];
+}
+
+export function isDateStrictlyPast(date: Date, now = new Date(), graceHours = 12): boolean {
+  const cutoff = now.getTime() - graceHours * 60 * 60 * 1000;
+  return date.getTime() < cutoff;
+}
+
+const DEADLINE_SOURCE_SET = new Set(['unstop', 'devpost', 'devfolio', 'mlh']);
+const DEADLINE_HINT_RE = /\b(deadline|due|closes?|closing|ends?|ending|last\s+date|until|expires?|window)\b/i;
+const POSTED_ONLY_RE = /^\s*posted\b/i;
+const APPLIED_DATE_CONTEXT_RE =
+  /\b(interview|assessment|coding\s+test|online\s+test|\boa\b|deadline|due|closes?|closing|last\s+date|expires?|scheduled|meeting|call|event|session|demo\s*day|pitch\s*day|final\s+round|grand\s+finale|round\s*\d+|level\s*\d+|submission)\b/i;
+
+export function getNeedsRowExpiryReason(row: NeedsActionRow, now = new Date()): string | null {
+  const closedHay = `${row.role || ''} ${row.summary || ''} ${row.reason || ''}`;
+  if (CLOSED_LISTING_RE.test(closedHay)) {
+    return 'Marked closed or expired';
+  }
+
+  const dlRaw = String(row.deadlineOrPosted || '').trim();
+  if (!dlRaw || /^(recent|open|tba|ongoing|rolling|today)$/i.test(dlRaw)) {
+    return null;
+  }
+
+  const track = normalizeTrack(row.track, row.role, row.summary || '');
+  const srcLow = String(row.source || '').trim().toLowerCase();
+  const isDeadlineValue =
+    !POSTED_ONLY_RE.test(dlRaw) &&
+    (track === 'Hackathon' || DEADLINE_SOURCE_SET.has(srcLow) || DEADLINE_HINT_RE.test(dlRaw));
+
+  if (isDeadlineValue) {
+    const latest = extractLatestDateFromText(dlRaw, now);
+    if (latest && isDateStrictlyPast(latest, now)) {
+      return `Deadline passed (${formatDateDMY(latest.toISOString().slice(0, 10))})`;
+    }
+  }
+
+  return null;
+}
+
+export function getAppliedRowExpiryReason(row: AppliedRow, now = new Date()): string | null {
+  const track = normalizeTrack(row.category, row.role, row.notes || '');
+
+  // 1. Hackathons: remove only once ALL dated stages have strictly passed
+  if (track === 'Hackathon') {
+    const datedStages = (row.hackathonStages || [])
+      .map((st) => extractLatestDateFromText(st.date || '', now))
+      .filter((d): d is Date => Boolean(d));
+    if (datedStages.length > 0) {
+      datedStages.sort((a, b) => a.getTime() - b.getTime());
+      const finalDate = datedStages[datedStages.length - 1];
+      if (isDateStrictlyPast(finalDate, now)) {
+        return `Hackathon ended (${formatDateDMY(finalDate.toISOString().slice(0, 10))})`;
+      }
+      // Future stage exists — keep the hackathon active
+      return null;
+    }
+  }
+
+  // 2. Check interview/assessment/deadline/event dates in email subject or user notes
+  const subject = String(row.lastEmailSubject || '').trim();
+  const notes = String(row.notes || '').replace(HACK_META_RE, '').trim();
+
+  const shouldCheckSubjectDate =
+    subject.length > 0 &&
+    (row.status === 'Interview' || row.status === 'Assessment' || APPLIED_DATE_CONTEXT_RE.test(subject));
+
+  if (shouldCheckSubjectDate) {
+    const dt = extractLatestDateFromText(subject, now);
+    if (dt && isDateStrictlyPast(dt, now)) {
+      return `Event date passed (${formatDateDMY(dt.toISOString().slice(0, 10))})`;
+    }
+  }
+
+  if (notes && APPLIED_DATE_CONTEXT_RE.test(notes)) {
+    const dt = extractLatestDateFromText(notes, now);
+    if (dt && isDateStrictlyPast(dt, now)) {
+      return `Date passed (${formatDateDMY(dt.toISOString().slice(0, 10))})`;
+    }
+  }
+
+  return null;
 }
 
 export interface PlatformLink {

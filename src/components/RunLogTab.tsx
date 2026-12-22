@@ -215,71 +215,23 @@ export function RunLogTab({
             { label: 'Broken / 404', value: droppedBrokenCount, tone: 'text-[#BE123C]' },
             { label: 'Closed / Expired', value: droppedClosedCount, tone: 'text-[#B45309]' },
             { label: 'Exclude Filter', value: droppedExcludedCount, tone: 'text-[#6D28D9]' },
-            { label: 'Platforms Scanned', value: scannedPlatformsCount, tone: 'text-[#2563EB]', isPlatforms: true },
+            { label: 'Platforms Scanned', value: scannedPlatformsCount, tone: 'text-[#2563EB]' },
             { label: 'Anti-bot (403/429/999)', value: blockedAntiBotCount, tone: 'text-[#D97706]', spanWide: true },
-          ].map((stat) =>
-            stat.isPlatforms ? (
-              <div
-                key={stat.label}
-                tabIndex={0}
-                className="group relative bg-[#F8FAFC] px-3 sm:px-3.5 py-2.5 flex flex-col gap-0.5 min-w-0 cursor-default focus:outline-none hover:bg-[#EFF6FF]/60 transition-colors"
-              >
-                <span className="text-[10px] font-semibold uppercase tracking-[0.04em] text-[#64748B] truncate" title={stat.label}>
-                  {stat.label}
-                </span>
-                <span className={`font-mono text-[16px] font-bold tabular-nums leading-tight underline decoration-dotted decoration-[#93C5FD] underline-offset-4 w-fit ${stat.tone}`}>
-                  {stat.value}
-                </span>
-
-                {/* Floating hover popover showing scanned platforms */}
-                <div
-                  role="tooltip"
-                  className="pointer-events-none opacity-0 invisible translate-y-1 group-hover:opacity-100 group-hover:visible group-hover:translate-y-0 group-focus:opacity-100 group-focus:visible group-focus:translate-y-0 transition-all duration-150 absolute right-0 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 bottom-full mb-2 xl:bottom-auto xl:top-full xl:mt-2 z-40 w-[min(15rem,calc(100vw-2rem))] rounded-xl bg-[#0F172A] text-white border border-[#334155] shadow-[0_12px_32px_rgba(15,23,42,0.28)] p-3"
-                >
-                  <div className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[#94A3B8] mb-2">
-                    Platforms in Previous Scan
-                  </div>
-                  {platforms.length === 0 ? (
-                    <div className="text-[11.5px] text-[#CBD5E1]">
-                      No platforms recorded yet.
-                    </div>
-                  ) : (
-                    <ul className="space-y-1.5 max-h-48 overflow-y-auto">
-                      {platforms.map((p, idx) => (
-                        <li
-                          key={`${p.platform}-${idx}`}
-                          className="flex items-center justify-between gap-2 text-[12px]"
-                        >
-                          <span className="font-medium text-white truncate">{p.platform}</span>
-                          <span
-                            className={`font-mono text-[11px] tabular-nums shrink-0 ${
-                              p.scanned > 0 ? 'text-[#93C5FD]' : 'text-[#64748B]'
-                            }`}
-                          >
-                            {p.scanned} scanned
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              </div>
-            ) : (
-              <div
-                key={stat.label}
-                className={`bg-[#F8FAFC] px-3 sm:px-3.5 py-2.5 flex flex-col gap-0.5 min-w-0 ${
-                  stat.spanWide ? 'col-span-2 xl:col-span-1' : ''
-                }`}
-              >
-                <span className="text-[10px] font-semibold uppercase tracking-[0.04em] text-[#64748B] truncate" title={stat.label}>
-                  {stat.label}
-                </span>
-                <span className={`font-mono text-[16px] font-bold tabular-nums leading-tight ${stat.tone}`}>
-                  {stat.value}
-                </span>
-              </div>
-            )
-          )}
+          ].map((stat) => (
+            <div
+              key={stat.label}
+              className={`bg-[#F8FAFC] px-3 sm:px-3.5 py-2.5 flex flex-col gap-0.5 min-w-0 ${
+                stat.spanWide ? 'col-span-2 xl:col-span-1' : ''
+              }`}
+            >
+              <span className="text-[10px] font-semibold uppercase tracking-[0.04em] text-[#64748B] truncate" title={stat.label}>
+                {stat.label}
+              </span>
+              <span className={`font-mono text-[16px] font-bold tabular-nums leading-tight ${stat.tone}`}>
+                {stat.value}
+              </span>
+            </div>
+          ))}
         </div>
       </div>
 

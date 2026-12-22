@@ -4,31 +4,38 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
+  ChevronRight,
   ExternalLink,
   Inbox,
   MapPin,
   Plus,
   Search,
   Trash2,
+  Trophy,
   X,
 } from 'lucide-react';
 import {
   APP_STATUSES,
   AppStatus,
   AppliedRow,
+  HackathonStage,
   STATUS_BADGE_STYLES,
   TRACK_BADGE_STYLES,
   TRACK_TYPES,
   TrackType,
   cleanCompanyName,
+  createDefaultHackathonStages,
   extractLocation,
   formatDateDMY,
+  getHackathonCurrentStageLabel,
+  mapHackathonStageToStatus,
   normalizeOpportunityUrl,
   normalizeTrack,
   resolveRowLinks,
 } from '../types';
 import { todayIso } from '../lib/localStore';
 import { DarkDropdown, DropdownOption } from './DarkDropdown';
+import { HackathonDrawer } from './HackathonDrawer';
 import { KpiStrip } from './KpiStrip';
 import { PAGE_SIZE, PaginationBar } from './PaginationBar';
 
@@ -39,6 +46,14 @@ interface AppliedTabProps {
   rows: AppliedRow[];
   needsActionCount: number;
   onUpdateStatus: (id: string, status: AppStatus) => void;
+  onUpdateHackathon: (
+    id: string,
+    patch: {
+      hackathonStages: HackathonStage[];
+      hackathonCurrentStage: string;
+      hackathonFetchedAt?: string;
+    }
+  ) => void;
   onDeleteRow: (id: string) => void;
   onAddRow: (row: Omit<AppliedRow, 'id'>) => void;
 }
@@ -52,6 +67,7 @@ export function AppliedTab({
   rows,
   needsActionCount,
   onUpdateStatus,
+  onUpdateHackathon,
   onDeleteRow,
   onAddRow,
 }: AppliedTabProps) {
@@ -62,6 +78,7 @@ export function AppliedTab({
   const [sortDir, setSortDir] = useState<AppliedSortDir>('desc');
   const [currentPage, setCurrentPage] = useState(1);
   const [showAdd, setShowAdd] = useState(false);
+  const [activeHackathonId, setActiveHackathonId] = useState<string | null>(null);
   const tableWrapperRef = useRef<HTMLDivElement | null>(null);
 
   const [source, setSource] = useState('');
@@ -76,9 +93,18 @@ export function AppliedTab({
   const statusCounts = useMemo(() => {
     const map: Record<string, number> = { All: rows.length };
     for (const s of APP_STATUSES) map[s] = 0;
-    for (const r of rows) map[r.status] = (map[r.status] || 0) + 1;
+    for (const r of rows) {
+      const tr = normalizeTrack(r.category, r.role, r.notes || '');
+      if (tr === 'Hackathon') continue;
+      map[r.status] = (map[r.status] || 0) + 1;
+    }
     return map;
   }, [rows]);
+
+  const activeHackathonRow = useMemo(
+    () => (activeHackathonId ? rows.find((r) => r.id === activeHackathonId) || null : null),
+    [rows, activeHackathonId]
+  );
 
   const trackCounts = useMemo(() => {
     const map: Record<string, number> = { All: rows.length };
@@ -180,10 +206,16 @@ export function AppliedTab({
         dateTs: Date.parse(r.dateApplied || '') || 0,
       }))
       .filter((r) => {
-        if (statusFilter !== 'All' && r.status !== statusFilter) return false;
+        if (statusFilter !== 'All') {
+          if (r.rowTrack === 'Hackathon') return false;
+          if (r.status !== statusFilter) return false;
+        }
         if (trackFilter !== 'All' && r.rowTrack !== trackFilter) return false;
         if (!q) return true;
-        return `${r.source} ${r.displayCompany} ${r.role} ${r.rowTrack} ${r.loc.fullLabel} ${r.notes || ''}`
+        const hackText = r.rowTrack === 'Hackathon'
+          ? `${r.hackathonCurrentStage || ''} ${(r.hackathonStages || []).map((s) => `${s.label} ${s.date || ''}`).join(' ')}`
+          : '';
+        return `${r.source} ${r.displayCompany} ${r.role} ${r.rowTrack} ${r.loc.fullLabel} ${r.notes || ''} ${hackText}`
           .toLowerCase()
           .includes(q);
       });
@@ -202,8 +234,11 @@ export function AppliedTab({
           return (a.loc.label || '').localeCompare(b.loc.label || '') * factor;
         case 'track':
           return a.rowTrack.localeCompare(b.rowTrack) * factor;
-        case 'status':
-          return a.status.localeCompare(b.status) * factor;
+        case 'status': {
+          const sa = a.rowTrack === 'Hackathon' ? getHackathonCurrentStageLabel(a) : a.status;
+          const sb = b.rowTrack === 'Hackathon' ? getHackathonCurrentStageLabel(b) : b.status;
+          return sa.localeCompare(sb) * factor;
+        }
         default:
           return 0;
       }
@@ -237,6 +272,8 @@ export function AppliedTab({
     e.preventDefault();
     if (!company.trim() || !role.trim()) return;
     const cleanUrl = normalizeOpportunityUrl(url);
+    const isHack = track === 'Hackathon';
+    const defaultStages = isHack ? createDefaultHackathonStages() : undefined;
     onAddRow({
       source: source.trim() || 'Manual',
       company: company.trim(),
@@ -244,9 +281,12 @@ export function AppliedTab({
       category: track,
       location: location.trim(),
       dateApplied: dateApplied || todayIso(),
-      status,
+      status: isHack ? mapHackathonStageToStatus('Registered', defaultStages) : status,
       url: cleanUrl,
       origin: 'manual',
+      ...(isHack
+        ? { hackathonStages: defaultStages, hackathonCurrentStage: defaultStages?.[0]?.label || 'Registered' }
+        : {}),
     });
     setSource('');
     setCompany('');
@@ -412,17 +452,24 @@ export function AppliedTab({
             </div>
             <div className="lg:col-span-3">
               <label className="block text-[11px] font-semibold text-[#475569] mb-1">
-                Status
+                {track === 'Hackathon' ? 'Starting Level' : 'Status'}
               </label>
-              <DarkDropdown
-                value={status}
-                options={statusOptions}
-                onChange={setStatus}
-                fullWidth
-                align="right"
-                ariaLabel="Select status"
-                popoverWidthClass="min-w-[148px]"
-              />
+              {track === 'Hackathon' ? (
+                <div className="h-9 px-3 flex items-center gap-1.5 bg-[#F5F3FF] border border-[#DDD6FE] rounded-lg text-[12px] font-semibold text-[#6D28D9]">
+                  <Trophy className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">Registered (auto-fetches levels)</span>
+                </div>
+              ) : (
+                <DarkDropdown
+                  value={status}
+                  options={statusOptions}
+                  onChange={setStatus}
+                  fullWidth
+                  align="right"
+                  ariaLabel="Select status"
+                  popoverWidthClass="min-w-[148px]"
+                />
+              )}
             </div>
             <div className="lg:col-span-2">
               <label className="block text-[11px] font-semibold text-[#475569] mb-1">
@@ -516,11 +563,40 @@ export function AppliedTab({
               const links = resolveRowLinks(row);
               const badge = STATUS_BADGE_STYLES[row.status];
               const trackBadge = TRACK_BADGE_STYLES[row.rowTrack];
+              const isHackathon = row.rowTrack === 'Hackathon';
+              const hackStages = isHackathon
+                ? row.hackathonStages && row.hackathonStages.length > 0
+                  ? row.hackathonStages
+                  : createDefaultHackathonStages()
+                : [];
+              const hackCurrentLabel = isHackathon ? getHackathonCurrentStageLabel(row) : '';
+              const hackActiveStage = isHackathon
+                ? hackStages.find((s) => s.label === hackCurrentLabel)
+                : undefined;
+              const hackOptions: Array<DropdownOption<string>> = isHackathon
+                ? [
+                    ...hackStages.map((st) => ({
+                      value: st.label,
+                      label: st.label,
+                      dotClass: st.completed ? 'bg-[#059669]' : 'bg-[#7C3AED]',
+                    })),
+                    { value: '__manage__', label: 'Manage rounds & dates...', dotClass: 'bg-[#4C1D95]' },
+                  ]
+                : [];
               const openText = links.isDirectCareerOnly
                 ? 'Career site'
                 : links.primaryLabel.replace(/^Open on\s+/i, '').trim() || 'Open';
               return (
-                <article key={row.id} className="p-3.5 space-y-2.5">
+                <article
+                  key={row.id}
+                  onClick={(e) => {
+                    if (!isHackathon) return;
+                    const target = e.target as HTMLElement;
+                    if (target.closest('a,button,[data-stop-row-click="true"]')) return;
+                    setActiveHackathonId(row.id);
+                  }}
+                  className={`p-3.5 space-y-2.5 ${isHackathon ? 'cursor-pointer hover:bg-[#F5F3FF]/35 transition-colors' : ''}`}
+                >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="font-semibold text-[#0F172A] text-[13.5px] leading-snug truncate">
@@ -539,9 +615,24 @@ export function AppliedTab({
                   </div>
 
                   <div className="space-y-1">
-                    <h3 className="font-medium text-[#1E293B] text-[13.5px] leading-snug line-clamp-2">
+                    <h3 className={`font-medium text-[13.5px] leading-snug line-clamp-2 ${isHackathon ? 'text-[#4C1D95]' : 'text-[#1E293B]'}`}>
                       {row.role}
                     </h3>
+                    {isHackathon && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveHackathonId(row.id)}
+                        className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[#6D28D9] hover:text-[#4C1D95] cursor-pointer"
+                      >
+                        <Trophy className="w-3 h-3 shrink-0" />
+                        <span>
+                          {row.hackathonStages && row.hackathonStages.length > 0
+                            ? `${row.hackathonStages.length} rounds${hackActiveStage?.date ? ` · ${hackActiveStage.date}` : ''}`
+                            : 'View rounds & dates'}
+                        </span>
+                        <ChevronRight className="w-3 h-3 shrink-0" />
+                      </button>
+                    )}
                     {row.lastEmailSubject && (
                       <p className="text-[11.5px] font-medium text-[#2563EB] truncate">
                         Gmail: {row.lastEmailSubject}
@@ -567,17 +658,45 @@ export function AppliedTab({
                     </span>
                   </div>
 
-                  <div className="pt-0.5 flex flex-wrap items-center justify-between gap-2">
-                    <DarkDropdown
-                      value={row.status}
-                      options={statusOptions}
-                      onChange={(next) => onUpdateStatus(row.id, next)}
-                      size="xs"
-                      align="left"
-                      ariaLabel={`Status for ${row.displayCompany} ${row.role}`}
-                      popoverWidthClass="min-w-[148px]"
-                      triggerClassName={`h-9 inline-flex items-center gap-1.5 pl-3 pr-2.5 rounded-lg border text-[12px] font-semibold transition-all duration-150 cursor-pointer active:scale-[0.98] ${badge.wrap} ${badge.text}`}
-                    />
+                  <div className="pt-0.5 flex flex-wrap items-center justify-between gap-2" data-stop-row-click="true">
+                    {isHackathon ? (
+                      <DarkDropdown
+                        value={hackStages.some((s) => s.label === hackCurrentLabel) ? hackCurrentLabel : hackStages[0]?.label || 'Registered'}
+                        options={hackOptions}
+                        onChange={(next) => {
+                          if (next === '__manage__') {
+                            setActiveHackathonId(row.id);
+                            return;
+                          }
+                          const idx = hackStages.findIndex((s) => s.label === next);
+                          const updatedStages = hackStages.map((s, i) => ({
+                            ...s,
+                            completed: idx >= 0 ? i < idx : Boolean(s.completed),
+                          }));
+                          onUpdateHackathon(row.id, {
+                            hackathonStages: updatedStages,
+                            hackathonCurrentStage: next,
+                            hackathonFetchedAt: row.hackathonFetchedAt,
+                          });
+                        }}
+                        size="xs"
+                        align="left"
+                        ariaLabel={`Level for ${row.displayCompany} ${row.role}`}
+                        popoverWidthClass="min-w-[210px]"
+                        triggerClassName="h-9 max-w-[190px] inline-flex items-center gap-1.5 pl-3 pr-2.5 rounded-lg border text-[12px] font-semibold transition-all duration-150 cursor-pointer active:scale-[0.98] bg-[#F5F3FF] border-[#DDD6FE] text-[#6D28D9]"
+                      />
+                    ) : (
+                      <DarkDropdown
+                        value={row.status}
+                        options={statusOptions}
+                        onChange={(next) => onUpdateStatus(row.id, next)}
+                        size="xs"
+                        align="left"
+                        ariaLabel={`Status for ${row.displayCompany} ${row.role}`}
+                        popoverWidthClass="min-w-[148px]"
+                        triggerClassName={`h-9 inline-flex items-center gap-1.5 pl-3 pr-2.5 rounded-lg border text-[12px] font-semibold transition-all duration-150 cursor-pointer active:scale-[0.98] ${badge.wrap} ${badge.text}`}
+                      />
+                    )}
 
                     <div className="flex items-center gap-1.5">
                       {links.primaryUrl && (
@@ -666,13 +785,13 @@ export function AppliedTab({
                     {renderSortIcon('date')}
                   </button>
                 </th>
-                <th className="py-2.5 px-3 xl:px-4 font-semibold w-[126px] xl:w-[138px]">
+                <th className="py-2.5 px-3 xl:px-4 font-semibold w-[148px] xl:w-[164px]">
                   <button
                     type="button"
                     onClick={() => toggleHeaderSort('status')}
                     className="inline-flex items-center gap-1 hover:text-[#0F172A] transition-colors cursor-pointer uppercase"
                   >
-                    <span>Status</span>
+                    <span>Status / Level</span>
                     {renderSortIcon('status')}
                   </button>
                 </th>
@@ -723,13 +842,43 @@ export function AppliedTab({
                   const links = resolveRowLinks(row);
                   const badge = STATUS_BADGE_STYLES[row.status];
                   const trackBadge = TRACK_BADGE_STYLES[row.rowTrack];
+                  const isHackathon = row.rowTrack === 'Hackathon';
+                  const hackStages = isHackathon
+                    ? row.hackathonStages && row.hackathonStages.length > 0
+                      ? row.hackathonStages
+                      : createDefaultHackathonStages()
+                    : [];
+                  const hackCurrentLabel = isHackathon ? getHackathonCurrentStageLabel(row) : '';
+                  const hackActiveStage = isHackathon
+                    ? hackStages.find((s) => s.label === hackCurrentLabel)
+                    : undefined;
+                  const hackOptions: Array<DropdownOption<string>> = isHackathon
+                    ? [
+                        ...hackStages.map((st) => ({
+                          value: st.label,
+                          label: st.label,
+                          dotClass: st.completed ? 'bg-[#059669]' : 'bg-[#7C3AED]',
+                        })),
+                        { value: '__manage__', label: 'Manage rounds & dates...', dotClass: 'bg-[#4C1D95]' },
+                      ]
+                    : [];
                   const openText = links.isDirectCareerOnly
                     ? 'Career site'
                     : links.primaryLabel.replace(/^Open on\s+/i, '').trim() || 'Open';
                   return (
                     <tr
                       key={row.id}
-                      className="hover:bg-[#F8FAFC] transition-colors duration-100 align-middle"
+                      onClick={(e) => {
+                        if (!isHackathon) return;
+                        const target = e.target as HTMLElement;
+                        if (target.closest('a,button,[data-stop-row-click="true"]')) return;
+                        setActiveHackathonId(row.id);
+                      }}
+                      className={`transition-colors duration-100 align-middle ${
+                        isHackathon
+                          ? 'hover:bg-[#F5F3FF]/55 cursor-pointer'
+                          : 'hover:bg-[#F8FAFC]'
+                      }`}
                     >
                       <td className="py-3 px-4 align-middle">
                         <div className="min-w-0">
@@ -743,9 +892,22 @@ export function AppliedTab({
                       </td>
                       <td className="py-3 px-4 align-middle">
                         <div className="min-w-0">
-                          <div className="font-medium text-[#1E293B] line-clamp-2" title={row.role}>
+                          <div
+                            className={`font-medium line-clamp-2 ${isHackathon ? 'text-[#4C1D95] group-hover:underline' : 'text-[#1E293B]'}`}
+                            title={row.role}
+                          >
                             {row.role}
                           </div>
+                          {isHackathon && (
+                            <div className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-medium text-[#6D28D9]">
+                              <Trophy className="w-3 h-3 shrink-0" />
+                              <span className="truncate">
+                                {row.hackathonStages && row.hackathonStages.length > 0
+                                  ? `${row.hackathonStages.length} rounds${hackActiveStage?.date ? ` · ${hackActiveStage.date}` : ''}`
+                                  : 'Click to view rounds & dates'}
+                              </span>
+                            </div>
+                          )}
                           {row.lastEmailSubject && (
                             <div
                               className="mt-0.5 text-[11px] font-medium text-[#2563EB] truncate"
@@ -789,17 +951,45 @@ export function AppliedTab({
                       <td className="py-3 px-4 align-middle font-mono tabular-nums text-[11.5px] text-[#64748B] whitespace-nowrap">
                         {formatDateDMY(row.dateApplied) || '—'}
                       </td>
-                      <td className="py-3 px-4 align-middle whitespace-nowrap">
-                        <DarkDropdown
-                          value={row.status}
-                          options={statusOptions}
-                          onChange={(next) => onUpdateStatus(row.id, next)}
-                          size="xs"
-                          align="left"
-                          ariaLabel={`Status for ${row.displayCompany} ${row.role}`}
-                          popoverWidthClass="min-w-[144px]"
-                          triggerClassName={`h-6.5 inline-flex items-center gap-1.5 pl-2.5 pr-2 rounded-full border text-[11px] font-semibold transition-all duration-150 cursor-pointer active:scale-[0.98] hover:brightness-97 ${badge.wrap} ${badge.text}`}
-                        />
+                      <td className="py-3 px-4 align-middle whitespace-nowrap" data-stop-row-click="true">
+                        {isHackathon ? (
+                          <DarkDropdown
+                            value={hackStages.some((s) => s.label === hackCurrentLabel) ? hackCurrentLabel : hackStages[0]?.label || 'Registered'}
+                            options={hackOptions}
+                            onChange={(next) => {
+                              if (next === '__manage__') {
+                                setActiveHackathonId(row.id);
+                                return;
+                              }
+                              const idx = hackStages.findIndex((s) => s.label === next);
+                              const updatedStages = hackStages.map((s, i) => ({
+                                ...s,
+                                completed: idx >= 0 ? i < idx : Boolean(s.completed),
+                              }));
+                              onUpdateHackathon(row.id, {
+                                hackathonStages: updatedStages,
+                                hackathonCurrentStage: next,
+                                hackathonFetchedAt: row.hackathonFetchedAt,
+                              });
+                            }}
+                            size="xs"
+                            align="left"
+                            ariaLabel={`Level for ${row.displayCompany} ${row.role}`}
+                            popoverWidthClass="min-w-[215px]"
+                            triggerClassName="h-6.5 max-w-[144px] inline-flex items-center gap-1.5 pl-2.5 pr-2 rounded-full border text-[11px] font-semibold transition-all duration-150 cursor-pointer active:scale-[0.98] hover:brightness-97 bg-[#F5F3FF] border-[#DDD6FE] text-[#6D28D9]"
+                          />
+                        ) : (
+                          <DarkDropdown
+                            value={row.status}
+                            options={statusOptions}
+                            onChange={(next) => onUpdateStatus(row.id, next)}
+                            size="xs"
+                            align="left"
+                            ariaLabel={`Status for ${row.displayCompany} ${row.role}`}
+                            popoverWidthClass="min-w-[144px]"
+                            triggerClassName={`h-6.5 inline-flex items-center gap-1.5 pl-2.5 pr-2 rounded-full border text-[11px] font-semibold transition-all duration-150 cursor-pointer active:scale-[0.98] hover:brightness-97 ${badge.wrap} ${badge.text}`}
+                          />
+                        )}
                       </td>
                       <td className="py-2.5 px-4 align-middle">
                         <div className="flex flex-col items-stretch gap-1 w-[124px] ml-auto">
@@ -848,6 +1038,30 @@ export function AppliedTab({
           onResetSort={sortKey !== 'default' ? () => setSortKey('default') : undefined}
         />
       </div>
+
+      <HackathonDrawer
+        open={Boolean(activeHackathonRow)}
+        mode="applied"
+        item={
+          activeHackathonRow
+            ? {
+                id: activeHackathonRow.id,
+                title: activeHackathonRow.role,
+                company: cleanCompanyName(activeHackathonRow.company),
+                source: activeHackathonRow.source,
+                url: resolveRowLinks(activeHackathonRow).primaryUrl,
+                stages: activeHackathonRow.hackathonStages || [],
+                currentStage: getHackathonCurrentStageLabel(activeHackathonRow),
+                fetchedAt: activeHackathonRow.hackathonFetchedAt,
+              }
+            : null
+        }
+        onClose={() => setActiveHackathonId(null)}
+        onSaveApplied={(patch) => {
+          if (!activeHackathonRow) return;
+          onUpdateHackathon(activeHackathonRow.id, patch);
+        }}
+      />
     </div>
   );
 }

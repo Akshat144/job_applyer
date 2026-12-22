@@ -876,11 +876,12 @@ app.post('/api/scan/live', async (req, res) => {
   };
 
   try {
-    const TOTAL_STEPS = 7;
+    const TOTAL_STEPS = 8;
     const stamp = new Date().toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
     const todayStr = new Date().toISOString().slice(0, 10);
 
     let excludedCount = 0;
+    let closedCount = 0;
     let antibotCount = 0;
     let dedupCount = 0;
 
@@ -1206,6 +1207,11 @@ app.post('/api/scan/live', async (req, res) => {
           const prize = stripTags(String(it?.prize_amount || ''), 40);
           const summary = [loc, prize, themes].filter(Boolean).join(' · ');
           if (!passesRules(title, summary, 'Hackathon')) continue;
+          const dlStr = stripTags(String(it?.submission_period_dates || ''), 60) || todayStr;
+          if (isListingTextClosed(`${title} ${summary}`) || isEndDateStrictlyPast(dlStr)) {
+            closedCount++;
+            continue;
+          }
           collected.push({
             id: makeLiveJobId('Devpost', org, title, url),
             source: 'Devpost',
@@ -1213,7 +1219,7 @@ app.post('/api/scan/live', async (req, res) => {
             role: title,
             track: 'Hackathon',
             location: loc,
-            deadlineOrPosted: stripTags(String(it?.submission_period_dates || ''), 60) || todayStr,
+            deadlineOrPosted: dlStr,
             url,
             platform_url: url,
             reason: `${loc} · Hackathon`,
@@ -1252,7 +1258,10 @@ app.post('/api/scan/live', async (req, res) => {
         usScanned += items.length;
         for (const it of items) {
           const st = String(it?.status || '').toLowerCase();
-          if (st === 'expired' || st === 'closed' || st === 'ended') continue;
+          if (st === 'expired' || st === 'closed' || st === 'ended') {
+            closedCount++;
+            continue;
+          }
           const title = stripTags(String(it?.title || ''), 180);
           const org = stripTags(String(it?.organisation?.name || it?.organisation || 'Unstop'), 120);
           const rawUrl = String(it?.public_url || '').trim();
@@ -1263,6 +1272,10 @@ app.post('/api/scan/live', async (req, res) => {
           const track = defaultTrack === 'Hackathon' ? 'Hackathon' : classifyLiveTrack(title, mode, defaultTrack);
           if (!passesRules(title, mode, track)) continue;
           const dl = String(it?.end_date || it?.regnRequirements?.end_regn_dt || '').slice(0, 10) || todayStr;
+          if (isListingTextClosed(`${title} ${mode}`) || (dl !== todayStr && isEndDateStrictlyPast(dl))) {
+            closedCount++;
+            continue;
+          }
           collected.push({
             id: makeLiveJobId('Unstop', org, title, url),
             source: 'Unstop',
@@ -1304,6 +1317,10 @@ app.post('/api/scan/live', async (req, res) => {
           const tagline = stripTags(String(src?.tagline || ''), 240);
           if (!passesRules(name, tagline, 'Hackathon')) continue;
           const dl = String(src?.ends_at || src?.starts_at || '').slice(0, 10) || todayStr;
+          if (isListingTextClosed(`${name} ${tagline}`) || (src?.ends_at && isEndDateStrictlyPast(String(src.ends_at)))) {
+            closedCount++;
+            continue;
+          }
           collected.push({
             id: makeLiveJobId('Devfolio', name, name, url),
             source: 'Devfolio',
@@ -1356,6 +1373,10 @@ app.post('/api/scan/live', async (req, res) => {
           if (!passesRules(title, `${loc} ${fmt}`, 'Hackathon')) continue;
           const displayLoc = isOnlineOrHybrid && !loc ? 'Online' : (ev?.formatLabel || loc || 'Online');
           const dl = String(ev?.startsAt || ev?.endsAt || '').slice(0, 10) || String(ev?.dateRange || todayStr);
+          if (isListingTextClosed(`${title} ${ev?.dateRange || ''}`) || (ev?.endsAt && isEndDateStrictlyPast(String(ev.endsAt)))) {
+            closedCount++;
+            continue;
+          }
           collected.push({
             id: makeLiveJobId('MLH', 'Major League Hacking', title, url),
             source: 'MLH',
@@ -1419,6 +1440,10 @@ app.post('/api/scan/live', async (req, res) => {
         const loc = stripTags(locM?.[1] || 'India / Remote', 100) || 'India / Remote';
         const stipend = stripTags(stipM?.[1] || '', 60);
         if (!role || !url) continue;
+        if (isListingTextClosed(`${role} ${card.slice(0, 600).replace(/<[^>]+>/g, ' ')}`)) {
+          closedCount++;
+          continue;
+        }
         if (!passesRules(role, `${loc} ${stipend}`, track)) continue;
         collected.push({
           id: makeLiveJobId('Internshala', company, role, url),
@@ -1465,6 +1490,10 @@ app.post('/api/scan/live', async (req, res) => {
       for (const it of items) {
         const url = safeUrl(it.link);
         if (!url || !LIVE_TECH_RE.test(`${it.title} ${it.summary}`)) continue;
+        if (isListingTextClosed(`${it.title} ${it.summary}`)) {
+          closedCount++;
+          continue;
+        }
         const finalTrack = classifyLiveTrack(it.title, it.summary, track);
         if (!passesRules(it.title, it.summary, finalTrack)) continue;
         collected.push({
@@ -1517,6 +1546,10 @@ app.post('/api/scan/live', async (req, res) => {
         const url = safeUrl(it.link);
         if (!url) {
           skipped++;
+          continue;
+        }
+        if (isListingTextClosed(hay)) {
+          closedCount++;
           continue;
         }
         const finalTrack = classifyLiveTrack(it.title, it.summary, src.defaultCat);
@@ -1588,7 +1621,7 @@ app.post('/api/scan/live', async (req, res) => {
       totalScanned,
       newlyAdded: uniqueJobs.length,
       droppedBroken: 0,
-      droppedClosed: 0,
+      droppedClosed: closedCount,
       droppedExcluded: excludedCount,
       deduplicatedCount: dedupCount,
       blockedByAntiBot: antibotCount,
@@ -1597,7 +1630,7 @@ app.post('/api/scan/live', async (req, res) => {
       platforms,
       skippedOrBlocked: blockedEvents.slice(0, 100),
       blockedEvents: blockedEvents.slice(0, 100),
-      notes: `Live scrape across ${platforms.length} sources directly to frontend · ${uniqueJobs.length} verified roles/hackathons · 0 AI calls.`,
+      notes: `Live scrape across ${platforms.length} sources · ${uniqueJobs.length} open roles/hackathons${closedCount > 0 ? ` · ${closedCount} closed skipped` : ''} · 0 AI calls.`,
     };
 
     sendEvent({
@@ -1609,6 +1642,7 @@ app.post('/api/scan/live', async (req, res) => {
       sourceCount: platforms.length,
       totalScanned,
       excludedCount,
+      closedCount,
     });
   } catch (err) {
     sendEvent({
@@ -1769,39 +1803,102 @@ app.post('/api/answer/draft', async (req, res) => {
 //    - Plain JS keyword filtering first (0 Gemini tokens for non-matches!)
 //    - Sends ONLY short matched snippets in 1 single batched Flash-Lite call
 const GMAIL_KEYWORDS = [
-  'application',
-  'applied',
-  'received',
-  'interview',
-  'assessment',
-  'shortlisted',
-  'shortlist',
-  'offer',
-  'unfortunately',
   'thank you for applying',
   'thanks for applying',
-  'research',
+  'your application',
+  'application received',
+  'application submitted',
+  'application confirmation',
+  'application status',
+  'application update',
+  'received your application',
+  'successfully applied',
+  'you applied',
+  'you have applied',
+  'candidacy',
+  'interview',
+  'phone screen',
+  'technical round',
   'hackerrank',
   'codesignal',
   'codility',
+  'online assessment',
+  'coding assessment',
+  'technical assessment',
   'coding test',
-  'online test',
-  'internship',
-  'fellowship',
-  'next steps',
-  'rejected',
-  'not moving forward',
+  'take-home',
   'regret to inform',
-  'candidacy',
-  'hiring',
-  'round',
-  'waitlist',
-  'selected',
-  'congratulations',
+  'not moving forward',
+  'unfortunately',
+  'offer letter',
+  'job offer',
+  'internship offer',
+  'pleased to offer',
+  'delighted to offer',
+  'excited to offer',
+  'formal offer',
+  'shortlisted',
 ];
 
 const GMAIL_DIGEST_RE =
-  /\b(job alert|jobs matching|new jobs for you|daily digest|weekly digest|recommended jobs|career newsletter|unsubscribe from job alerts|people also viewed|who viewed your profile|sponsored|promoted|top picks for you)\b/i;
+  /\b(job alert|jobs matching|new jobs for you|daily digest|weekly digest|recommended jobs|similar jobs|career newsletter|newsletter|unsubscribe from job alerts|people also viewed|who viewed your profile|sponsored|promoted|top picks for you|opportunities for you|matching your profile|based on your profile)\b/i;
+
+const GMAIL_OPPORTUNITY_OR_NOISE_RE =
+  /\b(apply now|don'?t miss out|last chance to apply|registration (is )?open|register now|applications? (are|is) (now )?open|we'?re hiring|we are hiring|is hiring|hiring now|hiring alert|open positions?|open roles?|featured jobs?|exciting opportunity|new opportunity|new opening|refer a friend|campus ambassador|webinar|workshop|bootcamp|masterclass|mock interview|interview prep|interview tips|crack the interview|ace (your|the) interview|prepare for (your|the) interview|interview guide|course|certification|scholarship alert|hackathon alert|credit card|loan offer|cashback|discount|coupon|order received|order confirmation|shipment|delivery|tracking number|one-time password|\botp\b|verification code|security alert|password reset|sign-in attempt|invoice|receipt for your|students who applied|people also applied|you may also like)\b/i;
+
+const GMAIL_APPLIED_CONFIRMED_RE =
+  /\b(thank you for applying|thanks for applying|thank you for submitting your application|thanks for submitting your application|we (have )?received your application|received your application|application (has been|was|is) (successfully )?(received|submitted|under review|confirmed)|your application (to|for|with) .{1,80}(has been|was|is) (received|submitted)|application confirmation|confirming (receipt of )?your application|successfully applied|you (have )?applied (to|for))\b/i;
+
+const GMAIL_INTERVIEW_RE =
+  /\b(invited to (an |the |your )?interview|invitation to interview|schedule (an |your )?interview|interview (scheduled|confirmation|invite|invitation|details|slot|link|round)|phone screen (invitation|scheduled|with)|technical interview (invitation|scheduled|with)|hiring manager (interview|call)|panel interview|shortlisted for (an |the )?(interview|next round)|next steps.{0,40}interview|book a time.{0,40}interview|select a time.{0,40}interview)\b/i;
+
+const GMAIL_ASSESSMENT_RE =
+  /\b(online assessment|coding assessment|technical assessment|complete (your|the) (assessment|coding test|online test)|invitation.{0,30}(assessment|hackerrank|codesignal|codility|coding test)|hackerrank.{0,30}(invite|invitation|test|assessment|challenge)|codesignal.{0,30}(invite|invitation|test|assessment)|codility.{0,30}(invite|invitation|test|assessment)|take-?home (assignment|challenge|test))\b/i;
+
+const GMAIL_OFFER_RE =
+  /\b(offer letter|job offer|internship offer|pleased to offer you|delighted to offer you|excited to offer you|happy to offer you|extend an offer|formal offer)\b/i;
+
+const GMAIL_REJECTION_RE =
+  /\b(unfortunately|regret to inform|not moving forward|will not be moving forward|won'?t be moving forward|decided not to proceed|not selected|application was unsuccessful|move forward with other candidates|other candidates whose)\b/i;
+
+const GMAIL_APPLICATION_REF_RE =
+  /\b(your application|you applied|your candidacy|your submission|thank you for your interest in the|following up on your|regarding your application|thank you for interviewing|thank you for completing|shortlisted for)\b/i;
+
+const BOARD_AND_GENERIC_NAMES = new Set([
+  'unknown',
+  'google',
+  'gmail',
+  'mail',
+  'email',
+  'noreply',
+  'linkedin',
+  'indeed',
+  'unstop',
+  'internshala',
+  'naukri',
+  'devfolio',
+  'devpost',
+  'wellfound',
+  'glassdoor',
+  'greenhouse',
+  'lever',
+  'workday',
+  'ashby',
+  'ashbyhq',
+  'smartrecruiters',
+  'icims',
+  'hackerrank',
+  'codesignal',
+  'codility',
+  'careers',
+  'recruiting',
+  'talent',
+  'jobs',
+  'team',
+  'india',
+  'hr',
+  'admissions',
+]);
 
 function getHeader(headers: Array<{ name?: string; value?: string }> | undefined, name: string): string {
   if (!Array.isArray(headers)) return '';
@@ -1818,18 +1915,38 @@ function safeIsoDate(rawDate: string): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-function inferCompanyFromEmail(sender: string, subject: string): string {
-  const fromMatch = sender.match(/^"?([^"<]+)"?\s*</);
-  if (fromMatch?.[1]) {
-    const name = fromMatch[1]
-      .replace(/\b(careers?|recruiting|talent|jobs?|hr|team|no-?reply|noreply|notifications?|admissions?)\b/gi, '')
-      .replace(/[-–—|]+/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim();
-    if (name && name.length >= 2 && name.length <= 60) {
-      return name;
+function cleanInferredCompany(raw: string): string {
+  const cleaned = raw
+    .replace(/\b(careers?|recruiting|talent|jobs?|hr|team|no-?reply|noreply|notifications?|admissions?|hiring|acquisition)\b/gi, '')
+    .replace(/[-–—|:@]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned || cleaned.length < 2 || cleaned.length > 60) return '';
+  if (BOARD_AND_GENERIC_NAMES.has(cleaned.toLowerCase())) return '';
+  return cleaned;
+}
+
+function inferCompanyFromEmail(sender: string, subject: string, snippet = ''): string {
+  // 1. Try explicit "at <Company>" / "with <Company>" / "application to <Company>" in subject/snippet first
+  const textCandidates = [subject, snippet];
+  for (const text of textCandidates) {
+    const m = text.match(
+      /\b(?:application (?:to|at|for|with)|applying to|interview with|offer from|from|at)\s+([A-Z][A-Za-z0-9&.]+(?:\s+[A-Z][A-Za-z0-9&.]+){0,2})/
+    );
+    if (m?.[1]) {
+      const cleaned = cleanInferredCompany(m[1]);
+      if (cleaned) return cleaned;
     }
   }
+
+  // 2. Try sender display name (skip job boards & generic senders)
+  const fromMatch = sender.match(/^"?([^"<]+)"?\s*</);
+  if (fromMatch?.[1]) {
+    const cleaned = cleanInferredCompany(fromMatch[1]);
+    if (cleaned) return cleaned;
+  }
+
+  // 3. Fallback to non-generic sender email domain
   const domainMatch = sender.match(/@([a-z0-9.-]+)\.[a-z]{2,}/i);
   if (domainMatch?.[1]) {
     const parts = domainMatch[1].toLowerCase().split('.').filter(Boolean);
@@ -1851,13 +1968,38 @@ function inferCompanyFromEmail(sender: string, subject: string): string {
       'gmail',
       'outlook',
       'yahoo',
+      'unstop',
+      'internshala',
+      'linkedin',
+      'indeed',
+      'naukri',
+      'wellfound',
+      'glassdoor',
+      'devpost',
+      'devfolio',
+      'hackerrank',
+      'codesignal',
+      'codility',
     ]);
-    const core = parts.find((p) => !ignored.has(p) && p.length > 1) || parts[0];
-    if (core) return core.charAt(0).toUpperCase() + core.slice(1);
+    const core = parts.find((p) => !ignored.has(p) && p.length > 2);
+    if (core && !BOARD_AND_GENERIC_NAMES.has(core)) {
+      return core.charAt(0).toUpperCase() + core.slice(1);
+    }
   }
-  const subjMatch = subject.match(/\b(?:at|from|with|for)\s+([A-Z][A-Za-z0-9&.\- ]{1,40})/);
-  if (subjMatch?.[1]) return subjMatch[1].trim();
-  return 'Unknown';
+  return '';
+}
+
+function detectApplicationSignals(subject: string, snippet: string): {
+  applicationConfirmed: boolean;
+  referencesApplication: boolean;
+  isNoise: boolean;
+} {
+  const hay = `${subject} ${snippet}`.toLowerCase();
+  const isNoise = GMAIL_DIGEST_RE.test(hay) || GMAIL_OPPORTUNITY_OR_NOISE_RE.test(hay);
+  const applicationConfirmed = !isNoise && GMAIL_APPLIED_CONFIRMED_RE.test(hay);
+  const referencesApplication =
+    !isNoise && (applicationConfirmed || GMAIL_APPLICATION_REF_RE.test(hay));
+  return { applicationConfirmed, referencesApplication, isNoise };
 }
 
 function classifyEmailHeuristic(m: {
@@ -1874,43 +2016,42 @@ function classifyEmailHeuristic(m: {
   status: 'Applied' | 'Assessment' | 'Interview' | 'Offer' | 'Rejected';
   company: string;
   role: string;
+  applicationConfirmed: boolean;
+  referencesApplication: boolean;
 } | null {
   const hay = `${m.subject} ${m.snippet}`.toLowerCase();
   const fullHay = `${m.sender} ${hay}`.toLowerCase();
-  if (GMAIL_DIGEST_RE.test(fullHay)) return null;
+  if (GMAIL_DIGEST_RE.test(fullHay) || GMAIL_OPPORTUNITY_OR_NOISE_RE.test(fullHay)) {
+    return null;
+  }
+
+  const { applicationConfirmed, referencesApplication } = detectApplicationSignals(
+    m.subject,
+    m.snippet
+  );
 
   let status: 'Applied' | 'Assessment' | 'Interview' | 'Offer' | 'Rejected' | null = null;
 
-  if (/\b(offer letter|job offer|pleased to offer|delighted to offer|congratulations.*offer|selected for the)\b/.test(hay)) {
+  if (GMAIL_OFFER_RE.test(hay)) {
     status = 'Offer';
   } else if (
-    /\b(unfortunately|regret to inform|not moving forward|not selected|decided not to proceed|won't be moving forward|will not be moving forward|application was unsuccessful|rejected|other candidates)\b/.test(
+    GMAIL_REJECTION_RE.test(hay) &&
+    /\b(application|candidacy|position|role|interview|assessment|hiring process|selection process)\b/.test(
       hay
     )
   ) {
     status = 'Rejected';
-  } else if (
-    /\b(interview|schedule a call|phone screen|technical round|hiring manager call|zoom call|google meet|panel round|shortlisted.*interview|next round)\b/.test(
-      hay
-    )
-  ) {
+  } else if (GMAIL_INTERVIEW_RE.test(hay)) {
     status = 'Interview';
-  } else if (
-    /\b(assessment|hackerrank|codesignal|codility|coding test|online test|take-home|assignment|technical challenge|aptitude test|complete your test)\b/.test(
-      hay
-    )
-  ) {
+  } else if (GMAIL_ASSESSMENT_RE.test(hay)) {
     status = 'Assessment';
-  } else if (
-    /\b(thank you for applying|thanks for applying|application received|received your application|application submitted|application confirmation|your application to|your application for|we have received your|applied for|shortlisted)\b/.test(
-      hay
-    )
-  ) {
+  } else if (applicationConfirmed) {
     status = 'Applied';
   }
 
   if (!status) return null;
 
+  const company = inferCompanyFromEmail(m.sender, m.subject, m.snippet).slice(0, 120);
   const roleMatch =
     m.subject.match(/\b(?:for|to|position|role)\s*[:\-–]?\s*([A-Za-z0-9/+.,()\- ]{3,80})/i)?.[1] ||
     m.subject;
@@ -1921,10 +2062,665 @@ function classifyEmailHeuristic(m: {
     subject: m.subject,
     date: m.date,
     status,
-    company: inferCompanyFromEmail(m.sender, m.subject).slice(0, 120),
+    company,
     role: roleMatch.trim().slice(0, 140),
+    applicationConfirmed,
+    referencesApplication,
   };
 }
+
+interface ParsedHackathonStage {
+  id: string;
+  label: string;
+  date?: string;
+  description?: string;
+  completed?: boolean;
+}
+
+function isSafeExternalHackathonUrl(raw: string): boolean {
+  if (!isPublicHttpsUrl(raw)) return false;
+  try {
+    const parsed = new URL(raw);
+    const h = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+    if (
+      h === '0.0.0.0' ||
+      h === 'metadata.google.internal' ||
+      h.startsWith('127.') ||
+      h.startsWith('169.254.') ||
+      /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(h) ||
+      h === '::' ||
+      h === '::1' ||
+      h.startsWith('fe80:') ||
+      h.startsWith('fc00:') ||
+      h.startsWith('fd') ||
+      h.includes(':')
+    ) {
+      // Allow regular domain names; reject literal IPv6 addresses to avoid loopback/private bypasses
+      if (/^[\da-f:]+$/i.test(h) || h === '0.0.0.0' || h === 'metadata.google.internal') {
+        return false;
+      }
+      if (h.startsWith('127.') || h.startsWith('169.254.') || /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(h)) {
+        return false;
+      }
+    }
+    if (/^\d{1,3}(\.\d{1,3}){3}$/.test(h)) {
+      const octets = h.split('.').map(Number);
+      if (octets.some((n) => n < 0 || n > 255)) return false;
+      if (
+        octets[0] === 0 ||
+        octets[0] === 10 ||
+        octets[0] === 127 ||
+        (octets[0] === 169 && octets[1] === 254) ||
+        (octets[0] === 172 && octets[1] >= 16 && octets[1] <= 31) ||
+        (octets[0] === 192 && octets[1] === 168) ||
+        (octets[0] === 100 && octets[1] >= 64 && octets[1] <= 127)
+      ) {
+        return false;
+      }
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function fetchPublicTextCapped(
+  initialUrl: string,
+  accept = 'text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8',
+  maxBytes = 1_500_000,
+  timeoutMs = 8000
+): Promise<{ status: number; contentType: string; text: string; finalUrl: string }> {
+  let currentUrl = initialUrl;
+  for (let hop = 0; hop < 4; hop++) {
+    if (!isSafeExternalHackathonUrl(currentUrl)) {
+      throw new Error('Blocked unsafe URL or redirect target.');
+    }
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    let resp: Response;
+    try {
+      resp = await fetch(currentUrl, {
+        method: 'GET',
+        redirect: 'manual',
+        signal: ctrl.signal,
+        headers: {
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+          Accept: accept,
+          'Accept-Language': 'en-US,en;q=0.9',
+        },
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+
+    if (resp.status >= 300 && resp.status < 400) {
+      const loc = resp.headers.get('location');
+      if (!loc) {
+        throw new Error('Redirect without location header.');
+      }
+      currentUrl = new URL(loc, currentUrl).toString();
+      continue;
+    }
+
+    const contentType = (resp.headers.get('content-type') || '').toLowerCase();
+    const reader = resp.body?.getReader();
+    let text = '';
+    if (reader) {
+      const decoder = new TextDecoder('utf-8');
+      let total = 0;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > maxBytes) {
+          text += decoder.decode(value.subarray(0, Math.max(0, value.byteLength - (total - maxBytes))), { stream: false });
+          await reader.cancel().catch(() => undefined);
+          break;
+        }
+        text += decoder.decode(value, { stream: true });
+      }
+      text += decoder.decode();
+    } else {
+      text = (await resp.text()).slice(0, maxBytes);
+    }
+
+    return { status: resp.status, contentType, text, finalUrl: currentUrl };
+  }
+  throw new Error('Too many redirects.');
+}
+
+function stripHtmlPlain(input: string): string {
+  return String(input || '')
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<noscript[\s\S]*?<\/noscript>/gi, ' ')
+    .replace(/<svg[\s\S]*?<\/svg>/gi, ' ')
+    .replace(/<(br|\/p|\/div|\/li|\/h[1-6]|\/tr|\/section|\/article)\b[^>]*>/gi, '\n')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+function formatHackathonDateShort(raw?: unknown): string {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  const d = new Date(s);
+  if (Number.isNaN(d.getTime())) {
+    return s.replace(/\s+/g, ' ').slice(0, 60);
+  }
+  return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+function formatHackathonDateRange(start?: unknown, end?: unknown): string {
+  const a = formatHackathonDateShort(start);
+  const b = formatHackathonDateShort(end);
+  if (a && b && a !== b) return `${a} – ${b}`;
+  return a || b || '';
+}
+
+function extractStagesFromJsonLd(html: string): ParsedHackathonStage[] {
+  const stages: ParsedHackathonStage[] = [];
+  const scripts = html.matchAll(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi);
+  for (const m of scripts) {
+    try {
+      const parsed = JSON.parse(m[1].trim()) as unknown;
+      const items = Array.isArray(parsed) ? parsed : [parsed];
+      for (const item of items) {
+        if (!item || typeof item !== 'object') continue;
+        const obj = item as Record<string, unknown>;
+        const subEvents = Array.isArray(obj.subEvent) ? obj.subEvent : [];
+        for (let i = 0; i < subEvents.length; i++) {
+          const se = subEvents[i] as Record<string, unknown>;
+          const label = stripHtmlPlain(String(se.name || '')).slice(0, 90);
+          if (!label) continue;
+          const date = formatHackathonDateRange(se.startDate, se.endDate);
+          const desc = stripHtmlPlain(String(se.description || '')).slice(0, 180);
+          stages.push({
+            id: `ld_${stages.length + 1}`,
+            label,
+            ...(date ? { date } : {}),
+            ...(desc ? { description: desc } : {}),
+            completed: false,
+          });
+        }
+        if (stages.length === 0 && (String(obj['@type'] || '').toLowerCase().includes('event'))) {
+          const start = formatHackathonDateShort(obj.startDate);
+          const end = formatHackathonDateShort(obj.endDate);
+          if (start) {
+            stages.push({ id: 'ld_start', label: 'Starts / Registration', date: start, completed: false });
+          }
+          if (end && end !== start) {
+            stages.push({ id: 'ld_end', label: 'Final Submission / Event End', date: end, completed: false });
+          }
+        }
+      }
+    } catch {
+      // ignore malformed JSON-LD
+    }
+  }
+  return stages.slice(0, 12);
+}
+
+const HACK_STAGE_LINE_RE =
+  /\b(round\s*\d+|level\s*\d+|phase\s*\d+|stage\s*\d+|registrations?\s*(open|start|close|end|deadline)?|idea\s*submission|abstract\s*submission|submission\s*deadline|submissions?\s*(open|close|due)|prototype\s*(round|submission|phase)?|qualifier|shortlist(?:ing|ed)?|semi[- ]?finals?|grand\s*finale|final\s*(round|submission|pitch|demo)?|judging|results?\s*(announced|out|declared)?|winners?\s*(announced|declared)?|demo\s*day|pitch\s*day|hackathon\s*starts?|hacking\s*(begins|ends))\b/i;
+
+const HACK_DATE_INLINE_RE =
+  /\b(\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*(?:\s+\d{4})?|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\s+\d{1,2}(?:,?\s+\d{4})?|\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}\/\d{2,4})\b/i;
+
+function extractStagesFromPlainText(plainText: string): ParsedHackathonStage[] {
+  const lines = plainText
+    .split('\n')
+    .map((l) => l.replace(/\s+/g, ' ').trim())
+    .filter((l) => l.length >= 3 && l.length <= 220);
+
+  const seen = new Set<string>();
+  const stages: ParsedHackathonStage[] = [];
+
+  for (let i = 0; i < lines.length && stages.length < 12; i++) {
+    const line = lines[i];
+    if (!HACK_STAGE_LINE_RE.test(line)) continue;
+    // Skip navigation/footer noise
+    if (/^(home|login|sign in|register now|share|privacy|terms|cookie|follow us)\b/i.test(line)) continue;
+
+    let label = line;
+    let date = '';
+    const dateHere = line.match(HACK_DATE_INLINE_RE);
+    if (dateHere) {
+      date = dateHere[0].trim();
+      const stripped = line.replace(dateHere[0], '').replace(/[:\-–—|]+$/g, '').replace(/^[:\-–—|]+/g, '').trim();
+      if (stripped.length >= 4 && stripped.length <= 85) {
+        label = stripped;
+      }
+    } else if (i + 1 < lines.length) {
+      const nextDate = lines[i + 1].match(HACK_DATE_INLINE_RE);
+      if (nextDate && lines[i + 1].length <= 80) {
+        date = lines[i + 1].trim();
+      }
+    }
+
+    // Also capture "Round 1: Title" cleanly
+    label = label.replace(/\s+/g, ' ').trim().slice(0, 88);
+    if (label.length < 4 || label.split(' ').length > 14) continue;
+    const key = label.toLowerCase().replace(/[^a-z0-9]+/g, '');
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    stages.push({
+      id: `html_${stages.length + 1}`,
+      label,
+      ...(date ? { date: date.slice(0, 70) } : {}),
+      completed: false,
+    });
+  }
+
+  return stages;
+}
+
+function normalizeServerStages(raw: unknown): ParsedHackathonStage[] {
+  if (!Array.isArray(raw)) return [];
+  const out: ParsedHackathonStage[] = [];
+  for (let i = 0; i < raw.length && out.length < 12; i++) {
+    const item = raw[i];
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Record<string, unknown>;
+    const label = stripHtmlPlain(String(obj.label ?? obj.title ?? obj.name ?? '')).slice(0, 90);
+    if (!label) continue;
+    const date = stripHtmlPlain(String(obj.date ?? obj.dates ?? obj.timeline ?? '')).slice(0, 80);
+    const description = stripHtmlPlain(String(obj.description ?? obj.details ?? '')).slice(0, 200);
+    out.push({
+      id: `stg_${i + 1}`,
+      label,
+      ...(date ? { date } : {}),
+      ...(description ? { description } : {}),
+      completed: false,
+    });
+  }
+  return out;
+}
+
+app.post('/api/hackathon/details', async (req, res) => {
+  const rawUrl = typeof req.body?.url === 'string' ? req.body.url.trim() : '';
+  const title = typeof req.body?.title === 'string' ? req.body.title.trim().slice(0, 200) : '';
+  const company = typeof req.body?.company === 'string' ? req.body.company.trim().slice(0, 140) : '';
+
+  if (!rawUrl) {
+    res.status(400).json({ ok: false, error: 'Hackathon URL is required.' });
+    return;
+  }
+  if (!isSafeExternalHackathonUrl(rawUrl)) {
+    res.status(400).json({ ok: false, error: 'Only public http/https hackathon URLs are allowed.' });
+    return;
+  }
+
+  try {
+    const parsed = new URL(rawUrl);
+    const host = parsed.hostname.toLowerCase();
+
+    // 1. Unstop public competition API yields exact real rounds + dates
+    if (host.includes('unstop.com')) {
+      const idMatch = parsed.pathname.match(/-(\d{5,})(?:\/|$)/);
+      if (idMatch?.[1]) {
+        const compId = idMatch[1];
+        const apiUrl = `https://unstop.com/api/public/competition/${compId}`;
+        try {
+          const resp = await fetchPublicTextCapped(apiUrl, 'application/json,text/plain,*/*', 1_500_000, 8000);
+          if (resp.status >= 200 && resp.status < 300) {
+            const payload = JSON.parse(resp.text) as {
+              data?: {
+                competition?: {
+                  rounds?: Array<{
+                    id?: number | string;
+                    title?: string;
+                    name?: string;
+                    start_date?: string;
+                    end_date?: string;
+                    details?: string;
+                    description?: string;
+                  }>;
+                  regnRequirements?: { start_regn_dt?: string; end_regn_dt?: string };
+                };
+              };
+            };
+            const comp = payload?.data?.competition;
+            const rounds = Array.isArray(comp?.rounds) ? comp.rounds : [];
+            const mapped: ParsedHackathonStage[] = [];
+            if (comp?.regnRequirements?.end_regn_dt) {
+              mapped.push({
+                id: 'unstop_reg',
+                label: 'Registration',
+                date: formatHackathonDateRange(comp.regnRequirements.start_regn_dt, comp.regnRequirements.end_regn_dt),
+                completed: false,
+              });
+            }
+            for (let i = 0; i < rounds.length && mapped.length < 14; i++) {
+              const r = rounds[i];
+              const label = stripHtmlPlain(String(r.title || r.name || `Round ${i + 1}`)).slice(0, 90);
+              if (!label) continue;
+              const date = formatHackathonDateRange(r.start_date, r.end_date);
+              const desc = stripHtmlPlain(String(r.details || r.description || '')).slice(0, 200);
+              mapped.push({
+                id: `unstop_${r.id || i + 1}`,
+                label,
+                ...(date ? { date } : {}),
+                ...(desc ? { description: desc } : {}),
+                completed: false,
+              });
+            }
+            if (mapped.length > 0) {
+              res.json({
+                ok: true,
+                stages: mapped,
+                source: 'unstop_api',
+                blocked: false,
+                message: `Loaded ${mapped.length} live round${mapped.length === 1 ? '' : 's'} and dates from Unstop.`,
+              });
+              return;
+            }
+          }
+        } catch {
+          // fall through to HTML fetch
+        }
+      }
+    }
+
+    // 2. Generic public HTML fetch (Devpost, Devfolio, MLH, custom sites)
+    const fetched = await fetchPublicTextCapped(rawUrl);
+    if (fetched.status === 403 || fetched.status === 429 || fetched.status === 999) {
+      res.json({
+        ok: true,
+        stages: [],
+        source: 'fallback',
+        blocked: true,
+        message: `${parsed.hostname} blocked automated reading (HTTP ${fetched.status}). Edit or add the rounds manually below.`,
+      });
+      return;
+    }
+    if (fetched.status < 200 || fetched.status >= 300) {
+      res.json({
+        ok: true,
+        stages: [],
+        source: 'fallback',
+        blocked: false,
+        message: `Could not read schedule from ${parsed.hostname} (HTTP ${fetched.status}). You can customize rounds manually.`,
+      });
+      return;
+    }
+
+    const ldStages = extractStagesFromJsonLd(fetched.text);
+    const plain = stripHtmlPlain(fetched.text);
+    const textStages = extractStagesFromPlainText(plain);
+
+    const merged: ParsedHackathonStage[] = [];
+    const seenLabels = new Set<string>();
+    for (const s of [...textStages, ...ldStages]) {
+      const k = s.label.toLowerCase().replace(/[^a-z0-9]+/g, '');
+      if (!k || seenLabels.has(k)) continue;
+      seenLabels.add(k);
+      merged.push(s);
+      if (merged.length >= 12) break;
+    }
+
+    // 3. Optional Gemini refinement if key is configured and deterministic parse is sparse
+    if (merged.length < 2 && process.env.GEMINI_API_KEY && plain.length > 150) {
+      try {
+        const snippet = plain.slice(0, 12000);
+        const prompt = `Extract the hackathon rounds, levels, stages, and key dates from this webpage text.
+Hackathon: ${title || 'Unknown'} (${company || parsed.hostname})
+Return STRICT JSON ONLY as {"stages":[{"label":"Round 1: Idea Submission","date":"15 Jan – 20 Jan 2027","description":"short summary"}]}.
+Rules:
+- Only include real stages/levels/rounds/deadlines explicitly mentioned in the text.
+- Keep labels concise (under 65 chars).
+- Do not invent dates; leave "date" empty if missing.
+- Max 10 stages.
+
+TEXT:
+${snippet}`;
+        const interaction = (await ai.interactions.create({
+          model: FAST_MODEL,
+          input: prompt,
+        })) as unknown as InteractionResult;
+        const parsedAi = extractJsonBlock<{ stages?: unknown[] }>(interaction.output_text || '', {});
+        const aiStages = normalizeServerStages(parsedAi.stages);
+        if (aiStages.length > 0) {
+          res.json({
+            ok: true,
+            stages: aiStages,
+            source: 'gemini',
+            blocked: false,
+            message: `Extracted ${aiStages.length} stage${aiStages.length === 1 ? '' : 's'} from ${parsed.hostname}.`,
+          });
+          return;
+        }
+      } catch {
+        // fall through to deterministic stages
+      }
+    }
+
+    if (merged.length > 0) {
+      res.json({
+        ok: true,
+        stages: merged,
+        source: 'html',
+        blocked: false,
+        message: `Found ${merged.length} stage${merged.length === 1 ? '' : 's'} / date${merged.length === 1 ? '' : 's'} from ${parsed.hostname}.`,
+      });
+      return;
+    }
+
+    res.json({
+      ok: true,
+      stages: [],
+      source: 'fallback',
+      blocked: false,
+      message: `No structured rounds or dates were exposed on ${parsed.hostname}. Add or edit the rounds below.`,
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Unable to fetch hackathon details.';
+    res.json({
+      ok: true,
+      stages: [],
+      source: 'fallback',
+      blocked: /blocked|unsafe/i.test(msg),
+      message: `${msg} You can add or customize rounds manually below.`,
+    });
+  }
+});
+
+const SERVER_CLOSED_LISTING_RE =
+  /\b(applications?\s+(?:are\s+|have\s+)?closed|registrations?\s+(?:are\s+|have\s+)?closed|no\s+longer\s+accepting(?:\s+applications)?|this\s+(?:job|role|position|opportunity|internship|hackathon)\s+(?:is|has\s+been)\s+(?:closed|expired|filled|ended)|position\s+(?:is|has\s+been)\s+filled|role\s+has\s+been\s+filled|job\s+posting\s+(?:has\s+)?expired|this\s+posting\s+is\s+no\s+longer\s+available|this\s+internship\s+is\s+no\s+longer\s+available|hiring\s+(?:is\s+|has\s+)?closed|listing\s+(?:has\s+)?expired|application\s+deadline\s+(?:has\s+)?passed|submissions?\s+(?:are\s+|have\s+)?closed|event\s+(?:has\s+)?(?:ended|concluded)|hackathon\s+(?:has\s+)?(?:ended|concluded)|winners?\s+announced)\b/i;
+
+const SERVER_MONTH_IDX: Record<string, number> = {
+  jan: 0, january: 0, feb: 1, february: 1, mar: 2, march: 2, apr: 3, april: 3,
+  may: 4, jun: 5, june: 5, jul: 6, july: 6, aug: 7, august: 7,
+  sep: 8, sept: 8, september: 8, oct: 9, october: 9, nov: 10, november: 10, dec: 11, december: 11,
+};
+
+function isListingTextClosed(text: string): boolean {
+  return SERVER_CLOSED_LISTING_RE.test(String(text || ''));
+}
+
+function isEndDateStrictlyPast(raw: string): boolean {
+  const s = String(raw || '').replace(/[–—]/g, '-').trim();
+  if (!s) return false;
+  const now = new Date();
+  const cutoff = now.getTime() - 12 * 60 * 60 * 1000;
+  const dates: number[] = [];
+
+  for (const m of s.matchAll(/\b(20\d{2})-(\d{2})-(\d{2})\b/g)) {
+    const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 23, 59, 59, 999);
+    if (!Number.isNaN(d.getTime())) dates.push(d.getTime());
+  }
+  for (const m of s.matchAll(/\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+(\d{1,2})(?:[,\s]+(20\d{2}))?\b/gi)) {
+    const month = SERVER_MONTH_IDX[m[1].toLowerCase()];
+    const day = Number(m[2]);
+    const tailYear = m[3] ? Number(m[3]) : Number(s.slice(m.index || 0, (m.index || 0) + 48).match(/\b(20\d{2})\b/)?.[1] || 0);
+    let year = tailYear || now.getFullYear();
+    if (!tailYear) {
+      const approx = (new Date(year, month, day).getTime() - now.getTime()) / (1000 * 60 * 60 * 24);
+      if (approx < -180) year += 1;
+      else if (approx > 240) year -= 1;
+    }
+    const d = new Date(year, month, day, 23, 59, 59, 999);
+    if (!Number.isNaN(d.getTime())) dates.push(d.getTime());
+  }
+  for (const m of s.matchAll(/\b(\d{1,2})\s+(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?:[,\s]+(20\d{2}))?\b/gi)) {
+    const day = Number(m[1]);
+    const month = SERVER_MONTH_IDX[m[2].toLowerCase()];
+    let year = m[3] ? Number(m[3]) : now.getFullYear();
+    if (!m[3]) {
+      const approx = (new Date(year, month, day).getTime() - now.getTime()) / (1000 * 60 * 60 * 24);
+      if (approx < -180) year += 1;
+      else if (approx > 240) year -= 1;
+    }
+    const d = new Date(year, month, day, 23, 59, 59, 999);
+    if (!Number.isNaN(d.getTime())) dates.push(d.getTime());
+  }
+
+  if (dates.length === 0) return false;
+  return Math.max(...dates) < cutoff;
+}
+
+app.post('/api/opportunities/check-status', async (req, res) => {
+  const rawItems = Array.isArray(req.body?.items) ? req.body.items : [];
+  const items = rawItems.slice(0, 120) as Array<{ id?: unknown; url?: unknown; source?: unknown }>;
+
+  if (items.length === 0) {
+    res.json({ ok: true, results: [] });
+    return;
+  }
+
+  type CheckResult = { id: string; status: 'open' | 'closed' | 'broken' | 'unknown'; reason?: string };
+
+  const checkSingle = async (item: { id?: unknown; url?: unknown; source?: unknown }): Promise<CheckResult> => {
+    const id = String(item.id || '').trim().slice(0, 160);
+    const url = typeof item.url === 'string' ? item.url.trim() : '';
+    if (!id || !url || !isSafeExternalHackathonUrl(url)) {
+      return { id, status: 'unknown' };
+    }
+
+    let parsed: URL;
+    try {
+      parsed = new URL(url);
+    } catch {
+      return { id, status: 'unknown' };
+    }
+    const host = parsed.hostname.toLowerCase();
+
+    // Skip redirect aggregators, Gmail links, and search pages
+    if (
+      host === 'news.google.com' ||
+      host === 'mail.google.com' ||
+      (host.includes('google.') && parsed.pathname.startsWith('/search'))
+    ) {
+      return { id, status: 'unknown' };
+    }
+
+    try {
+      // 1. Greenhouse API fast exact check
+      if (host.endsWith('greenhouse.io')) {
+        const ghMatch = parsed.pathname.match(/^\/([^/]+)\/jobs\/(\d+)/);
+        if (ghMatch) {
+          const apiUrl = `https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(ghMatch[1])}/jobs/${encodeURIComponent(ghMatch[2])}`;
+          const r = await fetchPublicTextCapped(apiUrl, 'application/json', 250_000, 6000);
+          if (r.status === 404 || r.status === 410) {
+            return { id, status: 'closed', reason: 'Greenhouse listing closed (404)' };
+          }
+          if (r.status >= 200 && r.status < 300) {
+            return { id, status: 'open' };
+          }
+          return { id, status: 'unknown' };
+        }
+      }
+
+      // 2. Lever API fast exact check
+      if (host === 'jobs.lever.co') {
+        const lvMatch = parsed.pathname.match(/^\/([^/]+)\/([a-f0-9-]{8,})/i);
+        if (lvMatch) {
+          const apiUrl = `https://api.lever.co/v0/postings/${encodeURIComponent(lvMatch[1])}/${encodeURIComponent(lvMatch[2])}?mode=json`;
+          const r = await fetchPublicTextCapped(apiUrl, 'application/json', 250_000, 6000);
+          if (r.status === 404 || r.status === 410) {
+            return { id, status: 'closed', reason: 'Lever listing closed (404)' };
+          }
+          if (r.status >= 200 && r.status < 300) {
+            return { id, status: 'open' };
+          }
+          return { id, status: 'unknown' };
+        }
+      }
+
+      // 3. Unstop public competition API check
+      if (host.includes('unstop.com')) {
+        const idMatch = parsed.pathname.match(/-(\d{5,})(?:\/|$)/);
+        if (idMatch?.[1]) {
+          const apiUrl = `https://unstop.com/api/public/competition/${idMatch[1]}`;
+          const r = await fetchPublicTextCapped(apiUrl, 'application/json', 500_000, 6000);
+          if (r.status === 404 || r.status === 410) {
+            return { id, status: 'closed', reason: 'Unstop opportunity removed' };
+          }
+          if (r.status >= 200 && r.status < 300) {
+            const payload = JSON.parse(r.text) as {
+              data?: {
+                competition?: {
+                  status?: string;
+                  end_date?: string;
+                  regnRequirements?: { end_regn_dt?: string; show_deadline?: boolean };
+                };
+              };
+            };
+            const comp = payload?.data?.competition;
+            const st = String(comp?.status || '').toLowerCase();
+            if (st === 'closed' || st === 'expired' || st === 'ended') {
+              return { id, status: 'closed', reason: `Unstop status: ${st}` };
+            }
+            const regEnd = String(comp?.regnRequirements?.end_regn_dt || '');
+            const evEnd = String(comp?.end_date || '');
+            if (regEnd && isEndDateStrictlyPast(regEnd) && (!evEnd || isEndDateStrictlyPast(evEnd))) {
+              return { id, status: 'closed', reason: 'Unstop registration closed' };
+            }
+            return { id, status: 'open' };
+          }
+          return { id, status: 'unknown' };
+        }
+      }
+
+      // 4. Generic public HTML check
+      const r = await fetchPublicTextCapped(url, 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8', 512_000, 6000);
+      if (r.status === 404 || r.status === 410) {
+        return { id, status: 'broken', reason: `HTTP ${r.status}` };
+      }
+      if (r.status === 403 || r.status === 429 || r.status === 999 || r.status < 200 || r.status >= 300) {
+        return { id, status: 'unknown' };
+      }
+      const plain = stripHtmlPlain(r.text).slice(0, 20000);
+      if (SERVER_CLOSED_LISTING_RE.test(plain)) {
+        const hit = plain.match(SERVER_CLOSED_LISTING_RE)?.[0] || 'closed';
+        return { id, status: 'closed', reason: `Page reports: "${hit.slice(0, 60)}"` };
+      }
+      return { id, status: 'open' };
+    } catch {
+      return { id, status: 'unknown' };
+    }
+  };
+
+  // Run checks with bounded concurrency (6 at a time)
+  const results: CheckResult[] = [];
+  const CONCURRENCY = 6;
+  for (let i = 0; i < items.length; i += CONCURRENCY) {
+    const chunk = items.slice(i, i + CONCURRENCY);
+    const chunkRes = await Promise.all(chunk.map(checkSingle));
+    results.push(...chunkRes);
+  }
+
+  res.json({ ok: true, results });
+});
 
 app.post('/api/gmail/sync-batch', async (req, res) => {
   const authHeader = req.headers.authorization || '';
@@ -1998,6 +2794,7 @@ app.post('/api/gmail/sync-batch', async (req, res) => {
         snippets: [],
         scannedCount: 0,
         filteredCount: 0,
+        ignoredCount: 0,
         geminiCallsUsed: 0,
         classifierMode: 'rules',
       });
@@ -2032,17 +2829,17 @@ app.post('/api/gmail/sync-batch', async (req, res) => {
             sender: getHeader(headers, 'From').slice(0, 120),
             subject: getHeader(headers, 'Subject').slice(0, 180) || '(No subject)',
             date: safeIsoDate(rawDate),
-            snippet: String(m.snippet || '').slice(0, 260),
+            snippet: String(m.snippet || '').slice(0, 320),
           };
         })
       );
       for (const item of batch) if (item) allMessages.push(item);
     }
 
-    // Plain-JS keyword filtering + skip job-alert digests BEFORE touching any LLM
+    // Strict plain-JS filtering: require high-precision phrases AND block digests, promos, opportunities, prep emails
     const matched = allMessages.filter((m) => {
       const hay = `${m.subject} ${m.snippet} ${m.sender}`.toLowerCase();
-      if (GMAIL_DIGEST_RE.test(hay)) return false;
+      if (GMAIL_DIGEST_RE.test(hay) || GMAIL_OPPORTUNITY_OR_NOISE_RE.test(hay)) return false;
       return GMAIL_KEYWORDS.some((kw) => hay.includes(kw));
     });
 
@@ -2052,6 +2849,7 @@ app.post('/api/gmail/sync-batch', async (req, res) => {
         snippets: [],
         scannedCount: allMessages.length,
         filteredCount: 0,
+        ignoredCount: 0,
         geminiCallsUsed: 0,
         classifierMode: 'rules',
       });
@@ -2066,10 +2864,11 @@ app.post('/api/gmail/sync-batch', async (req, res) => {
           sender: m.sender,
           subject: m.subject,
           date: m.date,
-          snippet: m.snippet.slice(0, 200),
+          snippet: m.snippet.slice(0, 240),
         })),
         scannedCount: allMessages.length,
         filteredCount: matched.length,
+        ignoredCount: 0,
         geminiCallsUsed: 0,
         classifierMode: 'rules',
       });
@@ -2086,13 +2885,17 @@ app.post('/api/gmail/sync-batch', async (req, res) => {
           from: m.sender,
           subject: m.subject,
           date: m.date,
-          snippet: m.snippet.slice(0, 200),
+          snippet: m.snippet.slice(0, 240),
         }));
 
         const prompt = [
-          'Classify each job/research application email snippet into one status:',
-          '"Applied", "Assessment", "Interview", "Offer", "Rejected", or "Ignore" (for digests, newsletters, promotions, unrelated).',
-          'Return ONLY JSON: {"results": [{"id": string, "status": string, "company": string, "role": string}]}.',
+          'Classify each email strictly. Default to "Ignore" unless the email is DIRECT personal correspondence about an application the user ALREADY submitted.',
+          'Rules:',
+          '- Return "Ignore" for: job alerts, newsletters, new job/internship opportunities, "apply now" emails, webinars, workshops, courses, mock interviews, interview prep/tips, recruiter cold outreach, hackathon/registration invites, bank/store offers, or anything unrelated.',
+          '- Return "Applied" ONLY if the email explicitly confirms the user submitted an application (e.g. "thank you for applying", "we received your application", "application confirmation"). Set applicationConfirmed=true only in that case.',
+          '- Return "Assessment", "Interview", "Offer", or "Rejected" ONLY for a direct status update/invitation regarding an actual hiring process the user is in. Set referencesApplication=true if it explicitly mentions their application/candidacy/previous round.',
+          '- Set company to the actual employer (never "Gmail", "LinkedIn", "Internshala", "Unstop", "Indeed", "Naukri", or "Unknown").',
+          'Return ONLY JSON: {"results": [{"id": string, "status": string, "company": string, "role": string, "applicationConfirmed": boolean, "referencesApplication": boolean}]}.',
           JSON.stringify(batchInput),
         ].join('\n');
 
@@ -2119,8 +2922,10 @@ app.post('/api/gmail/sync-batch', async (req, res) => {
                       },
                       company: { type: 'string' },
                       role: { type: 'string' },
+                      applicationConfirmed: { type: 'boolean' },
+                      referencesApplication: { type: 'boolean' },
                     },
-                    required: ['id', 'status', 'company', 'role'],
+                    required: ['id', 'status', 'company', 'role', 'applicationConfirmed', 'referencesApplication'],
                   },
                 },
               },
@@ -2130,7 +2935,14 @@ app.post('/api/gmail/sync-batch', async (req, res) => {
         } as unknown as Parameters<typeof ai.interactions.create>[0])) as unknown as InteractionResult;
 
         const parsed = extractJsonBlock<{
-          results?: Array<{ id: string; status: string; company: string; role: string }>;
+          results?: Array<{
+            id: string;
+            status: string;
+            company: string;
+            role: string;
+            applicationConfirmed?: boolean;
+            referencesApplication?: boolean;
+          }>;
         }>(interaction.output_text ?? '', { results: [] });
 
         const byId = new Map((parsed.results ?? []).map((r) => [r.id, r]));
@@ -2138,14 +2950,21 @@ app.post('/api/gmail/sync-batch', async (req, res) => {
           .map((m) => {
             const cls = byId.get(m.id);
             if (!cls || cls.status === 'Ignore') return null;
+            const signals = detectApplicationSignals(m.subject, m.snippet);
+            if (signals.isNoise) return null;
+            const confirmed = Boolean(cls.applicationConfirmed && signals.applicationConfirmed);
+            // Hard guard: never emit "Applied" unless the email text itself proves application was submitted
+            if (cls.status === 'Applied' && !confirmed) return null;
             return {
               id: m.id,
               sender: m.sender,
               subject: m.subject,
               date: m.date,
               status: cls.status as 'Applied' | 'Assessment' | 'Interview' | 'Offer' | 'Rejected',
-              company: String(cls.company || '').trim().slice(0, 120),
+              company: cleanInferredCompany(String(cls.company || '')).slice(0, 120),
               role: String(cls.role || '').trim().slice(0, 140),
+              applicationConfirmed: confirmed,
+              referencesApplication: Boolean(cls.referencesApplication || signals.referencesApplication),
             };
           })
           .filter(Boolean);
@@ -2154,6 +2973,7 @@ app.post('/api/gmail/sync-batch', async (req, res) => {
           events,
           scannedCount: allMessages.length,
           filteredCount: matched.length,
+          ignoredCount: Math.max(0, candidates.length - events.length),
           geminiCallsUsed: 1,
           classifierMode: 'gemini',
         });
@@ -2169,6 +2989,7 @@ app.post('/api/gmail/sync-batch', async (req, res) => {
       events: fallbackEvents,
       scannedCount: allMessages.length,
       filteredCount: matched.length,
+      ignoredCount: Math.max(0, candidates.length - fallbackEvents.length),
       geminiCallsUsed: 0,
       classifierMode: 'rules',
       warning: hasGeminiKey

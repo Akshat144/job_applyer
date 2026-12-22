@@ -7,6 +7,7 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  ChevronRight,
   Compass,
   Copy,
   ExternalLink,
@@ -17,9 +18,11 @@ import {
   Search,
   Sparkles,
   Trash2,
+  Trophy,
   X,
 } from 'lucide-react';
 import {
+  HackathonStage,
   KeywordRules,
   NeedsActionRow,
   PlatformLink,
@@ -36,6 +39,7 @@ import {
 } from '../types';
 import { buildStudentAutofillPacket } from '../lib/autofillExtension';
 import { DarkDropdown, DropdownOption } from './DarkDropdown';
+import { HackathonDrawer } from './HackathonDrawer';
 import { KpiStrip } from './KpiStrip';
 import { PAGE_SIZE, PaginationBar } from './PaginationBar';
 
@@ -49,7 +53,10 @@ interface NeedsActionTabProps {
   isScanning: boolean;
   hasFeedUrl: boolean;
   onScanNow: () => Promise<void>;
-  onMarkApplied: (row: NeedsActionRow) => void;
+  onMarkApplied: (
+    row: NeedsActionRow,
+    extra?: { hackathonStages?: HackathonStage[]; hackathonFetchedAt?: string }
+  ) => void;
   onDeleteRow: (id: string) => void;
   onUpdateRowNote: (id: string, note: string) => void;
   onDraftNote: (
@@ -118,6 +125,10 @@ export function NeedsActionTab({
   const [trackFilter, setTrackFilter] = useState<'All' | TrackType>('All');
   const [includeOnly, setIncludeOnly] = useState(false);
   const [filterText, setFilterText] = useState('');
+  const [activeHackathonRow, setActiveHackathonRow] = useState<NeedsActionRow | null>(null);
+  const [hackathonCache, setHackathonCache] = useState<
+    Record<string, { hackathonStages: HackathonStage[]; hackathonFetchedAt?: string }>
+  >({});
   const [sortKey, setSortKey] = useState<SortKey>('default');
   const [sortDir, setSortDir] = useState<SortDir>('desc');
   const [currentPage, setCurrentPage] = useState(1);
@@ -618,9 +629,20 @@ export function NeedsActionTab({
               const openText = getShortOpenLabel(links.primaryLabel, links.isDirectCareerOnly);
               const isMenuOpen = openMenuId === row.id;
               const dateLabel = formatDateDMY(row.deadlineOrPosted);
+              const isHackathon = row.normalizedTrack === 'Hackathon';
+              const cachedHack = hackathonCache[row.id];
 
               return (
-                <article key={row.id} className="p-3.5 space-y-2.5">
+                <article
+                  key={row.id}
+                  onClick={(e) => {
+                    if (!isHackathon) return;
+                    const target = e.target as HTMLElement;
+                    if (target.closest('a,button,[data-action-menu="true"]')) return;
+                    setActiveHackathonRow(row);
+                  }}
+                  className={`p-3.5 space-y-2.5 ${isHackathon ? 'cursor-pointer hover:bg-[#F5F3FF]/35 transition-colors' : ''}`}
+                >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="font-semibold text-[#0F172A] text-[13.5px] leading-snug truncate">
@@ -639,9 +661,24 @@ export function NeedsActionTab({
                   </div>
 
                   <div className="space-y-1">
-                    <h3 className="font-medium text-[#1E293B] text-[13.5px] leading-snug line-clamp-2">
+                    <h3 className={`font-medium text-[13.5px] leading-snug line-clamp-2 ${isHackathon ? 'text-[#4C1D95]' : 'text-[#1E293B]'}`}>
                       {row.role}
                     </h3>
+                    {isHackathon && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveHackathonRow(row)}
+                        className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[#6D28D9] hover:text-[#4C1D95] cursor-pointer"
+                      >
+                        <Trophy className="w-3 h-3 shrink-0" />
+                        <span>
+                          {cachedHack?.hackathonStages?.length
+                            ? `${cachedHack.hackathonStages.length} rounds loaded`
+                            : 'View rounds & dates'}
+                        </span>
+                        <ChevronRight className="w-3 h-3 shrink-0" />
+                      </button>
+                    )}
                     {subMeta && (
                       <p className="text-[11.5px] text-[#64748B] line-clamp-1">{subMeta}</p>
                     )}
@@ -692,11 +729,11 @@ export function NeedsActionTab({
 
                     <button
                       type="button"
-                      onClick={() => onMarkApplied(row)}
+                      onClick={() => onMarkApplied(row, isHackathon ? cachedHack : undefined)}
                       className="h-9 inline-flex items-center justify-center gap-1 px-2.5 text-[12px] font-semibold text-white bg-[#059669] rounded-lg shadow-[0_1px_2px_rgba(5,150,105,0.22)] active:scale-[0.98] transition-colors cursor-pointer"
                     >
                       <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                      <span>Applied</span>
+                      <span>{isHackathon ? 'Registered' : 'Applied'}</span>
                     </button>
 
                     <button
@@ -753,6 +790,20 @@ export function NeedsActionTab({
                             )}
                             <span>{isCopied ? 'Copied Packet' : 'Copy Packet'}</span>
                           </button>
+                          {isHackathon && (
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                setOpenMenuId(null);
+                                setActiveHackathonRow(row);
+                              }}
+                              className="px-3.5 py-2.5 text-left text-[12.5px] font-medium text-[#6D28D9] hover:bg-[#F5F3FF] flex items-center gap-2 cursor-pointer"
+                            >
+                              <Trophy className="w-3.5 h-3.5" />
+                              <span>Rounds &amp; dates</span>
+                            </button>
+                          )}
                           <button
                             type="button"
                             role="menuitem"
@@ -891,11 +942,21 @@ export function NeedsActionTab({
                   const subMeta = getCleanSubMeta(row.reason || '', row.loc.fullLabel, row.loc.label);
                   const openText = getShortOpenLabel(links.primaryLabel, links.isDirectCareerOnly);
                   const isMenuOpen = openMenuId === row.id;
+                  const isHackathon = row.normalizedTrack === 'Hackathon';
+                  const cachedHack = hackathonCache[row.id];
 
                   return (
                     <tr
                       key={row.id}
-                      className="group hover:bg-[#F8FAFC] transition-colors duration-100 align-middle"
+                      onClick={(e) => {
+                        if (!isHackathon) return;
+                        const target = e.target as HTMLElement;
+                        if (target.closest('a,button,[data-action-menu="true"]')) return;
+                        setActiveHackathonRow(row);
+                      }}
+                      className={`group transition-colors duration-100 align-middle ${
+                        isHackathon ? 'hover:bg-[#F5F3FF]/55 cursor-pointer' : 'hover:bg-[#F8FAFC]'
+                      }`}
                     >
                       {/* Company + Source stacked cleanly */}
                       <td className="py-3 px-4 align-middle">
@@ -916,11 +977,23 @@ export function NeedsActionTab({
                       <td className="py-3 px-4 align-middle">
                         <div className="min-w-0">
                           <div
-                            className="font-medium text-[#1E293B] text-[13px] leading-snug line-clamp-2"
+                            className={`font-medium text-[13px] leading-snug line-clamp-2 ${
+                              isHackathon ? 'text-[#4C1D95] group-hover:underline' : 'text-[#1E293B]'
+                            }`}
                             title={row.summary || row.role}
                           >
                             {row.role}
                           </div>
+                          {isHackathon && (
+                            <div className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-medium text-[#6D28D9]">
+                              <Trophy className="w-3 h-3 shrink-0" />
+                              <span>
+                                {cachedHack?.hackathonStages?.length
+                                  ? `${cachedHack.hackathonStages.length} rounds loaded`
+                                  : 'Click to view rounds & dates'}
+                              </span>
+                            </div>
+                          )}
                           {subMeta && (
                             <div className="mt-0.5 text-[11.5px] text-[#64748B] truncate" title={subMeta}>
                               {subMeta}
@@ -1004,11 +1077,11 @@ export function NeedsActionTab({
 
                           <button
                             type="button"
-                            onClick={() => onMarkApplied(row)}
+                            onClick={() => onMarkApplied(row, isHackathon ? cachedHack : undefined)}
                             className="h-7 w-full inline-flex items-center justify-center gap-1 px-2 text-[11.5px] font-semibold text-white bg-[#059669] rounded-md shadow-[0_1px_2px_rgba(5,150,105,0.22)] hover:bg-[#047857] active:scale-[0.98] transition-colors cursor-pointer"
                           >
                             <CheckCircle2 className="w-3 h-3 shrink-0" />
-                            <span>Applied</span>
+                            <span>{isHackathon ? 'Registered' : 'Applied'}</span>
                           </button>
 
                           <button
@@ -1074,6 +1147,20 @@ export function NeedsActionTab({
                                   )}
                                   <span>{isCopied ? 'Copied Packet' : 'Copy Packet'}</span>
                                 </button>
+                                {isHackathon && (
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => {
+                                      setOpenMenuId(null);
+                                      setActiveHackathonRow(row);
+                                    }}
+                                    className="px-3 py-2 text-left text-[12px] font-medium text-[#6D28D9] hover:bg-[#F5F3FF] flex items-center gap-2 cursor-pointer transition-colors"
+                                  >
+                                    <Trophy className="w-3.5 h-3.5" />
+                                    <span>Rounds &amp; dates</span>
+                                  </button>
+                                )}
                                 <button
                                   type="button"
                                   role="menuitem"
@@ -1222,6 +1309,38 @@ export function NeedsActionTab({
           </div>
         )}
       </AnimatePresence>
+
+      <HackathonDrawer
+        open={Boolean(activeHackathonRow)}
+        mode="preview"
+        item={
+          activeHackathonRow
+            ? {
+                id: activeHackathonRow.id,
+                title: activeHackathonRow.role,
+                company: cleanCompanyName(activeHackathonRow.company),
+                source: activeHackathonRow.source,
+                url: resolveRowLinks(activeHackathonRow).primaryUrl,
+                stages:
+                  hackathonCache[activeHackathonRow.id]?.hackathonStages ||
+                  activeHackathonRow.hackathonStages ||
+                  [],
+                fetchedAt:
+                  hackathonCache[activeHackathonRow.id]?.hackathonFetchedAt ||
+                  activeHackathonRow.hackathonFetchedAt,
+              }
+            : null
+        }
+        onClose={() => setActiveHackathonRow(null)}
+        onCachePreview={(patch) => {
+          if (!activeHackathonRow) return;
+          setHackathonCache((prev) => ({ ...prev, [activeHackathonRow.id]: patch }));
+        }}
+        onRegisterFromPreview={(patch) => {
+          if (!activeHackathonRow) return;
+          onMarkApplied(activeHackathonRow, patch);
+        }}
+      />
     </div>
   );
 }
