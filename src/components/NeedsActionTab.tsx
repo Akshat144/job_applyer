@@ -38,7 +38,7 @@ import {
   resolveRowLinks,
 } from '../types';
 import { buildStudentAutofillPacket } from '../lib/autofillExtension';
-import { CompanyValueInfo, getCompanyValueInfo, getValueBadgeClass } from '../lib/companyValue';
+import { CompanyValueInfo, getCompanyValueInfo } from '../lib/companyValue';
 import { DarkDropdown, DropdownOption } from './DarkDropdown';
 import { HackathonDrawer } from './HackathonDrawer';
 import { KpiStrip } from './KpiStrip';
@@ -60,6 +60,7 @@ interface NeedsActionTabProps {
   ) => void;
   onDeleteRow: (id: string) => void;
   onUpdateRowNote: (id: string, note: string) => void;
+  onUpdateDeadlines?: (updates: Record<string, string>) => void;
   onDraftNote: (
     row: NeedsActionRow,
     question: string
@@ -105,6 +106,7 @@ export function NeedsActionTab({
   onMarkApplied,
   onDeleteRow,
   onUpdateRowNote,
+  onUpdateDeadlines,
   onDraftNote,
   onNotify,
 }: NeedsActionTabProps) {
@@ -123,6 +125,12 @@ export function NeedsActionTab({
   const [menuOpenUp, setMenuOpenUp] = useState(false);
   const menuContainerRef = useRef<HTMLDivElement | null>(null);
   const tableWrapperRef = useRef<HTMLDivElement | null>(null);
+  const checkedDeadlineIdsRef = useRef<Set<string>>(new Set());
+  const [checkedNoDateIds, setCheckedNoDateIds] = useState<Set<string>>(new Set());
+  const onUpdateDeadlinesRef = useRef(onUpdateDeadlines);
+  useEffect(() => {
+    onUpdateDeadlinesRef.current = onUpdateDeadlines;
+  }, [onUpdateDeadlines]);
 
   // Optional Tailor Note / Short Answer drawer
   const [drawerRow, setDrawerRow] = useState<NeedsActionRow | null>(null);
@@ -340,6 +348,68 @@ export function NeedsActionTab({
       setCurrentPage(totalPages);
     }
   }, [currentPage, totalPages]);
+
+  // Background enrich missing Last Dates for the currently visible page (gentle, deduped, read-only)
+  useEffect(() => {
+    const candidates = paginatedRows
+      .filter((r) => !r.lastDate.date && !checkedDeadlineIdsRef.current.has(r.id))
+      .map((r) => ({ id: r.id, url: resolveRowLinks(r).primaryUrl, source: r.source }))
+      .filter(
+        (c) =>
+          c.url &&
+          /^https?:\/\//i.test(c.url) &&
+          !c.url.includes('news.google.com') &&
+          !c.url.includes('mail.google.com') &&
+          !c.url.includes('google.com/search')
+      )
+      .slice(0, 20);
+
+    if (candidates.length === 0) return;
+
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      for (const c of candidates) checkedDeadlineIdsRef.current.add(c.id);
+      void (async () => {
+        try {
+          const resp = await fetch('/api/opportunities/check-status', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ items: candidates }),
+          });
+          if (!resp.ok || cancelled) return;
+          const data = (await resp.json()) as {
+            results?: Array<{ id: string; status: 'open' | 'closed' | 'broken' | 'unknown'; lastDate?: string }>;
+          };
+          const found: Record<string, string> = {};
+          const noDateOpen: string[] = [];
+          for (const item of data.results || []) {
+            if (item.lastDate && item.status !== 'closed') {
+              found[item.id] = item.lastDate;
+            } else if (item.status === 'open') {
+              noDateOpen.push(item.id);
+            }
+          }
+          if (!cancelled && Object.keys(found).length > 0) {
+            onUpdateDeadlinesRef.current?.(found);
+          }
+          if (!cancelled && noDateOpen.length > 0) {
+            setCheckedNoDateIds((prev) => {
+              const next = new Set(prev);
+              for (const id of noDateOpen) next.add(id);
+              return next;
+            });
+          }
+        } catch {
+          // Silent background enrichment failure
+        }
+      })();
+    }, 350);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [paginatedRows]);
 
   const handlePageChange = (page: number) => {
     const clamped = Math.min(Math.max(1, page), totalPages);
@@ -657,18 +727,8 @@ export function NeedsActionTab({
                       <div className="font-semibold text-[#0F172A] text-[13.5px] leading-snug truncate">
                         {row.displayCompany}
                       </div>
-                      <div className="mt-0.5 flex items-center gap-1.5 min-w-0">
-                        <span className="text-[11.5px] font-medium text-[#64748B] truncate">
-                          {row.source}
-                        </span>
-                        {row.valueInfo.badge && (
-                          <span
-                            title={row.valueInfo.tooltip}
-                            className={`inline-flex items-center px-1.5 py-0.25 rounded border font-mono text-[10px] font-semibold tabular-nums shrink-0 ${getValueBadgeClass(row.valueInfo.tier)}`}
-                          >
-                            {row.valueInfo.badge}
-                          </span>
-                        )}
+                      <div className="text-[11.5px] font-medium text-[#64748B] truncate">
+                        {row.source}
                       </div>
                     </div>
                     <span
@@ -995,18 +1055,8 @@ export function NeedsActionTab({
                           >
                             {row.displayCompany}
                           </div>
-                          <div className="mt-0.5 flex items-center gap-1.5 min-w-0">
-                            <span className="text-[11.5px] font-medium text-[#64748B] truncate">
-                              {row.source}
-                            </span>
-                            {row.valueInfo.badge && (
-                              <span
-                                title={row.valueInfo.tooltip}
-                                className={`inline-flex items-center px-1.5 py-0.25 rounded border font-mono text-[10px] font-semibold tabular-nums shrink-0 ${getValueBadgeClass(row.valueInfo.tier)}`}
-                              >
-                                {row.valueInfo.badge}
-                              </span>
-                            )}
+                          <div className="mt-0.5 text-[11.5px] font-medium text-[#64748B] truncate">
+                            {row.source}
                           </div>
                         </div>
                       </td>
@@ -1088,6 +1138,13 @@ export function NeedsActionTab({
                             title={`Last date: ${row.lastDate.label}`}
                           >
                             {row.lastDate.label}
+                          </span>
+                        ) : checkedNoDateIds.has(row.id) ? (
+                          <span
+                            className="text-[#94A3B8] font-sans text-[11.5px]"
+                            title="Live page checked — no fixed closing date published (rolling applications)"
+                          >
+                            Rolling
                           </span>
                         ) : (
                           <span className="text-[#CBD5E1]" title="No closing date listed by source">—</span>

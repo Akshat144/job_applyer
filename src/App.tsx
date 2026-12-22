@@ -906,6 +906,23 @@ function CommandCenter() {
     persistNeeds(needsRows.map((r) => (r.id === id ? { ...r, tailoredNote: note } : r)));
   };
 
+  const handleUpdateNeedsDeadlines = (updates: Record<string, string>) => {
+    const keys = Object.keys(updates);
+    if (keys.length === 0) return;
+    let changed = false;
+    const next = needsRowsRef.current.map((r) => {
+      const iso = updates[r.id];
+      if (!iso) return r;
+      const nextVal = `Last date ${iso}`;
+      if (r.deadlineOrPosted === nextVal) return r;
+      changed = true;
+      return { ...r, deadlineOrPosted: nextVal };
+    });
+    if (changed) {
+      persistNeeds(next);
+    }
+  };
+
   // One-time Gmail connect + automatic scan (runs inside main Scan once connected)
   const handleScanGmail = async (opts?: {
     silent?: boolean;
@@ -1810,15 +1827,17 @@ function CommandCenter() {
           });
           if (checkResp.ok) {
             const checkData = (await checkResp.json()) as {
-              results?: Array<{ id: string; status: 'open' | 'closed' | 'broken' | 'unknown'; reason?: string }>;
+              results?: Array<{ id: string; status: 'open' | 'closed' | 'broken' | 'unknown'; reason?: string; lastDate?: string }>;
             };
             const closedIds = new Set<string>();
             const brokenIds = new Set<string>();
+            const deadlineById = new Map<string, string>();
             for (const item of checkData.results || []) {
               if (item.status === 'closed') closedIds.add(item.id);
               else if (item.status === 'broken') brokenIds.add(item.id);
+              else if (item.lastDate) deadlineById.set(item.id, item.lastDate);
             }
-            if (closedIds.size > 0 || brokenIds.size > 0) {
+            if (closedIds.size > 0 || brokenIds.size > 0 || deadlineById.size > 0) {
               const kept: NeedsActionRow[] = [];
               for (const r of localOpenQueue) {
                 if (closedIds.has(r.id)) {
@@ -1828,7 +1847,12 @@ function CommandCenter() {
                   queueBrokenRemoved++;
                   closedRemovedRows.push(r);
                 } else {
-                  kept.push(r);
+                  const foundDl = deadlineById.get(r.id);
+                  if (foundDl && r.deadlineOrPosted !== `Last date ${foundDl}`) {
+                    kept.push({ ...r, deadlineOrPosted: `Last date ${foundDl}` });
+                  } else {
+                    kept.push(r);
+                  }
                 }
               }
               finalQueue = kept;
@@ -2126,6 +2150,7 @@ function CommandCenter() {
                   onMarkApplied={handleMarkApplied}
                   onDeleteRow={handleDeleteNeeds}
                   onUpdateRowNote={handleUpdateNeedsNote}
+                  onUpdateDeadlines={handleUpdateNeedsDeadlines}
                   onDraftNote={handleDraftNote}
                   onNotify={notify}
                 />

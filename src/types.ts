@@ -687,7 +687,8 @@ export function getNeedsRowLastDate(row: NeedsActionRow, now = new Date()): Last
     return { label: '—', date: null, urgency: 'none' };
   }
 
-  const label = formatDateDMY(date.toISOString().slice(0, 10));
+  const localIso = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  const label = formatDateDMY(localIso);
   const diffHours = (date.getTime() - now.getTime()) / (1000 * 60 * 60);
   if (isDateStrictlyPast(date, now)) {
     return { label, date, urgency: 'passed' };

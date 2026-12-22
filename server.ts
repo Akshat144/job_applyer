@@ -1468,6 +1468,40 @@ app.post('/api/scan/live', async (req, res) => {
         ishKept++;
       }
     }
+    // Enrich Internshala cards missing an explicit closing date from their detail page JSON-LD validThrough
+    const ishNeedDeadline = collected.filter((j) => j.source === 'Internshala' && !j.deadlineOrPosted && j.url);
+    if (ishNeedDeadline.length > 0) {
+      const ishDroppedIds = new Set<string>();
+      const ishConc = 8;
+      let ishIdx = 0;
+      const ishWorkers = Array.from({ length: Math.min(ishConc, ishNeedDeadline.length) }, async () => {
+        while (ishIdx < ishNeedDeadline.length) {
+          const cur = ishNeedDeadline[ishIdx++];
+          try {
+            const dr = await fetchPublicTextCapped(cur.url, 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8', 260_000, 5000);
+            if (dr.status < 200 || dr.status >= 300) continue;
+            const dl = extractDeadlineFromHtml(dr.text);
+            if (dl) {
+              if (isEndDateStrictlyPast(dl)) {
+                ishDroppedIds.add(cur.id);
+                closedCount++;
+              } else {
+                cur.deadlineOrPosted = `Last date ${dl}`;
+              }
+            }
+          } catch {
+            // Keep card without deadline if detail page fetch times out
+          }
+        }
+      });
+      await Promise.all(ishWorkers);
+      if (ishDroppedIds.size > 0) {
+        const filtered = collected.filter((j) => !ishDroppedIds.has(j.id));
+        collected.length = 0;
+        collected.push(...filtered);
+        ishKept = Math.max(0, ishKept - ishDroppedIds.size);
+      }
+    }
     platforms.push({ platform: 'Internshala', scanned: ishScanned, autoSubmitted: 0, needsAction: ishKept, skipped: ishSkipped, notes: 'Live HTML scrape (3 categories)' });
 
     // STAGE 5: Open-web Google News RSS (5 queries)
@@ -2572,45 +2606,82 @@ function isListingTextClosed(text: string): boolean {
 }
 
 const SERVER_INLINE_LAST_DATE_RE =
-  /\b(?:last\s+date(?:\s+to\s+apply)?|apply\s+by|deadline|closes?|closing(?:\s+date)?|due(?:\s+date)?|ends?\s+on|submissions?\s+(?:due|close))\s*[:\-–—]?\s*([A-Za-z0-9,/\-\s]{4,36})/i;
+  /\b(?:last\s+date(?:\s+to\s+apply)?|apply\s+by|deadline|closes?|closing(?:\s+date)?|due(?:\s+date)?|ends?\s+on|submissions?\s+(?:due|close))\s*[:\-–—]?\s*([A-Za-z0-9,'’/\-\s]{4,36})/i;
 
-function extractServerLastDate(text: string): string {
-  const m = String(text || '').match(SERVER_INLINE_LAST_DATE_RE);
-  if (!m?.[1]) return '';
-  const seg = m[1];
-  const iso = seg.match(/\b(20\d{2}-\d{2}-\d{2})\b/);
-  if (iso?.[1]) return iso[1];
-  const dmy = seg.match(/\b(\d{1,2})\s+(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?:[,\s]+(20\d{2}))?\b/i);
+function normalizePlausibleIsoDate(year: number, monthIdx: number, day: number): string {
+  if (!Number.isFinite(year) || !Number.isFinite(monthIdx) || !Number.isFinite(day)) return '';
+  if (year < 2024 || year > 2035 || monthIdx < 0 || monthIdx > 11 || day < 1 || day > 31) return '';
+  const check = new Date(year, monthIdx, day);
+  if (check.getFullYear() !== year || check.getMonth() !== monthIdx || check.getDate() !== day) return '';
+  return `${year}-${String(monthIdx + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+function parseFlexibleDateToIso(raw: string): string {
+  const seg = String(raw || '').trim();
+  if (!seg) return '';
+  const iso = seg.match(/\b(20\d{2})-(\d{2})-(\d{2})\b/);
+  if (iso) return normalizePlausibleIsoDate(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
+
+  const slash = seg.match(/\b(\d{1,2})\/(\d{1,2})\/(20\d{2})\b/);
+  if (slash) {
+    const a = Number(slash[1]);
+    const b = Number(slash[2]);
+    const y = Number(slash[3]);
+    // Assume DD/MM/YYYY when a > 12, else DD/MM default
+    return a > 12
+      ? normalizePlausibleIsoDate(y, b - 1, a)
+      : normalizePlausibleIsoDate(y, b - 1, a);
+  }
+
+  const dmy = seg.match(/\b(\d{1,2})\s+(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?:\s*['’]\s*(\d{2})|[,\s]+(20\d{2}))?\b/i);
   if (dmy) {
     const day = Number(dmy[1]);
     const month = SERVER_MONTH_IDX[dmy[2].toLowerCase()];
     const now = new Date();
-    let year = dmy[3] ? Number(dmy[3]) : now.getFullYear();
-    if (!dmy[3]) {
+    let year = dmy[4] ? Number(dmy[4]) : dmy[3] ? 2000 + Number(dmy[3]) : now.getFullYear();
+    if (!dmy[3] && !dmy[4]) {
       const approx = (new Date(year, month, day).getTime() - now.getTime()) / (1000 * 60 * 60 * 24);
       if (approx < -180) year += 1;
       else if (approx > 240) year -= 1;
     }
-    const mm = String(month + 1).padStart(2, '0');
-    const dd = String(day).padStart(2, '0');
-    return `${year}-${mm}-${dd}`;
+    return normalizePlausibleIsoDate(year, month, day);
   }
-  const mdy = seg.match(/\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+(\d{1,2})(?:[,\s]+(20\d{2}))?\b/i);
+
+  const mdy = seg.match(/\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+(\d{1,2})(?:\s*['’]\s*(\d{2})|[,\s]+(20\d{2}))?\b/i);
   if (mdy) {
     const month = SERVER_MONTH_IDX[mdy[1].toLowerCase()];
     const day = Number(mdy[2]);
     const now = new Date();
-    let year = mdy[3] ? Number(mdy[3]) : now.getFullYear();
-    if (!mdy[3]) {
+    let year = mdy[4] ? Number(mdy[4]) : mdy[3] ? 2000 + Number(mdy[3]) : now.getFullYear();
+    if (!mdy[3] && !mdy[4]) {
       const approx = (new Date(year, month, day).getTime() - now.getTime()) / (1000 * 60 * 60 * 24);
       if (approx < -180) year += 1;
       else if (approx > 240) year -= 1;
     }
-    const mm = String(month + 1).padStart(2, '0');
-    const dd = String(day).padStart(2, '0');
-    return `${year}-${mm}-${dd}`;
+    return normalizePlausibleIsoDate(year, month, day);
   }
+
   return '';
+}
+
+function extractServerLastDate(text: string): string {
+  const m = String(text || '').match(SERVER_INLINE_LAST_DATE_RE);
+  if (!m?.[1]) return '';
+  return parseFlexibleDateToIso(m[1]);
+}
+
+function extractDeadlineFromHtml(html: string): string {
+  const raw = String(html || '');
+  if (!raw) return '';
+  // 1. Standard Schema.org JobPosting validThrough (used by Internshala, LinkedIn, Indeed, Workday, etc.)
+  const vtMatch = raw.match(/"validThrough"\s*:\s*"([^"]{6,40})"/i);
+  if (vtMatch?.[1]) {
+    const iso = parseFlexibleDateToIso(vtMatch[1]);
+    if (iso) return iso;
+  }
+  // 2. Visible text fallback (scripts/styles stripped to avoid JS identifiers like deadlineMs)
+  const plain = stripHtmlPlain(raw).slice(0, 30000);
+  return extractServerLastDate(plain);
 }
 
 function isFeedDateOlderThanDays(raw: string, maxDays: number): boolean {
@@ -2669,7 +2740,7 @@ app.post('/api/opportunities/check-status', async (req, res) => {
     return;
   }
 
-  type CheckResult = { id: string; status: 'open' | 'closed' | 'broken' | 'unknown'; reason?: string };
+  type CheckResult = { id: string; status: 'open' | 'closed' | 'broken' | 'unknown'; reason?: string; lastDate?: string };
 
   const checkSingle = async (item: { id?: unknown; url?: unknown; source?: unknown }): Promise<CheckResult> => {
     const id = String(item.id || '').trim().slice(0, 160);
@@ -2754,16 +2825,17 @@ app.post('/api/opportunities/check-status', async (req, res) => {
             }
             const regEnd = String(comp?.regnRequirements?.end_regn_dt || '');
             const evEnd = String(comp?.end_date || '');
+            const bestIso = parseFlexibleDateToIso(regEnd) || parseFlexibleDateToIso(evEnd);
             if (regEnd && isEndDateStrictlyPast(regEnd) && (!evEnd || isEndDateStrictlyPast(evEnd))) {
-              return { id, status: 'closed', reason: 'Unstop registration closed' };
+              return { id, status: 'closed', reason: 'Unstop registration closed', ...(bestIso ? { lastDate: bestIso } : {}) };
             }
-            return { id, status: 'open' };
+            return { id, status: 'open', ...(bestIso ? { lastDate: bestIso } : {}) };
           }
           return { id, status: 'unknown' };
         }
       }
 
-      // 4. Generic public HTML check
+      // 4. Generic public HTML check (+ real closing date extraction)
       const r = await fetchPublicTextCapped(url, 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8', 512_000, 6000);
       if (r.status === 404 || r.status === 410) {
         return { id, status: 'broken', reason: `HTTP ${r.status}` };
@@ -2771,12 +2843,16 @@ app.post('/api/opportunities/check-status', async (req, res) => {
       if (r.status === 403 || r.status === 429 || r.status === 999 || r.status < 200 || r.status >= 300) {
         return { id, status: 'unknown' };
       }
+      const lastDate = extractDeadlineFromHtml(r.text);
       const plain = stripHtmlPlain(r.text).slice(0, 20000);
       if (SERVER_CLOSED_LISTING_RE.test(plain)) {
         const hit = plain.match(SERVER_CLOSED_LISTING_RE)?.[0] || 'closed';
-        return { id, status: 'closed', reason: `Page reports: "${hit.slice(0, 60)}"` };
+        return { id, status: 'closed', reason: `Page reports: "${hit.slice(0, 60)}"`, ...(lastDate ? { lastDate } : {}) };
       }
-      return { id, status: 'open' };
+      if (lastDate && isEndDateStrictlyPast(lastDate)) {
+        return { id, status: 'closed', reason: `Last date passed (${lastDate})`, lastDate };
+      }
+      return { id, status: 'open', ...(lastDate ? { lastDate } : {}) };
     } catch {
       return { id, status: 'unknown' };
     }
