@@ -1,8 +1,12 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
   Check,
   CheckCircle2,
+  ChevronDown,
   Compass,
   Copy,
   ExternalLink,
@@ -23,6 +27,7 @@ import {
   TRACK_BADGE_STYLES,
   TRACK_TYPES,
   TrackType,
+  cleanCompanyName,
   extractLocation,
   formatDateDMY,
   matchesKeywordList,
@@ -53,7 +58,46 @@ interface NeedsActionTabProps {
   onNotify?: (message: string, tone?: 'success' | 'warning' | 'error' | 'neutral') => void;
 }
 
+type SortKey = 'default' | 'date' | 'company' | 'role' | 'location' | 'track' | 'source';
+type SortDir = 'asc' | 'desc';
+
 const EASE = [0.22, 1, 0.36, 1] as const;
+
+function parseSortableDate(raw?: string): number {
+  const s = String(raw || '').trim();
+  if (!s) return 0;
+  const iso = s.match(/(\d{4})-(\d{2})-(\d{2})/);
+  if (iso) {
+    return new Date(`${iso[1]}-${iso[2]}-${iso[3]}T00:00:00`).getTime() || 0;
+  }
+  const dmy = s.match(/(\d{2})\/(\d{2})\/(\d{4})/);
+  if (dmy) {
+    return new Date(`${dmy[3]}-${dmy[2]}-${dmy[1]}T00:00:00`).getTime() || 0;
+  }
+  const ts = Date.parse(s.replace(/^(posted|window|due|deadline)\s+/i, ''));
+  return Number.isNaN(ts) ? 0 : ts;
+}
+
+function getShortOpenLabel(primaryLabel: string, isDirectCareerOnly: boolean): string {
+  if (isDirectCareerOnly) return 'Career site';
+  return primaryLabel.replace(/^Open on\s+/i, '').trim() || 'Open';
+}
+
+function getCleanSubMeta(reason: string, locFull: string, locLabel: string): string {
+  const r = String(reason || '').trim();
+  if (!r) return '';
+  const parts = r
+    .split('·')
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .filter((p) => {
+      const pl = p.toLowerCase();
+      if (locFull && pl === locFull.toLowerCase()) return false;
+      if (locLabel && pl === locLabel.toLowerCase()) return false;
+      return true;
+    });
+  return parts.join(' · ');
+}
 
 export function NeedsActionTab({
   rows,
@@ -73,7 +117,12 @@ export function NeedsActionTab({
   const [trackFilter, setTrackFilter] = useState<'All' | TrackType>('All');
   const [includeOnly, setIncludeOnly] = useState(false);
   const [filterText, setFilterText] = useState('');
+  const [sortKey, setSortKey] = useState<SortKey>('default');
+  const [sortDir, setSortDir] = useState<SortDir>('desc');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [menuOpenUp, setMenuOpenUp] = useState(false);
+  const menuContainerRef = useRef<HTMLDivElement | null>(null);
 
   // Optional Tailor Note / Short Answer drawer
   const [drawerRow, setDrawerRow] = useState<NeedsActionRow | null>(null);
@@ -84,8 +133,34 @@ export function NeedsActionTab({
   const [draftMeta, setDraftMeta] = useState<string | null>(null);
   const [copiedDraft, setCopiedDraft] = useState(false);
 
+  useEffect(() => {
+    if (!openMenuId) return;
+    const onDown = (e: MouseEvent) => {
+      if (menuContainerRef.current && !menuContainerRef.current.contains(e.target as Node)) {
+        setOpenMenuId(null);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenMenuId(null);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [openMenuId]);
+
   const { visibleAfterExclude, hiddenByExclude, includeMatchCount } = useMemo(() => {
-    const kept: Array<NeedsActionRow & { normalizedTrack: TrackType; matchesInclude: boolean }> = [];
+    const kept: Array<
+      NeedsActionRow & {
+        normalizedTrack: TrackType;
+        displayCompany: string;
+        matchesInclude: boolean;
+        loc: { label: string; fullLabel: string; isRemote: boolean };
+        dateTs: number;
+      }
+    > = [];
     let hidden = 0;
     let incMatches = 0;
 
@@ -96,10 +171,21 @@ export function NeedsActionTab({
         continue;
       }
       const normalizedTrack = normalizeTrack(r.track, r.role, r.summary || '');
+      const displayCompany = cleanCompanyName(r.company);
+      const loc = extractLocation(r);
       const matchesInclude =
-        keywordRules.include.length > 0 && matchesKeywordList(`${r.company} ${hay}`, keywordRules.include);
+        keywordRules.include.length > 0 &&
+        matchesKeywordList(`${displayCompany} ${hay}`, keywordRules.include);
       if (matchesInclude) incMatches++;
-      kept.push({ ...r, track: normalizedTrack, normalizedTrack, matchesInclude });
+      kept.push({
+        ...r,
+        track: normalizedTrack,
+        normalizedTrack,
+        displayCompany,
+        matchesInclude,
+        loc,
+        dateTs: parseSortableDate(r.deadlineOrPosted),
+      });
     }
     return { visibleAfterExclude: kept, hiddenByExclude: hidden, includeMatchCount: incMatches };
   }, [rows, keywordRules]);
@@ -126,28 +212,106 @@ export function NeedsActionTab({
     [trackCounts]
   );
 
+  const sortOptions: Array<DropdownOption<string>> = useMemo(
+    () => [
+      { value: 'default', label: 'Default Order' },
+      { value: 'date_desc', label: 'Newest First' },
+      { value: 'date_asc', label: 'Oldest / Soonest' },
+      { value: 'company_asc', label: 'Company (A–Z)' },
+      { value: 'role_asc', label: 'Role (A–Z)' },
+      { value: 'track_asc', label: 'Track (A–Z)' },
+      { value: 'source_asc', label: 'Source (A–Z)' },
+      { value: 'location_asc', label: 'Location (A–Z)' },
+    ],
+    []
+  );
+
+  const currentSortValue = sortKey === 'default' ? 'default' : `${sortKey}_${sortDir}`;
+
+  const handleSortDropdown = (val: string) => {
+    if (val === 'default') {
+      setSortKey('default');
+      setSortDir('desc');
+      return;
+    }
+    const [k, d] = val.split('_') as [SortKey, SortDir];
+    setSortKey(k);
+    setSortDir(d === 'asc' ? 'asc' : 'desc');
+  };
+
+  const toggleHeaderSort = (key: SortKey) => {
+    if (sortKey === key) {
+      setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortKey(key);
+      setSortDir(key === 'date' ? 'desc' : 'asc');
+    }
+  };
+
+  const renderSortIcon = (key: SortKey) => {
+    if (sortKey !== key) return <ArrowUpDown className="w-3 h-3 text-[#94A3B8]" />;
+    return sortDir === 'asc' ? (
+      <ArrowUp className="w-3 h-3 text-[#2563EB]" />
+    ) : (
+      <ArrowDown className="w-3 h-3 text-[#2563EB]" />
+    );
+  };
+
   const filteredRows = useMemo(() => {
     const q = filterText.trim().toLowerCase();
-    return visibleAfterExclude.filter((r) => {
+    const list = visibleAfterExclude.filter((r) => {
       if (trackFilter !== 'All' && r.normalizedTrack !== trackFilter) return false;
       if (includeOnly && keywordRules.include.length > 0 && !r.matchesInclude) return false;
       if (!q) return true;
-      const locText = extractLocation(r).label;
-      return `${r.source} ${r.company} ${r.role} ${r.normalizedTrack} ${locText} ${r.reason || ''} ${r.summary || ''}`
+      return `${r.source} ${r.displayCompany} ${r.role} ${r.normalizedTrack} ${r.loc.fullLabel} ${r.reason || ''} ${r.summary || ''}`
         .toLowerCase()
         .includes(q);
     });
-  }, [visibleAfterExclude, trackFilter, includeOnly, keywordRules.include.length, filterText]);
+
+    if (sortKey === 'default') return list;
+
+    const factor = sortDir === 'asc' ? 1 : -1;
+    return [...list].sort((a, b) => {
+      switch (sortKey) {
+        case 'date': {
+          if (!a.dateTs && !b.dateTs) return 0;
+          if (!a.dateTs) return 1;
+          if (!b.dateTs) return -1;
+          return (a.dateTs - b.dateTs) * factor;
+        }
+        case 'company':
+          return a.displayCompany.localeCompare(b.displayCompany) * factor;
+        case 'role':
+          return a.role.localeCompare(b.role) * factor;
+        case 'location': {
+          const al = a.loc.label || '';
+          const bl = b.loc.label || '';
+          if (!al && !bl) return 0;
+          if (!al) return 1;
+          if (!bl) return -1;
+          return al.localeCompare(bl) * factor;
+        }
+        case 'track':
+          return a.normalizedTrack.localeCompare(b.normalizedTrack) * factor;
+        case 'source':
+          return a.source.localeCompare(b.source) * factor;
+        default:
+          return 0;
+      }
+    });
+  }, [visibleAfterExclude, trackFilter, includeOnly, keywordRules.include.length, filterText, sortKey, sortDir]);
 
   const handleCopyPacket = async (row: NeedsActionRow) => {
     const packet = buildStudentAutofillPacket(profile, row);
     await navigator.clipboard.writeText(JSON.stringify(packet, null, 2));
     setCopiedId(row.id);
-    onNotify?.(`Autofill packet copied for ${row.company}.`, 'success');
+    setOpenMenuId(null);
+    onNotify?.(`Autofill packet copied for ${cleanCompanyName(row.company)}.`, 'success');
     setTimeout(() => setCopiedId((cur) => (cur === row.id ? null : cur)), 1800);
   };
 
   const openTailorDrawer = (row: NeedsActionRow) => {
+    setOpenMenuId(null);
     setDrawerRow(row);
     setDraftOutput(row.tailoredNote || '');
     setQuestionInput('Why are you interested in this role/project and how does your background fit?');
@@ -195,7 +359,7 @@ export function NeedsActionTab({
         needsActionCount={visibleAfterExclude.length}
       />
 
-      {/* Unified Track Dropdown, Keyword Filter Indicators & Table Filter */}
+      {/* Production Toolbar: Track Tabs + Include Filter + Sort + Search + Scan */}
       <div className="flex flex-wrap items-center justify-between gap-2.5 bg-white border border-[#E2E8F0] rounded-xl px-4 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
         <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
           <div className="sm:hidden">
@@ -212,7 +376,7 @@ export function NeedsActionTab({
           <div
             role="tablist"
             aria-label="Filter queue by track"
-            className="hidden sm:inline-flex items-center gap-0.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg p-0.5"
+            className="hidden sm:inline-flex items-center gap-0.5 bg-[#F1F5F9] border border-[#E2E8F0] rounded-lg p-0.5"
           >
             {(['All', ...TRACK_TYPES] as Array<'All' | TrackType>).map((t) => {
               const active = trackFilter === t;
@@ -277,20 +441,29 @@ export function NeedsActionTab({
 
           {hiddenByExclude > 0 && (
             <span className="text-[11.5px] font-mono text-[#64748B] tabular-nums whitespace-nowrap">
-              {hiddenByExclude} hidden by exclude filter
+              {hiddenByExclude} excluded
             </span>
           )}
         </div>
 
-        <div className="flex items-center gap-2 ml-auto">
+        <div className="flex flex-wrap items-center gap-2 ml-auto">
+          <DarkDropdown
+            value={currentSortValue}
+            options={sortOptions}
+            onChange={handleSortDropdown}
+            align="right"
+            ariaLabel="Sort opportunities"
+            popoverWidthClass="min-w-[180px]"
+          />
+
           <div className="relative">
             <Search className="w-3.5 h-3.5 text-[#94A3B8] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={filterText}
               onChange={(e) => setFilterText(e.target.value)}
-              placeholder="Filter queue..."
-              className="h-9 pl-8.5 pr-3 w-52 text-[12.5px] bg-[#F8FAFC] border border-[#CBD5E1] rounded-lg text-[#0F172A] placeholder-[#94A3B8] transition-all duration-150 focus:outline-none focus:bg-white focus:border-[#2563EB] focus:ring-3 focus:ring-[#2563EB]/15"
+              placeholder="Search role, company..."
+              className="h-9 pl-8.5 pr-3 w-48 sm:w-52 text-[12.5px] bg-[#F8FAFC] border border-[#CBD5E1] rounded-lg text-[#0F172A] placeholder-[#94A3B8] transition-all duration-150 focus:outline-none focus:bg-white focus:border-[#2563EB] focus:ring-3 focus:ring-[#2563EB]/15"
             />
           </div>
 
@@ -311,200 +484,320 @@ export function NeedsActionTab({
         </div>
       </div>
 
-      {/* Queue Data Table — full-width, page-level scroll */}
+      {/* Production Job Queue Table — aligned stacked actions, sortable columns */}
       <div className="bg-white border-y border-[#E2E8F0] -mx-3 sm:-mx-5">
         <div className="overflow-x-auto md:overflow-visible">
-          <table className="w-full text-left border-collapse text-[13px]">
+          <table className="w-full text-left border-collapse text-[13px] table-fixed min-w-[820px]">
             <thead className="sticky top-14 z-10 bg-[#F8FAFC]/95 backdrop-blur-md">
               <tr className="border-b border-[#E2E8F0] text-[11px] uppercase tracking-[0.05em] text-[#64748B]">
-                <th className="py-2.5 px-4 font-semibold w-28">Source</th>
-                <th className="py-2.5 px-4 font-semibold">Company / Institute</th>
-                <th className="py-2.5 px-4 font-semibold">Role / Project</th>
-                <th className="py-2.5 px-4 font-semibold w-40">Location</th>
-                <th className="py-2.5 px-4 font-semibold w-28">Track</th>
-                <th className="py-2.5 px-4 font-semibold w-32">Deadline / Posted</th>
-                <th className="py-2.5 px-4 font-semibold text-right w-[430px]">Actions</th>
+                <th className="py-2.5 px-4 font-semibold w-[220px]">
+                  <button
+                    type="button"
+                    onClick={() => toggleHeaderSort('company')}
+                    className="inline-flex items-center gap-1 hover:text-[#0F172A] transition-colors cursor-pointer uppercase"
+                  >
+                    <span>Company / Source</span>
+                    {renderSortIcon('company')}
+                  </button>
+                </th>
+                <th className="py-2.5 px-4 font-semibold">
+                  <button
+                    type="button"
+                    onClick={() => toggleHeaderSort('role')}
+                    className="inline-flex items-center gap-1 hover:text-[#0F172A] transition-colors cursor-pointer uppercase"
+                  >
+                    <span>Opportunity</span>
+                    {renderSortIcon('role')}
+                  </button>
+                </th>
+                <th className="py-2.5 px-4 font-semibold w-[176px]">
+                  <button
+                    type="button"
+                    onClick={() => toggleHeaderSort('location')}
+                    className="inline-flex items-center gap-1 hover:text-[#0F172A] transition-colors cursor-pointer uppercase"
+                  >
+                    <span>Location</span>
+                    {renderSortIcon('location')}
+                  </button>
+                </th>
+                <th className="py-2.5 px-4 font-semibold w-[124px]">
+                  <button
+                    type="button"
+                    onClick={() => toggleHeaderSort('track')}
+                    className="inline-flex items-center gap-1 hover:text-[#0F172A] transition-colors cursor-pointer uppercase"
+                  >
+                    <span>Track</span>
+                    {renderSortIcon('track')}
+                  </button>
+                </th>
+                <th className="py-2.5 px-4 font-semibold w-[144px]">
+                  <button
+                    type="button"
+                    onClick={() => toggleHeaderSort('date')}
+                    className="inline-flex items-center gap-1 hover:text-[#0F172A] transition-colors cursor-pointer uppercase"
+                  >
+                    <span>Posted / Window</span>
+                    {renderSortIcon('date')}
+                  </button>
+                </th>
+                <th className="py-2.5 px-4 font-semibold text-right w-[156px]">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#F1F5F9]">
+            <tbody className="divide-y divide-[#EEF2F6]">
               {filteredRows.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-16 px-4 text-center">
+                  <td colSpan={6} className="py-16 px-4 text-center">
                     <div className="inline-flex flex-col items-center gap-2.5">
                       <div className="w-10 h-10 rounded-xl bg-[#FFFBEB] border border-[#FDE68A] flex items-center justify-center text-[#D97706]">
                         <Layers className="w-5 h-5 stroke-[1.7]" />
                       </div>
                       <p className="text-[13px] font-medium text-[#475569]">
-                        Queue is empty. Run a scan to sync your latest jobs feed.
+                        {rows.length === 0
+                          ? 'Queue is empty. Run a scan to sync your latest jobs feed.'
+                          : 'No opportunities match your current filters.'}
                       </p>
-                      <button
-                        type="button"
-                        disabled={isScanning}
-                        onClick={() => void onScanNow()}
-                        className="mt-1 h-9 inline-flex items-center gap-1.5 px-4 text-[12.5px] font-semibold text-white bg-[#2563EB] rounded-lg shadow-[0_1px_3px_rgba(37,99,235,0.3)] hover:bg-[#1D4ED8] disabled:opacity-60 active:scale-[0.98] transition-all cursor-pointer"
-                      >
-                        <Compass className={`w-4 h-4 stroke-[2.2] ${isScanning ? 'animate-spin' : ''}`} />
-                        {isScanning ? 'Scanning...' : 'Scan'}
-                      </button>
+                      {rows.length === 0 ? (
+                        <button
+                          type="button"
+                          disabled={isScanning}
+                          onClick={() => void onScanNow()}
+                          className="mt-1 h-9 inline-flex items-center gap-1.5 px-4 text-[12.5px] font-semibold text-white bg-[#2563EB] rounded-lg shadow-[0_1px_3px_rgba(37,99,235,0.3)] hover:bg-[#1D4ED8] disabled:opacity-60 active:scale-[0.98] transition-all cursor-pointer"
+                        >
+                          <Compass className={`w-4 h-4 stroke-[2.2] ${isScanning ? 'animate-spin' : ''}`} />
+                          {isScanning ? 'Scanning...' : 'Scan'}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTrackFilter('All');
+                            setIncludeOnly(false);
+                            setFilterText('');
+                            setSortKey('default');
+                          }}
+                          className="mt-1 h-8 px-3 text-[12px] font-medium text-[#334155] bg-white border border-[#CBD5E1] rounded-lg hover:bg-[#F8FAFC] cursor-pointer"
+                        >
+                          Reset filters
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>
               ) : (
-                filteredRows.map((row) => {
+                filteredRows.map((row, idx) => {
                   const links = resolveRowLinks(row);
                   const isCopied = copiedId === row.id;
                   const badge = TRACK_BADGE_STYLES[row.normalizedTrack];
-                  const loc = extractLocation(row);
-                  const reasonRest = (() => {
-                    const r = String(row.reason || '').trim();
-                    if (!r) return '';
-                    const parts = r.split('·').map((s) => s.trim()).filter(Boolean);
-                    if (loc.label && parts.length > 0 && parts[0].toLowerCase() === loc.label.toLowerCase()) {
-                      return parts.slice(1).join(' · ');
-                    }
-                    return r;
-                  })();
+                  const subMeta = getCleanSubMeta(row.reason || '', row.loc.fullLabel, row.loc.label);
+                  const openText = getShortOpenLabel(links.primaryLabel, links.isDirectCareerOnly);
+                  const isMenuOpen = openMenuId === row.id;
+
                   return (
                     <tr
                       key={row.id}
-                      className="hover:bg-[#F8FAFC] transition-colors duration-100"
+                      className="group hover:bg-[#F8FAFC] transition-colors duration-100 align-middle"
                     >
-                      <td className="py-2.5 px-4 text-[#64748B] font-medium text-[12.5px] whitespace-nowrap">
-                        {row.source}
+                      {/* Company + Source stacked cleanly */}
+                      <td className="py-3 px-4 align-middle">
+                        <div className="min-w-0">
+                          <div
+                            className="font-semibold text-[#0F172A] text-[13px] leading-snug truncate"
+                            title={row.displayCompany}
+                          >
+                            {row.displayCompany}
+                          </div>
+                          <div className="mt-0.5 text-[11.5px] font-medium text-[#64748B] truncate">
+                            {row.source}
+                          </div>
+                        </div>
                       </td>
-                      <td className="py-2.5 px-4 font-semibold text-[#0F172A] max-w-[210px] truncate">
-                        {row.company}
+
+                      {/* Role + quiet metadata line */}
+                      <td className="py-3 px-4 align-middle">
+                        <div className="min-w-0">
+                          <div
+                            className="font-medium text-[#1E293B] text-[13px] leading-snug line-clamp-2"
+                            title={row.summary || row.role}
+                          >
+                            {row.role}
+                          </div>
+                          {subMeta && (
+                            <div className="mt-0.5 text-[11.5px] text-[#64748B] truncate" title={subMeta}>
+                              {subMeta}
+                            </div>
+                          )}
+                        </div>
                       </td>
-                      <td
-                        className="py-2.5 px-4 text-[#334155] max-w-[280px] truncate"
-                        title={row.reason || row.summary}
-                      >
-                        {row.role}
-                        {reasonRest && (
-                          <span className="ml-2 text-[11px] font-mono text-[#94A3B8]">
-                            ({reasonRest})
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-2 px-4 whitespace-nowrap max-w-[180px]">
-                        {loc.label ? (
-                          loc.isRemote ? (
+
+                      {/* Normalized Location */}
+                      <td className="py-3 px-4 align-middle">
+                        {row.loc.label ? (
+                          row.loc.isRemote ? (
                             <span
-                              className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#ECFDF5] border border-[#A7F3D0] text-[11px] font-semibold text-[#047857] max-w-[164px] truncate"
-                              title={loc.label}
+                              className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#ECFDF5] border border-[#A7F3D0] text-[11px] font-semibold text-[#047857] max-w-full truncate"
+                              title={row.loc.fullLabel}
                             >
-                              {loc.label}
+                              {row.loc.label}
                             </span>
                           ) : (
                             <span
-                              className="inline-flex items-center gap-1 text-[12px] text-[#475569] max-w-[164px] truncate"
-                              title={loc.label}
+                              className="inline-flex items-center gap-1 text-[12px] text-[#475569] max-w-full truncate"
+                              title={row.loc.fullLabel}
                             >
                               <MapPin className="w-3 h-3 text-[#94A3B8] shrink-0" />
-                              <span className="truncate">{loc.label}</span>
+                              <span className="truncate">{row.loc.label}</span>
                             </span>
                           )
                         ) : (
-                          <span className="text-[12px] text-[#94A3B8]">—</span>
+                          <span className="text-[12px] text-[#CBD5E1]">—</span>
                         )}
                       </td>
-                      <td className="py-2 px-4 whitespace-nowrap">
+
+                      {/* Track Badge */}
+                      <td className="py-3 px-4 align-middle whitespace-nowrap">
                         <span
-                          className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border text-[11px] font-semibold ${badge.wrap} ${badge.text}`}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${badge.wrap} ${badge.text}`}
                         >
                           <span className={`w-1.5 h-1.5 rounded-full ${badge.dot}`} aria-hidden="true" />
                           {row.normalizedTrack}
                         </span>
                       </td>
-                      <td className="py-2.5 px-4 font-mono tabular-nums text-[11.5px] text-[#64748B] whitespace-nowrap">
-                        {formatDateDMY(row.deadlineOrPosted) || '—'}
+
+                      {/* Posted / Window */}
+                      <td className="py-3 px-4 align-middle font-mono tabular-nums text-[11.5px] text-[#64748B]">
+                        <div className="truncate" title={row.deadlineOrPosted}>
+                          {formatDateDMY(row.deadlineOrPosted) || '—'}
+                        </div>
                       </td>
-                      <td className="py-2 px-4 text-right whitespace-nowrap">
-                        <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+
+                      {/* Fixed-width Uniform Stacked Action Buttons (one below the other) */}
+                      <td className="py-2.5 px-4 align-middle">
+                        <div
+                          ref={isMenuOpen ? menuContainerRef : undefined}
+                          className="relative flex flex-col items-stretch gap-1 w-[124px] ml-auto"
+                        >
                           {links.primaryUrl ? (
-                            <div className="inline-flex items-center gap-1.5">
-                              <a
-                                href={links.primaryUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                title={
-                                  links.isDirectCareerOnly
-                                    ? `Career page only: ${links.primaryUrl}`
-                                    : links.primaryUrl
-                                }
-                                className={`h-7 inline-flex items-center gap-1 px-2 text-[11.5px] font-medium border rounded-md active:scale-[0.98] transition-all ${
-                                  links.isDirectCareerOnly
-                                    ? 'text-[#334155] bg-[#F8FAFC] border-[#CBD5E1] hover:bg-[#0F172A] hover:text-white hover:border-[#0F172A]'
-                                    : 'text-[#2563EB] bg-[#EFF6FF] border-[#BFDBFE] hover:bg-[#2563EB] hover:text-white hover:border-[#2563EB]'
-                                }`}
-                              >
-                                {links.isDirectCareerOnly && (
-                                  <span className="text-[10px] font-semibold uppercase tracking-[0.03em] opacity-75">
-                                    Career page ·
-                                  </span>
-                                )}
-                                <span className="max-w-[140px] truncate">{links.primaryLabel}</span>
-                                <ExternalLink className="w-2.5 h-2.5 shrink-0" />
-                              </a>
-                              {links.secondaryUrl && (
-                                <a
-                                  href={links.secondaryUrl}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  title={`Direct career site: ${links.secondaryUrl}`}
-                                  className="inline-flex items-center gap-0.5 text-[11px] font-medium text-[#64748B] hover:text-[#2563EB] transition-colors"
-                                >
-                                  {links.secondaryLabel}
-                                  <ExternalLink className="w-2.5 h-2.5" />
-                                </a>
-                              )}
-                            </div>
+                            <a
+                              href={links.primaryUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title={
+                                links.isDirectCareerOnly
+                                  ? `Direct career page: ${links.primaryUrl}`
+                                  : `${links.primaryLabel}: ${links.primaryUrl}`
+                              }
+                              className={`h-7 w-full inline-flex items-center justify-center gap-1 px-2 text-[11.5px] font-semibold border rounded-md transition-colors active:scale-[0.98] ${
+                                links.isDirectCareerOnly
+                                  ? 'text-[#334155] bg-[#F8FAFC] border-[#CBD5E1] hover:bg-[#0F172A] hover:text-white hover:border-[#0F172A]'
+                                  : 'text-[#1D4ED8] bg-[#EFF6FF] border-[#BFDBFE] hover:bg-[#2563EB] hover:text-white hover:border-[#2563EB]'
+                              }`}
+                            >
+                              <span className="truncate">{openText}</span>
+                              <ExternalLink className="w-2.5 h-2.5 shrink-0" />
+                            </a>
                           ) : (
-                            <span className="h-7 inline-flex items-center px-2 text-[11px] font-mono text-[#94A3B8] bg-[#F1F5F9] border border-[#E2E8F0] rounded-md">
+                            <span className="h-7 w-full inline-flex items-center justify-center px-2 text-[11px] font-mono text-[#94A3B8] bg-[#F1F5F9] border border-[#E2E8F0] rounded-md">
                               No link
                             </span>
                           )}
-                          <button
-                            type="button"
-                            onClick={() => void handleCopyPacket(row)}
-                            className={`h-7 inline-flex items-center gap-1 px-2 text-[11.5px] font-medium border rounded-md active:scale-[0.98] transition-all cursor-pointer ${
-                              isCopied
-                                ? 'text-[#047857] border-[#6EE7B7] bg-[#ECFDF5]'
-                                : 'text-[#334155] bg-white border-[#CBD5E1] hover:bg-[#F1F5F9]'
-                            }`}
-                          >
-                            {isCopied ? <Check className="w-2.5 h-2.5" /> : <Copy className="w-2.5 h-2.5" />}
-                            {isCopied ? 'Copied' : 'Packet'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => openTailorDrawer(row)}
-                            title="Optional short answer drawer"
-                            className={`h-7 inline-flex items-center gap-1 px-2 text-[11.5px] font-medium border rounded-md active:scale-[0.98] transition-all cursor-pointer ${
-                              row.tailoredNote
-                                ? 'text-[#6D28D9] border-[#DDD6FE] bg-[#F5F3FF]'
-                                : 'text-[#334155] bg-white border-[#CBD5E1] hover:bg-[#F1F5F9]'
-                            }`}
-                          >
-                            <PenLine className="w-2.5 h-2.5" />
-                            Note
-                          </button>
+
                           <button
                             type="button"
                             onClick={() => onMarkApplied(row)}
-                            className="h-7 inline-flex items-center gap-1 px-2.5 text-[11.5px] font-semibold text-white bg-[#059669] rounded-md shadow-[0_1px_2px_rgba(5,150,105,0.28)] hover:bg-[#047857] active:scale-[0.98] transition-all cursor-pointer"
+                            className="h-7 w-full inline-flex items-center justify-center gap-1 px-2 text-[11.5px] font-semibold text-white bg-[#059669] rounded-md shadow-[0_1px_2px_rgba(5,150,105,0.22)] hover:bg-[#047857] active:scale-[0.98] transition-colors cursor-pointer"
                           >
-                            <CheckCircle2 className="w-2.5 h-2.5" />
-                            Applied
+                            <CheckCircle2 className="w-3 h-3 shrink-0" />
+                            <span>Applied</span>
                           </button>
+
                           <button
                             type="button"
-                            onClick={() => onDeleteRow(row.id)}
-                            aria-label={`Dismiss ${row.company} ${row.role}`}
-                            className="p-1.5 rounded-md text-[#94A3B8] hover:text-[#E11D48] hover:bg-[#FFF1F2] transition-colors cursor-pointer"
+                            onClick={(e) => {
+                              if (isMenuOpen) {
+                                setOpenMenuId(null);
+                                return;
+                              }
+                              const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                              setMenuOpenUp(window.innerHeight - rect.bottom < 220 && idx > 2);
+                              setOpenMenuId(row.id);
+                            }}
+                            aria-expanded={isMenuOpen}
+                            aria-haspopup="menu"
+                            className={`h-6.5 w-full inline-flex items-center justify-center gap-1 px-2 text-[11px] font-medium border rounded-md transition-colors cursor-pointer ${
+                              isMenuOpen
+                                ? 'bg-[#0F172A] text-white border-[#0F172A]'
+                                : row.tailoredNote
+                                  ? 'text-[#6D28D9] bg-[#F5F3FF] border-[#DDD6FE] hover:bg-[#EDE9FE]'
+                                  : 'text-[#475569] bg-white border-[#E2E8F0] hover:bg-[#F8FAFC] hover:border-[#CBD5E1]'
+                            }`}
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>{isCopied ? 'Copied!' : 'More'}</span>
+                            <ChevronDown className={`w-3 h-3 transition-transform ${isMenuOpen ? 'rotate-180' : ''}`} />
                           </button>
+
+                          <AnimatePresence>
+                            {isMenuOpen && (
+                              <motion.div
+                                role="menu"
+                                initial={{ opacity: 0, y: menuOpenUp ? 4 : -4, scale: 0.98 }}
+                                animate={{ opacity: 1, y: 0, scale: 1 }}
+                                exit={{ opacity: 0, y: menuOpenUp ? 4 : -4, scale: 0.98 }}
+                                transition={{ duration: 0.12 }}
+                                className={`absolute right-0 z-30 w-44 rounded-lg bg-white border border-[#E2E8F0] shadow-[0_12px_32px_rgba(15,23,42,0.16)] py-1 flex flex-col ${
+                                  menuOpenUp ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
+                                }`}
+                              >
+                                {links.secondaryUrl && (
+                                  <a
+                                    role="menuitem"
+                                    href={links.secondaryUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    onClick={() => setOpenMenuId(null)}
+                                    className="px-3 py-2 text-[12px] font-medium text-[#334155] hover:bg-[#F8FAFC] flex items-center gap-2 transition-colors"
+                                  >
+                                    <ExternalLink className="w-3.5 h-3.5 text-[#64748B]" />
+                                    <span className="truncate">{links.secondaryLabel || 'Career Site'}</span>
+                                  </a>
+                                )}
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  onClick={() => void handleCopyPacket(row)}
+                                  className="px-3 py-2 text-left text-[12px] font-medium text-[#334155] hover:bg-[#F8FAFC] flex items-center gap-2 cursor-pointer transition-colors"
+                                >
+                                  {isCopied ? (
+                                    <Check className="w-3.5 h-3.5 text-[#059669]" />
+                                  ) : (
+                                    <Copy className="w-3.5 h-3.5 text-[#64748B]" />
+                                  )}
+                                  <span>{isCopied ? 'Copied Packet' : 'Copy Packet'}</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  onClick={() => openTailorDrawer(row)}
+                                  className="px-3 py-2 text-left text-[12px] font-medium text-[#334155] hover:bg-[#F8FAFC] flex items-center gap-2 cursor-pointer transition-colors"
+                                >
+                                  <PenLine className={`w-3.5 h-3.5 ${row.tailoredNote ? 'text-[#7C3AED]' : 'text-[#64748B]'}`} />
+                                  <span>{row.tailoredNote ? 'Edit Tailor Note' : 'Tailor Note'}</span>
+                                </button>
+                                <div className="my-1 border-t border-[#F1F5F9]" />
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  onClick={() => {
+                                    setOpenMenuId(null);
+                                    onDeleteRow(row.id);
+                                  }}
+                                  className="px-3 py-2 text-left text-[12px] font-medium text-[#BE123C] hover:bg-[#FFF1F2] flex items-center gap-2 cursor-pointer transition-colors"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                  <span>Dismiss</span>
+                                </button>
+                              </motion.div>
+                            )}
+                          </AnimatePresence>
                         </div>
                       </td>
                     </tr>
@@ -516,9 +809,18 @@ export function NeedsActionTab({
         </div>
         <div className="px-4 py-2.5 border-t border-[#E2E8F0] bg-[#F8FAFC] text-[11.5px] font-mono text-[#64748B] flex flex-wrap items-center justify-between gap-2 tabular-nums">
           <span>
-            {filteredRows.length} of {visibleAfterExclude.length} queued
+            Showing {filteredRows.length} of {visibleAfterExclude.length} queued
             {hiddenByExclude > 0 ? ` · ${hiddenByExclude} excluded` : ''}
           </span>
+          {sortKey !== 'default' && (
+            <button
+              type="button"
+              onClick={() => setSortKey('default')}
+              className="text-[#2563EB] hover:text-[#1D4ED8] font-sans font-semibold cursor-pointer"
+            >
+              Reset sort
+            </button>
+          )}
         </div>
       </div>
 
@@ -549,7 +851,9 @@ export function NeedsActionTab({
                   <div className="text-[15px] font-bold text-[#0F172A] mt-1 truncate">
                     {drawerRow.role}
                   </div>
-                  <div className="text-[12.5px] text-[#64748B] truncate">{drawerRow.company}</div>
+                  <div className="text-[12.5px] text-[#64748B] truncate">
+                    {cleanCompanyName(drawerRow.company)}
+                  </div>
                 </div>
                 <button
                   type="button"

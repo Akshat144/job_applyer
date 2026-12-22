@@ -134,7 +134,7 @@ export function normalizeTrack(val?: unknown, title = '', summary = ''): TrackTy
   ) {
     return 'Research';
   }
-  if (/\b(intern|internship|apprentice|co-op|coop|trainee)\b/.test(titleLow)) {
+  if (/\b(intern|interns|internship|internships|apprentice|apprentices|co-op|coop|trainee|trainees)\b/.test(titleLow)) {
     return 'Intern';
   }
   if (
@@ -142,7 +142,7 @@ export function normalizeTrack(val?: unknown, title = '', summary = ''): TrackTy
   ) {
     return 'Research';
   }
-  if (/\b(intern|internship)\b/.test(hay)) {
+  if (/\b(intern|interns|internship|internships)\b/.test(hay)) {
     return 'Intern';
   }
   if (s === 'job' || s === 'jobs') {
@@ -251,12 +251,24 @@ export function formatLocalDateTime(raw?: string): string {
 const GENERIC_REASON_RE =
   /^(manual apply|ats form|ats form \+ resume upload|external form|external|web search|manual gemini search|custom institute form|login wall|captcha|custom screening question|auto-?applied|auto-?submitted)/i;
 
+const JUNK_LOCATION_RE =
+  /^(nan|none|n\/?a|null|undefined|hackathons?|internships?|jobs?|research|feed|web rss|all|open)$/i;
+
+export function cleanCompanyName(raw: unknown): string {
+  const s = String(raw || '').replace(/\s+/g, ' ').trim();
+  if (!s) return 'Unknown';
+  const stripped = s
+    .replace(/\s+(actively hiring|hiring now|urgent hiring|urgently hiring)$/i, '')
+    .trim();
+  return stripped || s;
+}
+
 export function extractLocation(row: {
   location?: string;
   reason?: string;
   summary?: string;
   role?: string;
-}): { label: string; isRemote: boolean } {
+}): { label: string; fullLabel: string; isRemote: boolean } {
   const explicit = String(row.location || '').trim();
   let candidate = explicit;
 
@@ -270,23 +282,58 @@ export function extractLocation(row: {
   if (!candidate) {
     const hay = `${row.summary || ''} ${row.role || ''}`;
     if (/\b(remote|work from home|wfh|anywhere)\b/i.test(hay)) {
-      return { label: 'Remote', isRemote: true };
+      return { label: 'Remote', fullLabel: 'Remote', isRemote: true };
     }
     if (/\b(online|virtual)\b/i.test(hay)) {
-      return { label: 'Online', isRemote: true };
+      return { label: 'Online', fullLabel: 'Online', isRemote: true };
     }
     if (/\bhybrid\b/i.test(hay)) {
-      return { label: 'Hybrid', isRemote: false };
+      return { label: 'Hybrid', fullLabel: 'Hybrid', isRemote: false };
     }
-    return { label: '', isRemote: false };
+    return { label: '', fullLabel: '', isRemote: false };
   }
 
-  const cleaned = candidate.replace(/^location:\s*/i, '').trim();
-  if (!cleaned || /^nan$|^none$|^n\/?a$/i.test(cleaned)) {
-    return { label: '', isRemote: false };
+  const cleaned = candidate.replace(/^location:\s*/i, '').replace(/\s+/g, ' ').trim();
+  if (!cleaned || JUNK_LOCATION_RE.test(cleaned)) {
+    return { label: '', fullLabel: '', isRemote: false };
   }
+
+  const low = cleaned.toLowerCase();
+  if (low === 'online' || low === 'virtual') {
+    return { label: 'Online', fullLabel: 'Online', isRemote: true };
+  }
+  if (low === 'hybrid') {
+    return { label: 'Hybrid', fullLabel: 'Hybrid', isRemote: false };
+  }
+  if (low === 'remote' || low === 'work from home' || low === 'wfh') {
+    return { label: low === 'remote' ? 'Remote' : 'Remote (WFH)', fullLabel: cleaned, isRemote: true };
+  }
+
   const isRemote = /\b(remote|online|virtual|anywhere|wfh|work from home)\b/i.test(cleaned);
-  return { label: cleaned.slice(0, 120), isRemote };
+
+  // Format concise display label while keeping fullLabel for tooltip
+  let display = cleaned;
+  if (/^remote-friendly\s*\(travel-required\)/i.test(display)) {
+    const rest = display.split('|').slice(1).map((p) => p.trim()).filter(Boolean);
+    display = rest.length > 0 ? `Remote · Travel (${rest.length} hubs)` : 'Remote · Travel';
+  } else if (display.includes('|')) {
+    const parts = display.split('|').map((p) => p.trim()).filter(Boolean);
+    display = parts.length > 1 ? `${parts[0]} +${parts.length - 1}` : parts[0];
+  } else if (display.includes(';')) {
+    const parts = display.split(';').map((p) => p.trim()).filter(Boolean);
+    display = parts.length > 1 ? `${parts[0]} +${parts.length - 1}` : parts[0];
+  } else if (display.includes(',')) {
+    const parts = display.split(',').map((p) => p.trim()).filter(Boolean);
+    if (parts.length > 3) {
+      display = `${parts[0]}, ${parts[1]} +${parts.length - 2}`;
+    }
+  }
+
+  if (display.length > 28) {
+    display = `${display.slice(0, 26).trim()}…`;
+  }
+
+  return { label: display, fullLabel: cleaned, isRemote };
 }
 
 export interface StudentProfile {

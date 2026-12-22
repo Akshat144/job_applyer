@@ -267,6 +267,16 @@ def main() -> None:
         status, msg_nums = imap.search(None, f'(SINCE "{since_str}")')
         if status != "OK" or not msg_nums or not msg_nums[0]:
             print("No recent emails found in INBOX.")
+            payload = {
+                "updatedAt": utc_now_iso(),
+                "sourceLabel": "GitHub Actions (Gmail IMAP)",
+                "scannedCount": 0,
+                "matchedCount": 0,
+                "addedOrUpdated": 0,
+                "updates": existing_updates[:MAX_STORED_UPDATES],
+                "processedIds": processed_ids[:MAX_PROCESSED_IDS],
+            }
+            write_json_atomic(OUT_FILE, payload)
             return
 
         ids = msg_nums[0].split()
@@ -328,6 +338,16 @@ def main() -> None:
 
     if not candidates:
         print("No new matching job emails to classify (0 Gemini calls used).")
+        payload = {
+            "updatedAt": utc_now_iso(),
+            "sourceLabel": "GitHub Actions (Gmail IMAP)",
+            "scannedCount": scanned_count,
+            "matchedCount": 0,
+            "addedOrUpdated": 0,
+            "updates": existing_updates[:MAX_STORED_UPDATES],
+            "processedIds": (newly_seen_ids + processed_ids)[:MAX_PROCESSED_IDS],
+        }
+        write_json_atomic(OUT_FILE, payload)
         return
 
     results = classify_with_gemini(gemini_key, gemini_model, candidates)

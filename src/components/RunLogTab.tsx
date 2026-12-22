@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Check, Clock, Compass, Copy, FileJson, Loader2, Mail, RotateCcw } from 'lucide-react';
+import { Check, Clock, Compass, Copy, FileJson, Mail, RotateCcw } from 'lucide-react';
 import {
   GeminiUsageDaily,
   RunLogData,
@@ -286,29 +286,22 @@ export function RunLogTab({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled={isSyncingGmail}
-              onClick={() => void onScanGmail()}
-              title="Optional one-time browser scan (Google tokens expire after ~1 hour). Automatic Gmail scanning runs inside GitHub Actions via gmail_updates.json."
-              className="h-9 inline-flex items-center gap-1.5 px-3.5 text-[12.5px] font-semibold text-white bg-[#2563EB] rounded-lg shadow-[0_1px_3px_rgba(37,99,235,0.3)] hover:bg-[#1D4ED8] disabled:opacity-60 active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
+            <span
+              className="h-8 inline-flex items-center gap-1.5 px-3 text-[12px] font-semibold text-[#047857] bg-[#ECFDF5] border border-[#A7F3D0] rounded-lg whitespace-nowrap"
+              title="Background Gmail scanning runs automatically inside GitHub Actions using your repository secrets — no browser sign-in needed."
             >
-              {isSyncingGmail ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Mail className="w-3.5 h-3.5" />
-              )}
-              {isSyncingGmail ? 'Scanning...' : 'Manual Gmail Scan'}
-            </button>
+              <Mail className="w-3.5 h-3.5" />
+              Gmail Auto-Sync (GitHub Actions)
+            </span>
 
             {gmailConnected && (
               <button
                 type="button"
                 onClick={() => void onDisconnectGmail()}
-                className="h-9 px-3 text-[12px] font-medium text-[#475569] bg-white border border-[#CBD5E1] rounded-lg hover:text-[#BE123C] hover:border-[#FECDD3] hover:bg-[#FFF1F2] active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
+                className="h-8 px-3 text-[12px] font-medium text-[#475569] bg-white border border-[#CBD5E1] rounded-lg hover:text-[#BE123C] hover:border-[#FECDD3] hover:bg-[#FFF1F2] active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
                 title={gmailEmail}
               >
-                Disconnect Gmail
+                Disconnect Browser Gmail
               </button>
             )}
           </div>
