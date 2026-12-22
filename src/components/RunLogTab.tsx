@@ -7,6 +7,7 @@ import {
   KeySwitchEvent,
   PROVIDER_META,
   RunLogData,
+  formatDateDMY,
   formatLocalDateTime,
   formatMaskedKeyLabel,
 } from '../types';
@@ -75,6 +76,7 @@ export function RunLogTab({
   const droppedExcludedCount = runLog?.droppedExcluded ?? 0;
   const deduplicatedCount = runLog?.deduplicatedCount ?? 0;
   const blockedAntiBotCount = runLog?.blockedByAntiBot ?? 0;
+  const scannedPlatformsCount = platforms.length;
   const skippedOrBlockedList =
     runLog?.skippedOrBlocked?.length
       ? runLog.skippedOrBlocked
@@ -103,15 +105,16 @@ export function RunLogTab({
   };
 
   const buildDigestText = () => {
-    const date = runLog?.runDate || geminiUsage.date;
+    const date = formatDateDMY(runLog?.runDate || geminiUsage.date);
     const lines = [
       `ApplyDesk End-of-Day Digest (${date})`,
       `------------------------------------`,
       `Total scanned: ${totalScanned}`,
       `Newly added: ${newlyAddedCount}`,
-      `Dropped (broken/404): ${droppedBrokenCount}`,
-      `Dropped (closed/expired): ${droppedClosedCount}`,
-      `Dropped (exclude keywords): ${droppedExcludedCount}`,
+      `Broken / 404: ${droppedBrokenCount}`,
+      `Closed / Expired: ${droppedClosedCount}`,
+      `Exclude filter: ${droppedExcludedCount}`,
+      `Platforms scanned: ${scannedPlatformsCount}${platforms.length ? ` (${platforms.map((p) => p.platform).join(', ')})` : ''}`,
       `Deduplicated: ${deduplicatedCount}`,
       `Blocked by anti-bot (403/429/999): ${blockedAntiBotCount}`,
       `Auto-submitted: ${totalAutoSubmitted}`,
@@ -185,8 +188,8 @@ export function RunLogTab({
   return (
     <div className="space-y-4">
       {/* Prominent Last Scan Date & Time + Full Verification Counts */}
-      <div className="bg-white border border-[#BFDBFE] rounded-xl overflow-hidden shadow-[0_1px_3px_rgba(37,99,235,0.06)]">
-        <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-white border border-[#BFDBFE] rounded-xl shadow-[0_1px_3px_rgba(37,99,235,0.06)]">
+        <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-3 rounded-t-xl">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-8 h-8 rounded-lg bg-[#EFF6FF] border border-[#BFDBFE] flex items-center justify-center text-[#2563EB] shrink-0">
               <Clock className="w-4 h-4" />
@@ -222,25 +225,73 @@ export function RunLogTab({
         </div>
 
         {/* 7-Metric Scan Verification Strip */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 border-t border-[#E2E8F0] bg-[#F8FAFC]/70 divide-x divide-y lg:divide-y-0 divide-[#E2E8F0]">
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 border-t border-[#E2E8F0] bg-[#F8FAFC]/70 rounded-b-xl divide-x divide-y lg:divide-y-0 divide-[#E2E8F0]">
           {[
             { label: 'Scanned', value: totalScanned, tone: 'text-[#0F172A]' },
             { label: 'Newly Added', value: newlyAddedCount, tone: 'text-[#047857]' },
             { label: 'Broken / 404', value: droppedBrokenCount, tone: 'text-[#BE123C]' },
             { label: 'Closed / Expired', value: droppedClosedCount, tone: 'text-[#B45309]' },
             { label: 'Exclude Filter', value: droppedExcludedCount, tone: 'text-[#6D28D9]' },
-            { label: 'Deduplicated', value: deduplicatedCount, tone: 'text-[#2563EB]' },
+            { label: 'Platforms Scanned', value: scannedPlatformsCount, tone: 'text-[#2563EB]', isPlatforms: true },
             { label: 'Anti-bot (403/429/999)', value: blockedAntiBotCount, tone: 'text-[#D97706]' },
-          ].map((stat) => (
-            <div key={stat.label} className="px-3.5 py-2.5 flex flex-col gap-0.5 min-w-0">
-              <span className="text-[10px] font-semibold uppercase tracking-[0.04em] text-[#64748B] truncate" title={stat.label}>
-                {stat.label}
-              </span>
-              <span className={`font-mono text-[16px] font-bold tabular-nums leading-tight ${stat.tone}`}>
-                {stat.value}
-              </span>
-            </div>
-          ))}
+          ].map((stat) =>
+            stat.isPlatforms ? (
+              <div
+                key={stat.label}
+                tabIndex={0}
+                className="group relative px-3.5 py-2.5 flex flex-col gap-0.5 min-w-0 cursor-default focus:outline-none hover:bg-[#EFF6FF]/60 transition-colors"
+              >
+                <span className="text-[10px] font-semibold uppercase tracking-[0.04em] text-[#64748B] truncate" title={stat.label}>
+                  {stat.label}
+                </span>
+                <span className={`font-mono text-[16px] font-bold tabular-nums leading-tight underline decoration-dotted decoration-[#93C5FD] underline-offset-4 w-fit ${stat.tone}`}>
+                  {stat.value}
+                </span>
+
+                {/* Floating hover popover showing scanned platforms */}
+                <div
+                  role="tooltip"
+                  className="pointer-events-none opacity-0 invisible translate-y-1 group-hover:opacity-100 group-hover:visible group-hover:translate-y-0 group-focus:opacity-100 group-focus:visible group-focus:translate-y-0 transition-all duration-150 absolute left-1/2 -translate-x-1/2 top-full mt-2 z-40 w-60 rounded-xl bg-[#0F172A] text-white border border-[#334155] shadow-[0_12px_32px_rgba(15,23,42,0.28)] p-3"
+                >
+                  <div className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[#94A3B8] mb-2">
+                    Platforms in Previous Scan
+                  </div>
+                  {platforms.length === 0 ? (
+                    <div className="text-[11.5px] text-[#CBD5E1]">
+                      No platforms recorded yet.
+                    </div>
+                  ) : (
+                    <ul className="space-y-1.5">
+                      {platforms.map((p, idx) => (
+                        <li
+                          key={`${p.platform}-${idx}`}
+                          className="flex items-center justify-between gap-2 text-[12px]"
+                        >
+                          <span className="font-medium text-white truncate">{p.platform}</span>
+                          <span
+                            className={`font-mono text-[11px] tabular-nums shrink-0 ${
+                              p.scanned > 0 ? 'text-[#93C5FD]' : 'text-[#64748B]'
+                            }`}
+                          >
+                            {p.scanned} scanned
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div key={stat.label} className="px-3.5 py-2.5 flex flex-col gap-0.5 min-w-0">
+                <span className="text-[10px] font-semibold uppercase tracking-[0.04em] text-[#64748B] truncate" title={stat.label}>
+                  {stat.label}
+                </span>
+                <span className={`font-mono text-[16px] font-bold tabular-nums leading-tight ${stat.tone}`}>
+                  {stat.value}
+                </span>
+              </div>
+            )
+          )}
         </div>
       </div>
 
@@ -304,7 +355,7 @@ export function RunLogTab({
               </div>
             </div>
             <span className="font-mono text-[12px] font-semibold text-[#334155] shrink-0">
-              {runLog ? runLog.runDate.slice(0, 10) : 'Local'}
+              {runLog ? formatDateDMY(runLog.runDate) : 'Local'}
             </span>
           </div>
 
@@ -437,7 +488,7 @@ export function RunLogTab({
                 key={`${sw.timestamp}-${i}`}
                 className="px-4 py-2.5 flex flex-wrap items-center gap-2.5 hover:bg-[#F8FAFC] transition-colors"
               >
-                <span className="text-[#64748B] tabular-nums shrink-0">{sw.timestamp}</span>
+                <span className="text-[#64748B] tabular-nums shrink-0">{formatLocalDateTime(sw.timestamp)}</span>
                 <span className="px-2 py-0.5 rounded-full bg-[#EFF6FF] border border-[#BFDBFE] font-sans text-[11px] font-semibold text-[#1D4ED8]">
                   {sw.task}
                 </span>
@@ -511,7 +562,7 @@ export function RunLogTab({
                 key={`${ev.site}-${i}`}
                 className="px-4 py-2.5 flex flex-wrap items-center gap-2.5 hover:bg-[#F8FAFC] transition-colors"
               >
-                <span className="text-[#64748B] tabular-nums shrink-0">{ev.timestamp}</span>
+                <span className="text-[#64748B] tabular-nums shrink-0">{formatLocalDateTime(ev.timestamp)}</span>
                 <span className="text-[#0F172A] font-semibold">{ev.site}</span>
                 {typeof ev.statusCode === 'number' && ev.statusCode > 0 && (
                   <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#FFFBEB] border border-[#FDE68A] text-[10.5px] font-semibold text-[#B45309] tabular-nums">

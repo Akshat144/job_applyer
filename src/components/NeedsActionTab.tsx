@@ -8,6 +8,7 @@ import {
   ExternalLink,
   Layers,
   Loader2,
+  MapPin,
   PenLine,
   Search,
   Sparkles,
@@ -15,7 +16,6 @@ import {
   X,
 } from 'lucide-react';
 import {
-  FeedConfig,
   KeywordRules,
   NeedsActionRow,
   PlatformLink,
@@ -24,6 +24,8 @@ import {
   TRACK_TYPES,
   TrackType,
   buildSearchLink,
+  extractLocation,
+  formatDateDMY,
   matchesKeywordList,
   normalizeTrack,
   resolveRowLinks,
@@ -41,7 +43,6 @@ interface NeedsActionTabProps {
   activeInterviewsAssessments: number;
   profile: StudentProfile;
   platforms: PlatformLink[];
-  feedConfig: FeedConfig;
   keywordRules: KeywordRules;
   isSearchingFree: boolean;
   isSearchingGemini: boolean;
@@ -66,7 +67,6 @@ export function NeedsActionTab({
   activeInterviewsAssessments,
   profile,
   platforms,
-  feedConfig,
   keywordRules,
   isSearchingFree,
   isSearchingGemini,
@@ -145,7 +145,8 @@ export function NeedsActionTab({
       if (trackFilter !== 'All' && r.normalizedTrack !== trackFilter) return false;
       if (includeOnly && keywordRules.include.length > 0 && !r.matchesInclude) return false;
       if (!q) return true;
-      return `${r.source} ${r.company} ${r.role} ${r.normalizedTrack} ${r.reason || ''} ${r.summary || ''}`
+      const locText = extractLocation(r).label;
+      return `${r.source} ${r.company} ${r.role} ${r.normalizedTrack} ${locText} ${r.reason || ''} ${r.summary || ''}`
         .toLowerCase()
         .includes(q);
     });
@@ -292,9 +293,6 @@ export function NeedsActionTab({
               </a>
             ) : null;
           })}
-          <span className="ml-auto font-mono text-[11px] hidden xl:inline text-[#94A3B8]">
-            GH: {feedConfig.greenhouseBoards || '—'} · LV: {feedConfig.leverBoards || '—'}
-          </span>
         </div>
       </div>
 
@@ -366,6 +364,7 @@ export function NeedsActionTab({
                 <th className="py-2.5 px-4 font-semibold w-28">Source</th>
                 <th className="py-2.5 px-4 font-semibold">Company / Institute</th>
                 <th className="py-2.5 px-4 font-semibold">Role / Project</th>
+                <th className="py-2.5 px-4 font-semibold w-40">Location</th>
                 <th className="py-2.5 px-4 font-semibold w-28">Track</th>
                 <th className="py-2.5 px-4 font-semibold w-32">Deadline / Posted</th>
                 <th className="py-2.5 px-4 font-semibold text-right w-[430px]">Actions</th>
@@ -374,7 +373,7 @@ export function NeedsActionTab({
             <tbody className="divide-y divide-[#F1F5F9]">
               {filteredRows.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-16 px-4 text-center">
+                  <td colSpan={7} className="py-16 px-4 text-center">
                     <div className="inline-flex flex-col items-center gap-2.5">
                       <div className="w-10 h-10 rounded-xl bg-[#FFFBEB] border border-[#FDE68A] flex items-center justify-center text-[#D97706]">
                         <Layers className="w-5 h-5 stroke-[1.7]" />
@@ -399,6 +398,16 @@ export function NeedsActionTab({
                   const links = resolveRowLinks(row);
                   const isCopied = copiedId === row.id;
                   const badge = TRACK_BADGE_STYLES[row.normalizedTrack];
+                  const loc = extractLocation(row);
+                  const reasonRest = (() => {
+                    const r = String(row.reason || '').trim();
+                    if (!r) return '';
+                    const parts = r.split('·').map((s) => s.trim()).filter(Boolean);
+                    if (loc.label && parts.length > 0 && parts[0].toLowerCase() === loc.label.toLowerCase()) {
+                      return parts.slice(1).join(' · ');
+                    }
+                    return r;
+                  })();
                   return (
                     <tr
                       key={row.id}
@@ -411,14 +420,36 @@ export function NeedsActionTab({
                         {row.company}
                       </td>
                       <td
-                        className="py-2.5 px-4 text-[#334155] max-w-[300px] truncate"
+                        className="py-2.5 px-4 text-[#334155] max-w-[280px] truncate"
                         title={row.reason || row.summary}
                       >
                         {row.role}
-                        {row.reason && (
+                        {reasonRest && (
                           <span className="ml-2 text-[11px] font-mono text-[#94A3B8]">
-                            ({row.reason})
+                            ({reasonRest})
                           </span>
+                        )}
+                      </td>
+                      <td className="py-2 px-4 whitespace-nowrap max-w-[180px]">
+                        {loc.label ? (
+                          loc.isRemote ? (
+                            <span
+                              className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#ECFDF5] border border-[#A7F3D0] text-[11px] font-semibold text-[#047857] max-w-[164px] truncate"
+                              title={loc.label}
+                            >
+                              {loc.label}
+                            </span>
+                          ) : (
+                            <span
+                              className="inline-flex items-center gap-1 text-[12px] text-[#475569] max-w-[164px] truncate"
+                              title={loc.label}
+                            >
+                              <MapPin className="w-3 h-3 text-[#94A3B8] shrink-0" />
+                              <span className="truncate">{loc.label}</span>
+                            </span>
+                          )
+                        ) : (
+                          <span className="text-[12px] text-[#94A3B8]">—</span>
                         )}
                       </td>
                       <td className="py-2 px-4 whitespace-nowrap">
@@ -430,7 +461,7 @@ export function NeedsActionTab({
                         </span>
                       </td>
                       <td className="py-2.5 px-4 font-mono tabular-nums text-[11.5px] text-[#64748B] whitespace-nowrap">
-                        {row.deadlineOrPosted || '—'}
+                        {formatDateDMY(row.deadlineOrPosted) || '—'}
                       </td>
                       <td className="py-2 px-4 text-right whitespace-nowrap">
                         <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
@@ -532,7 +563,6 @@ export function NeedsActionTab({
             {filteredRows.length} of {visibleAfterExclude.length} queued
             {hiddenByExclude > 0 ? ` · ${hiddenByExclude} excluded` : ''}
           </span>
-          <span>Packet → Open → Extension autofill → Submit → Applied</span>
         </div>
       </div>
 

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ExternalLink, Inbox, Plus, Search, Trash2, X } from 'lucide-react';
+import { ExternalLink, Inbox, MapPin, Plus, Search, Trash2, X } from 'lucide-react';
 import {
   APP_STATUSES,
   AppStatus,
@@ -9,6 +9,8 @@ import {
   TRACK_BADGE_STYLES,
   TRACK_TYPES,
   TrackType,
+  extractLocation,
+  formatDateDMY,
   normalizeOpportunityUrl,
   normalizeTrack,
   resolveRowLinks,
@@ -46,6 +48,7 @@ export function AppliedTab({
   const [company, setCompany] = useState('');
   const [role, setRole] = useState('');
   const [track, setTrack] = useState<TrackType>('Intern');
+  const [location, setLocation] = useState('');
   const [dateApplied, setDateApplied] = useState(todayIso());
   const [status, setStatus] = useState<AppStatus>('Applied');
   const [url, setUrl] = useState('');
@@ -109,7 +112,8 @@ export function AppliedTab({
       if (statusFilter !== 'All' && r.status !== statusFilter) return false;
       if (trackFilter !== 'All' && rowTrack !== trackFilter) return false;
       if (!q) return true;
-      return `${r.source} ${r.company} ${r.role} ${rowTrack} ${r.notes || ''}`
+      const locText = extractLocation(r).label;
+      return `${r.source} ${r.company} ${r.role} ${rowTrack} ${locText} ${r.notes || ''}`
         .toLowerCase()
         .includes(q);
     });
@@ -124,6 +128,7 @@ export function AppliedTab({
       company: company.trim(),
       role: role.trim(),
       category: track,
+      location: location.trim(),
       dateApplied: dateApplied || todayIso(),
       status,
       url: cleanUrl,
@@ -133,6 +138,7 @@ export function AppliedTab({
     setCompany('');
     setRole('');
     setTrack('Intern');
+    setLocation('');
     setDateApplied(todayIso());
     setStatus('Applied');
     setUrl('');
@@ -302,7 +308,19 @@ export function AppliedTab({
                 className={`${INPUT_CLASS} font-mono text-[11.5px]`}
               />
             </div>
-            <div className="sm:col-span-10">
+            <div className="sm:col-span-3">
+              <label className="block text-[11px] font-semibold text-[#475569] mb-1">
+                Location (optional)
+              </label>
+              <input
+                type="text"
+                value={location}
+                onChange={(e) => setLocation(e.target.value)}
+                placeholder="Remote or city, country"
+                className={INPUT_CLASS}
+              />
+            </div>
+            <div className="sm:col-span-7">
               <label className="block text-[11px] font-semibold text-[#475569] mb-1">
                 Link (optional)
               </label>
@@ -335,6 +353,7 @@ export function AppliedTab({
                 <th className="py-2.5 px-4 font-semibold w-28">Source</th>
                 <th className="py-2.5 px-4 font-semibold">Company / Institute</th>
                 <th className="py-2.5 px-4 font-semibold">Role / Project</th>
+                <th className="py-2.5 px-4 font-semibold w-40">Location</th>
                 <th className="py-2.5 px-4 font-semibold w-28">Track</th>
                 <th className="py-2.5 px-4 font-semibold w-28">Date</th>
                 <th className="py-2.5 px-4 font-semibold w-36">Status</th>
@@ -345,7 +364,7 @@ export function AppliedTab({
             <tbody className="divide-y divide-[#F1F5F9]">
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-16 px-4 text-center">
+                  <td colSpan={9} className="py-16 px-4 text-center">
                     <div className="inline-flex flex-col items-center gap-2.5">
                       <div className="w-10 h-10 rounded-xl bg-[#EFF6FF] border border-[#BFDBFE] flex items-center justify-center text-[#2563EB]">
                         <Inbox className="w-5 h-5 stroke-[1.7]" />
@@ -386,6 +405,7 @@ export function AppliedTab({
                   const badge = STATUS_BADGE_STYLES[row.status];
                   const rowTrack = normalizeTrack(row.category, row.role, row.notes || '');
                   const trackBadge = TRACK_BADGE_STYLES[rowTrack];
+                  const loc = extractLocation(row);
                   return (
                     <tr
                       key={row.id}
@@ -397,7 +417,7 @@ export function AppliedTab({
                       <td className="py-2.5 px-4 font-semibold text-[#0F172A] max-w-[230px] truncate">
                         {row.company}
                       </td>
-                      <td className="py-2.5 px-4 text-[#334155] max-w-[330px] truncate">
+                      <td className="py-2.5 px-4 text-[#334155] max-w-[300px] truncate">
                         {row.role}
                         {row.lastEmailSubject && (
                           <span
@@ -406,6 +426,28 @@ export function AppliedTab({
                           >
                             mail
                           </span>
+                        )}
+                      </td>
+                      <td className="py-2 px-4 whitespace-nowrap max-w-[180px]">
+                        {loc.label ? (
+                          loc.isRemote ? (
+                            <span
+                              className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#ECFDF5] border border-[#A7F3D0] text-[11px] font-semibold text-[#047857] max-w-[164px] truncate"
+                              title={loc.label}
+                            >
+                              {loc.label}
+                            </span>
+                          ) : (
+                            <span
+                              className="inline-flex items-center gap-1 text-[12px] text-[#475569] max-w-[164px] truncate"
+                              title={loc.label}
+                            >
+                              <MapPin className="w-3 h-3 text-[#94A3B8] shrink-0" />
+                              <span className="truncate">{loc.label}</span>
+                            </span>
+                          )
+                        ) : (
+                          <span className="text-[12px] text-[#94A3B8]">—</span>
                         )}
                       </td>
                       <td className="py-2 px-4 whitespace-nowrap">
@@ -417,7 +459,7 @@ export function AppliedTab({
                         </span>
                       </td>
                       <td className="py-2.5 px-4 font-mono tabular-nums text-[11.5px] text-[#64748B] whitespace-nowrap">
-                        {row.dateApplied || '—'}
+                        {formatDateDMY(row.dateApplied) || '—'}
                       </td>
                       <td className="py-1.5 px-4 whitespace-nowrap">
                         <DarkDropdown

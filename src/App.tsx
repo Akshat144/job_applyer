@@ -15,12 +15,14 @@ import {
   PlatformLink,
   RunLogData,
   StudentProfile,
+  extractLocation,
   formatMaskedKeyLabel,
   normalizeFingerprint,
   normalizeOpportunityUrl,
   normalizeTrack,
   sanitizeExternalUrl,
 } from './types';
+import type { User } from 'firebase/auth';
 import {
   DismissedStore,
   buildDemoDataset,
@@ -43,7 +45,9 @@ import {
   resetGeminiUsage,
   saveApiKeys,
   saveApplied,
+  saveDismissedStore,
   saveFeedConfig,
+  saveGeminiUsage,
   saveKeySwitches,
   saveKeywordRules,
   saveNeedsAction,
@@ -53,8 +57,30 @@ import {
   todayIso,
 } from './lib/localStore';
 import { extractJsonObject, runWithKeyPool } from './lib/keyPoolRunner';
-import { connectGmail, describeAuthError, disconnectGmail, initAuth } from './lib/firebase';
+import {
+  connectGmail,
+  describeAuthError,
+  disconnectGmail,
+  isQuotaExceededError,
+  onAuthUserChanged,
+  signInWithGoogle,
+  signOutUser,
+} from './lib/firebase';
+import {
+  KnownCloudIds,
+  loadAndMergeWorkspace,
+  subscribeToWorkspace,
+  syncAppliedChanges,
+  syncDismissedDoc,
+  syncFeedSettingsDoc,
+  syncNeedsChanges,
+  syncPlatformsChanges,
+  syncProfileDoc,
+  syncRunLogDoc,
+  syncUsageDoc,
+} from './lib/cloudSync';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { AccountMenu, CloudSyncStatus } from './components/AccountMenu';
 import { AppliedTab } from './components/AppliedTab';
 import { NeedsActionTab } from './components/NeedsActionTab';
 import { ProfileFeedTab } from './components/ProfileFeedTab';
@@ -128,64 +154,422 @@ function CommandCenter() {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const autoSyncedOnMountRef = useRef(false);
 
-  // Clear in-memory Gmail token automatically if Firebase session signs out
+  // Firebase Auth & Cloud Sync state
+  const [cloudUser, setCloudUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [isSigningInGoogle, setIsSigningInGoogle] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<CloudSyncStatus>('local');
+  const [syncMessage, setSyncMessage] = useState<string | null>(null);
+  const [lastCloudSyncAt, setLastCloudSyncAt] = useState('');
+
+  const knownCloudIdsRef = useRef<KnownCloudIds>({
+    applied: new Set(),
+    needsAction: new Set(),
+    platforms: new Set(),
+    privateDocs: new Set(),
+  });
+  const unsubCloudRef = useRef<(() => void) | null>(null);
+  const cloudReadyRef = useRef(false);
+  const profileSyncTimerRef = useRef<number | null>(null);
+  const feedSyncTimerRef = useRef<number | null>(null);
+
+  // Latest-state refs for safe async cloud writes without stale closures
+  const cloudUserRef = useRef<User | null>(null);
+  const profileRef = useRef(profile);
+  const appliedRowsRef = useRef(appliedRows);
+  const needsRowsRef = useRef(needsRows);
+  const platformsRef = useRef(platforms);
+  const feedConfigRef = useRef(feedConfig);
+  const keywordRulesRef = useRef(keywordRules);
+  const dismissedStoreRef = useRef(dismissedStore);
+  const runLogRef = useRef(runLog);
+  const geminiUsageRef = useRef(geminiUsage);
+
   useEffect(() => {
-    const unsubscribe = initAuth(() => {
-      setGmailToken(null);
-      setGmailEmail('');
-    });
-    return unsubscribe;
-  }, []);
+    cloudUserRef.current = cloudUser;
+  }, [cloudUser]);
+  useEffect(() => {
+    profileRef.current = profile;
+  }, [profile]);
+  useEffect(() => {
+    appliedRowsRef.current = appliedRows;
+  }, [appliedRows]);
+  useEffect(() => {
+    needsRowsRef.current = needsRows;
+  }, [needsRows]);
+  useEffect(() => {
+    platformsRef.current = platforms;
+  }, [platforms]);
+  useEffect(() => {
+    feedConfigRef.current = feedConfig;
+  }, [feedConfig]);
+  useEffect(() => {
+    keywordRulesRef.current = keywordRules;
+  }, [keywordRules]);
+  useEffect(() => {
+    dismissedStoreRef.current = dismissedStore;
+  }, [dismissedStore]);
+  useEffect(() => {
+    runLogRef.current = runLog;
+  }, [runLog]);
+  useEffect(() => {
+    geminiUsageRef.current = geminiUsage;
+  }, [geminiUsage]);
 
   const dismissToast = (id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   };
 
-  const notify = (message: string, tone: ToastTone = 'neutral') => {
+  const notify = useCallback((message: string, tone: ToastTone = 'neutral') => {
     const id = makeId('toast');
     setToasts((prev) => [...prev.slice(-2), { id, message, tone }]);
     window.setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 3400);
+  }, []);
+
+  const reportCloudError = useCallback(
+    (err: unknown) => {
+      setSyncStatus('error');
+      if (isQuotaExceededError(err)) {
+        const msg = 'Daily cloud database quota reached. Resets at midnight Pacific.';
+        setSyncMessage(msg);
+        notify(msg, 'error');
+        return;
+      }
+      const msg =
+        err instanceof Error
+          ? err.message.includes('permission') || err.message.includes('PERMISSION_DENIED')
+            ? 'Cloud permission denied. Please sign in again.'
+            : 'Cloud sync paused — local changes are still saved.'
+          : 'Cloud sync error.';
+      setSyncMessage(msg);
+    },
+    [notify]
+  );
+
+  const runCloudHydrateAndSubscribe = useCallback(
+    async (user: User, showToast = false) => {
+      setSyncStatus('syncing');
+      setSyncMessage(null);
+      if (unsubCloudRef.current) {
+        unsubCloudRef.current();
+        unsubCloudRef.current = null;
+      }
+      try {
+        const { merged, knownIds, uploadedCount } = await loadAndMergeWorkspace(
+          user.uid,
+          user.displayName || user.email?.split('@')[0] || 'ApplyDesk User',
+          {
+            profile: profileRef.current,
+            appliedRows: appliedRowsRef.current,
+            needsRows: needsRowsRef.current,
+            platforms: platformsRef.current,
+            feedConfig: feedConfigRef.current,
+            keywordRules: keywordRulesRef.current,
+            dismissedStore: dismissedStoreRef.current,
+            runLog: runLogRef.current,
+            geminiUsage: geminiUsageRef.current,
+          }
+        );
+
+        knownCloudIdsRef.current = knownIds;
+        cloudReadyRef.current = true;
+
+        // Hydrate state & localStorage cache with merged data
+        setProfile(saveProfile(merged.profile));
+        profileRef.current = merged.profile;
+        setAppliedRows(merged.appliedRows);
+        appliedRowsRef.current = merged.appliedRows;
+        saveApplied(merged.appliedRows);
+        setNeedsRows(merged.needsRows);
+        needsRowsRef.current = merged.needsRows;
+        saveNeedsAction(merged.needsRows);
+        setPlatforms(merged.platforms);
+        platformsRef.current = merged.platforms;
+        savePlatforms(merged.platforms);
+        setFeedConfig(merged.feedConfig);
+        feedConfigRef.current = merged.feedConfig;
+        saveFeedConfig(merged.feedConfig);
+        setKeywordRules(merged.keywordRules);
+        keywordRulesRef.current = merged.keywordRules;
+        saveKeywordRules(merged.keywordRules);
+        setDismissedStore(merged.dismissedStore);
+        dismissedStoreRef.current = merged.dismissedStore;
+        saveDismissedStore(merged.dismissedStore);
+        if (merged.runLog) {
+          setRunLog(merged.runLog);
+          runLogRef.current = merged.runLog;
+          saveRunLog(merged.runLog);
+        }
+        setGeminiUsage(merged.geminiUsage);
+        geminiUsageRef.current = merged.geminiUsage;
+        saveGeminiUsage(merged.geminiUsage);
+
+        const nowIso = new Date().toISOString();
+        setLastCloudSyncAt(nowIso);
+        setSyncStatus('synced');
+        setSyncMessage(null);
+
+        if (showToast) {
+          notify(
+            uploadedCount > 0
+              ? `Cloud synced (${uploadedCount} local update${uploadedCount === 1 ? '' : 's'} uploaded).`
+              : 'Synced with your cloud workspace.',
+            'success'
+          );
+        }
+
+        // Attach live cross-profile listeners (never write inside onSnapshot)
+        unsubCloudRef.current = subscribeToWorkspace(
+          user.uid,
+          knownIds,
+          {
+            onProfile: (p) => {
+              profileRef.current = p;
+              setProfile(p);
+              saveProfile(p);
+            },
+            onFeedSettings: (f, kw) => {
+              feedConfigRef.current = f;
+              keywordRulesRef.current = kw;
+              setFeedConfig(f);
+              setKeywordRules(kw);
+              saveFeedConfig(f);
+              saveKeywordRules(kw);
+            },
+            onDismissed: (d) => {
+              dismissedStoreRef.current = d;
+              setDismissedStore(d);
+              saveDismissedStore(d);
+            },
+            onRunLog: (r) => {
+              runLogRef.current = r;
+              setRunLog(r);
+              saveRunLog(r);
+            },
+            onUsage: (u) => {
+              geminiUsageRef.current = u;
+              setGeminiUsage(u);
+              saveGeminiUsage(u);
+            },
+            onApplied: (rows) => {
+              appliedRowsRef.current = rows;
+              setAppliedRows(rows);
+              saveApplied(rows);
+              setLastCloudSyncAt(new Date().toISOString());
+              setSyncStatus('synced');
+            },
+            onNeeds: (rows) => {
+              needsRowsRef.current = rows;
+              setNeedsRows(rows);
+              saveNeedsAction(rows);
+              setLastCloudSyncAt(new Date().toISOString());
+              setSyncStatus('synced');
+            },
+            onPlatforms: (plats) => {
+              platformsRef.current = plats;
+              setPlatforms(plats);
+              savePlatforms(plats);
+            },
+          },
+          reportCloudError
+        );
+      } catch (err) {
+        reportCloudError(err);
+      }
+    },
+    [notify, reportCloudError]
+  );
+
+  // Subscribe to Firebase Auth changes
+  useEffect(() => {
+    const unsubscribe = onAuthUserChanged((user) => {
+      setAuthReady(true);
+      setCloudUser(user);
+      if (!user) {
+        cloudReadyRef.current = false;
+        if (unsubCloudRef.current) {
+          unsubCloudRef.current();
+          unsubCloudRef.current = null;
+        }
+        setGmailToken(null);
+        setGmailEmail('');
+        setSyncStatus('local');
+        setSyncMessage(null);
+      } else {
+        void runCloudHydrateAndSubscribe(user, false);
+      }
+    });
+    return () => {
+      unsubscribe();
+      if (unsubCloudRef.current) {
+        unsubCloudRef.current();
+        unsubCloudRef.current = null;
+      }
+      if (profileSyncTimerRef.current) window.clearTimeout(profileSyncTimerRef.current);
+      if (feedSyncTimerRef.current) window.clearTimeout(feedSyncTimerRef.current);
+    };
+  }, [runCloudHydrateAndSubscribe]);
+
+  const handleSignInGoogle = async () => {
+    setIsSigningInGoogle(true);
+    try {
+      const user = await signInWithGoogle();
+      notify(`Signed in as ${user.displayName || user.email}. Syncing cloud data…`, 'success');
+    } catch (err) {
+      const msg = describeAuthError(err, 'signin');
+      notify(msg, 'error');
+      setSyncStatus('error');
+      setSyncMessage(msg);
+    } finally {
+      setIsSigningInGoogle(false);
+    }
+  };
+
+  const handleSignOutGoogle = async () => {
+    await signOutUser();
+    notify('Signed out. Local copy remains in this browser.', 'neutral');
+  };
+
+  const handleManualCloudSync = async () => {
+    if (!cloudUserRef.current) return;
+    await runCloudHydrateAndSubscribe(cloudUserRef.current, true);
+  };
+
+  const markCloudSynced = () => {
+    setLastCloudSyncAt(new Date().toISOString());
+    setSyncStatus('synced');
+    setSyncMessage(null);
   };
 
   const persistProfile = (next: StudentProfile) => {
-    setProfile(saveProfile(next));
+    const saved = saveProfile(next);
+    profileRef.current = saved;
+    setProfile(saved);
+    const uid = cloudUserRef.current?.uid;
+    if (uid && cloudReadyRef.current) {
+      if (profileSyncTimerRef.current) window.clearTimeout(profileSyncTimerRef.current);
+      setSyncStatus('syncing');
+      profileSyncTimerRef.current = window.setTimeout(() => {
+        void syncProfileDoc(uid, knownCloudIdsRef.current, profileRef.current)
+          .then(markCloudSynced)
+          .catch(reportCloudError);
+      }, 700);
+    }
   };
 
   const persistApplied = (next: AppliedRow[]) => {
+    const prev = appliedRowsRef.current;
+    appliedRowsRef.current = next;
     setAppliedRows(next);
     saveApplied(next);
+    const uid = cloudUserRef.current?.uid;
+    if (uid && cloudReadyRef.current) {
+      setSyncStatus('syncing');
+      void syncAppliedChanges(uid, knownCloudIdsRef.current, prev, next)
+        .then(markCloudSynced)
+        .catch(reportCloudError);
+    }
   };
 
   const persistNeeds = (next: NeedsActionRow[]) => {
+    const prev = needsRowsRef.current;
+    needsRowsRef.current = next;
     setNeedsRows(next);
     saveNeedsAction(next);
+    const uid = cloudUserRef.current?.uid;
+    if (uid && cloudReadyRef.current) {
+      setSyncStatus('syncing');
+      void syncNeedsChanges(uid, knownCloudIdsRef.current, prev, next)
+        .then(markCloudSynced)
+        .catch(reportCloudError);
+    }
   };
 
   const persistPlatforms = (next: PlatformLink[]) => {
+    const prev = platformsRef.current;
+    platformsRef.current = next;
     setPlatforms(next);
     savePlatforms(next);
+    const uid = cloudUserRef.current?.uid;
+    if (uid && cloudReadyRef.current) {
+      setSyncStatus('syncing');
+      void syncPlatformsChanges(uid, knownCloudIdsRef.current, prev, next)
+        .then(markCloudSynced)
+        .catch(reportCloudError);
+    }
   };
 
   const persistFeedConfig = (next: FeedConfig) => {
+    feedConfigRef.current = next;
     setFeedConfig(next);
     saveFeedConfig(next);
+    const uid = cloudUserRef.current?.uid;
+    if (uid && cloudReadyRef.current) {
+      if (feedSyncTimerRef.current) window.clearTimeout(feedSyncTimerRef.current);
+      setSyncStatus('syncing');
+      feedSyncTimerRef.current = window.setTimeout(() => {
+        void syncFeedSettingsDoc(
+          uid,
+          knownCloudIdsRef.current,
+          feedConfigRef.current,
+          keywordRulesRef.current
+        )
+          .then(markCloudSynced)
+          .catch(reportCloudError);
+      }, 600);
+    }
   };
 
   const persistRunLog = (next: RunLogData) => {
+    runLogRef.current = next;
     setRunLog(next);
     saveRunLog(next);
+    const uid = cloudUserRef.current?.uid;
+    if (uid && cloudReadyRef.current) {
+      setSyncStatus('syncing');
+      void syncRunLogDoc(uid, knownCloudIdsRef.current, next)
+        .then(markCloudSynced)
+        .catch(reportCloudError);
+    }
   };
 
   const persistApiKeys = (next: ApiKeyEntry[]) => {
+    // API key secrets stay strictly local in browser localStorage (never synced to cloud)
     setApiKeys(next);
     saveApiKeys(next);
   };
 
   const persistKeywordRules = (next: KeywordRules) => {
+    keywordRulesRef.current = next;
     setKeywordRules(next);
     saveKeywordRules(next);
+    const uid = cloudUserRef.current?.uid;
+    if (uid && cloudReadyRef.current) {
+      if (feedSyncTimerRef.current) window.clearTimeout(feedSyncTimerRef.current);
+      setSyncStatus('syncing');
+      feedSyncTimerRef.current = window.setTimeout(() => {
+        void syncFeedSettingsDoc(
+          uid,
+          knownCloudIdsRef.current,
+          feedConfigRef.current,
+          keywordRulesRef.current
+        )
+          .then(markCloudSynced)
+          .catch(reportCloudError);
+      }, 500);
+    }
+  };
+
+  const persistUsage = (next: GeminiUsageDaily) => {
+    geminiUsageRef.current = next;
+    setGeminiUsage(next);
+    saveGeminiUsage(next);
+    const uid = cloudUserRef.current?.uid;
+    if (uid && cloudReadyRef.current) {
+      void syncUsageDoc(uid, knownCloudIdsRef.current, next).catch(reportCloudError);
+    }
   };
 
   const appendSwitches = (events: KeySwitchEvent[]) => {
@@ -362,12 +746,14 @@ function CommandCenter() {
 
   // Actions: Needs Action -> Mark Applied
   const handleMarkApplied = (row: NeedsActionRow) => {
+    const loc = extractLocation(row).label;
     const moved: AppliedRow = {
       id: makeId('app'),
       source: row.source,
       company: row.company,
       role: row.role,
       category: normalizeTrack(row.track, row.role, row.summary || ''),
+      location: loc,
       dateApplied: todayIso(),
       status: 'Applied',
       url: row.url,
@@ -385,7 +771,13 @@ function CommandCenter() {
   const handleDeleteNeeds = (id: string) => {
     const target = needsRows.find((r) => r.id === id);
     if (target) {
-      setDismissedStore((prev) => recordDismissedRow(prev, target));
+      const nextDismissed = recordDismissedRow(dismissedStoreRef.current, target);
+      dismissedStoreRef.current = nextDismissed;
+      setDismissedStore(nextDismissed);
+      const uid = cloudUserRef.current?.uid;
+      if (uid && cloudReadyRef.current) {
+        void syncDismissedDoc(uid, knownCloudIdsRef.current, nextDismissed).catch(reportCloudError);
+      }
       notify(`Dismissed ${target.company} (won't re-appear on sync).`, 'neutral');
     }
     persistNeeds(needsRows.filter((r) => r.id !== id));
@@ -661,7 +1053,9 @@ function CommandCenter() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Gemini search failed.');
-      if (data.geminiCallsUsed) setGeminiUsage(incrementGeminiUsage('search', Number(data.geminiCallsUsed)));
+      if (data.geminiCallsUsed) {
+        persistUsage(incrementGeminiUsage('search', Number(data.geminiCallsUsed)));
+      }
 
       const incoming = (Array.isArray(data.jobs) ? data.jobs : []) as NeedsActionRow[];
       const backendExcluded = Number(data.excludedCount || 0);
@@ -889,6 +1283,18 @@ function CommandCenter() {
                 })}
               </nav>
             </div>
+
+            <AccountMenu
+              user={cloudUser}
+              authReady={authReady}
+              isSigningIn={isSigningInGoogle}
+              syncStatus={syncStatus}
+              syncMessage={syncMessage}
+              lastCloudSyncAt={lastCloudSyncAt}
+              onSignIn={handleSignInGoogle}
+              onSyncNow={handleManualCloudSync}
+              onSignOut={handleSignOutGoogle}
+            />
           </div>
         </header>
 
@@ -918,7 +1324,6 @@ function CommandCenter() {
                   activeInterviewsAssessments={activeInterviewsAssessments}
                   profile={profile}
                   platforms={platforms}
-                  feedConfig={feedConfig}
                   keywordRules={keywordRules}
                   isSearchingFree={isSearchingFree}
                   isSearchingGemini={isSearchingGemini}
@@ -982,7 +1387,7 @@ function CommandCenter() {
                   onDisconnectGmail={handleDisconnectGmail}
                   onImportRunLogFile={handleImportRunLogFile}
                   onResetGeminiCounter={() => {
-                    setGeminiUsage(resetGeminiUsage());
+                    persistUsage(resetGeminiUsage());
                     persistApiKeys(
                       apiKeys.map((k) => ({ ...k, requestsToday: 0, usageDate: todayIso() }))
                     );

@@ -190,34 +190,101 @@ export function matchesKeywordList(text: string, keywords: string[]): boolean {
   });
 }
 
+function parseDateValue(raw?: string): { date: Date | null; dateOnly: boolean } {
+  const s = String(raw || '').trim();
+  if (!s) return { date: null, dateOnly: false };
+
+  const utcMatch = s.match(/^(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2})(?::(\d{2}))?\s*UTC$/i);
+  const dateOnlyMatch = s.match(/^(\d{4}-\d{2}-\d{2})$/);
+  const spaceDateTimeMatch = s.match(/^(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2})(?::(\d{2}))?$/);
+
+  if (dateOnlyMatch) {
+    const d = new Date(`${dateOnlyMatch[1]}T00:00:00`);
+    return { date: Number.isNaN(d.getTime()) ? null : d, dateOnly: true };
+  }
+
+  const candidate = utcMatch
+    ? `${utcMatch[1]}T${utcMatch[2]}:${utcMatch[3] || '00'}Z`
+    : spaceDateTimeMatch
+      ? `${spaceDateTimeMatch[1]}T${spaceDateTimeMatch[2]}:${spaceDateTimeMatch[3] || '00'}`
+      : s;
+
+  const d = new Date(candidate);
+  return { date: Number.isNaN(d.getTime()) ? null : d, dateOnly: false };
+}
+
+function toDMY(d: Date): string {
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const yyyy = d.getFullYear();
+  return `${dd}/${mm}/${yyyy}`;
+}
+
+export function formatDateDMY(raw?: string): string {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+
+  const parsed = parseDateValue(s);
+  if (parsed.date) return toDMY(parsed.date);
+
+  // Convert embedded YYYY-MM-DD (e.g., "Deadline 2027-02-15", "Posted 2026-12-22") to DD/MM/YYYY
+  return s.replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, '$3/$2/$1');
+}
+
 export function formatLocalDateTime(raw?: string): string {
   const s = String(raw || '').trim();
   if (!s) return 'Never';
 
-  // Normalize "2026-12-22 04:40 UTC" -> ISO string for reliable local conversion
-  const utcMatch = s.match(/^(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2})(?::(\d{2}))?\s*UTC$/i);
-  const dateOnlyMatch = s.match(/^(\d{4}-\d{2}-\d{2})$/);
-  const candidate = utcMatch
-    ? `${utcMatch[1]}T${utcMatch[2]}:${utcMatch[3] || '00'}Z`
-    : s;
+  const { date, dateOnly } = parseDateValue(s);
+  if (!date) return formatDateDMY(s);
 
-  const d = new Date(dateOnlyMatch ? `${dateOnlyMatch[1]}T00:00:00` : candidate);
-  if (Number.isNaN(d.getTime())) return s;
+  const datePart = toDMY(date);
+  if (dateOnly) return datePart;
 
-  const datePart = new Intl.DateTimeFormat(undefined, {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  }).format(d);
+  const hh = String(date.getHours()).padStart(2, '0');
+  const min = String(date.getMinutes()).padStart(2, '0');
+  return `${datePart} · ${hh}:${min}`;
+}
 
-  if (dateOnlyMatch) return datePart;
+const GENERIC_REASON_RE =
+  /^(manual apply|ats form|ats form \+ resume upload|external form|external|web search|manual gemini search|custom institute form|login wall|captcha|custom screening question|auto-?applied|auto-?submitted)/i;
 
-  const timePart = new Intl.DateTimeFormat(undefined, {
-    hour: 'numeric',
-    minute: '2-digit',
-  }).format(d);
+export function extractLocation(row: {
+  location?: string;
+  reason?: string;
+  summary?: string;
+  role?: string;
+}): { label: string; isRemote: boolean } {
+  const explicit = String(row.location || '').trim();
+  let candidate = explicit;
 
-  return `${datePart} · ${timePart}`;
+  if (!candidate && row.reason) {
+    const firstPart = String(row.reason).split('·')[0].trim();
+    if (firstPart && !GENERIC_REASON_RE.test(firstPart)) {
+      candidate = firstPart;
+    }
+  }
+
+  if (!candidate) {
+    const hay = `${row.summary || ''} ${row.role || ''}`;
+    if (/\b(remote|work from home|wfh|anywhere)\b/i.test(hay)) {
+      return { label: 'Remote', isRemote: true };
+    }
+    if (/\b(online|virtual)\b/i.test(hay)) {
+      return { label: 'Online', isRemote: true };
+    }
+    if (/\bhybrid\b/i.test(hay)) {
+      return { label: 'Hybrid', isRemote: false };
+    }
+    return { label: '', isRemote: false };
+  }
+
+  const cleaned = candidate.replace(/^location:\s*/i, '').trim();
+  if (!cleaned || /^nan$|^none$|^n\/?a$/i.test(cleaned)) {
+    return { label: '', isRemote: false };
+  }
+  const isRemote = /\b(remote|online|virtual|anywhere|wfh|work from home)\b/i.test(cleaned);
+  return { label: cleaned.slice(0, 120), isRemote };
 }
 
 export interface StudentProfile {
@@ -245,6 +312,7 @@ export interface AppliedRow {
   company: string;
   role: string;
   category?: TrackType;
+  location?: string;
   dateApplied: string;
   status: AppStatus;
   url: string;
@@ -262,6 +330,7 @@ export interface NeedsActionRow {
   company: string;
   role: string;
   track: TrackType;
+  location?: string;
   deadlineOrPosted: string;
   url: string;
   platformUrl?: string;

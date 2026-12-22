@@ -2,7 +2,7 @@
   "entities": {
     "UserAccount": {
       "title": "User Account",
-      "description": "Minimal root owner document for a user workspace.",
+      "description": "Minimal root owner document for an ApplyDesk user workspace (no PII).",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -25,157 +25,203 @@
       },
       "required": ["ownerId", "displayName", "createdAt", "updatedAt"]
     },
-    "CandidateProfile": {
-      "title": "Candidate Profile",
-      "description": "Private PII and master resume profile for tailoring resumes and answering extended application forms.",
+    "StudentProfileDoc": {
+      "title": "Student Profile",
+      "description": "Private PII and parsed resume text isolated under /users/{userId}/private/profile.",
       "type": "object",
       "properties": {
-        "ownerId": {
-          "type": "string",
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "fullName": { "type": "string", "maxLength": 120 },
         "email": { "type": "string", "maxLength": 160 },
         "phone": { "type": "string", "maxLength": 40 },
-        "location": { "type": "string", "maxLength": 140 },
-        "headline": { "type": "string", "maxLength": 180 },
-        "linkedinUrl": { "type": "string", "maxLength": 300 },
+        "college": { "type": "string", "maxLength": 160 },
+        "branch": { "type": "string", "maxLength": 120 },
+        "graduationYear": { "type": "string", "maxLength": 20 },
+        "cgpa": { "type": "string", "maxLength": 20 },
+        "skills": { "type": "string", "maxLength": 4000 },
         "githubUrl": { "type": "string", "maxLength": 300 },
+        "linkedinUrl": { "type": "string", "maxLength": 300 },
         "portfolioUrl": { "type": "string", "maxLength": 300 },
+        "location": { "type": "string", "maxLength": 140 },
         "workAuthorization": { "type": "string", "maxLength": 120 },
-        "requiresSponsorship": { "type": "string", "maxLength": 40 },
-        "yearsExperience": { "type": "string", "maxLength": 40 },
-        "salaryExpectation": { "type": "string", "maxLength": 100 },
-        "noticePeriod": { "type": "string", "maxLength": 80 },
-        "masterResumeText": { "type": "string", "maxLength": 40000 },
+        "resumeFileName": { "type": "string", "maxLength": 200 },
+        "resumeText": { "type": "string", "maxLength": 45000 },
+        "profileUpdatedAt": { "type": "string", "maxLength": 60 },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["ownerId", "fullName", "email", "masterResumeText", "updatedAt"]
+      "required": ["ownerId", "fullName", "email", "resumeText", "updatedAt"]
     },
-    "JobPlatform": {
-      "title": "Job Platform",
-      "description": "A built-in or user-added job board included in discovery searches.",
+    "FeedSettingsDoc": {
+      "title": "Feed & Keyword Settings",
+      "description": "Synced jobs.json feed URL, ATS board slugs, and include/exclude keyword rules.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "feedUrl": { "type": "string", "maxLength": 600 },
+        "runLogUrl": { "type": "string", "maxLength": 600 },
+        "greenhouseBoards": { "type": "string", "maxLength": 1000 },
+        "leverBoards": { "type": "string", "maxLength": 1000 },
+        "lastSyncedAt": { "type": "string", "maxLength": 60 },
+        "includeKeywords": { "type": "array" },
+        "excludeKeywords": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "feedUrl", "runLogUrl", "includeKeywords", "excludeKeywords", "updatedAt"]
+    },
+    "DismissedStateDoc": {
+      "title": "Dismissed Opportunities",
+      "description": "Bounded lists of dismissed IDs, URLs, and fingerprints so deleted roles never reappear on sync.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ids": { "type": "array" },
+        "urls": { "type": "array" },
+        "fingerprints": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "ids", "urls", "fingerprints", "updatedAt"]
+    },
+    "RunLogDoc": {
+      "title": "Latest Run Log",
+      "description": "Synced detailed scan history summary including per-platform metrics and blocked events.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "runDate": { "type": "string", "maxLength": 80 },
+        "updatedAtIso": { "type": "string", "maxLength": 80 },
+        "sourceLabel": { "type": "string", "maxLength": 160 },
+        "newlyAdded": { "type": "integer" },
+        "totalScanned": { "type": "integer" },
+        "totalStored": { "type": "integer" },
+        "totalSkipped": { "type": "integer" },
+        "droppedBroken": { "type": "integer" },
+        "droppedClosed": { "type": "integer" },
+        "droppedExcluded": { "type": "integer" },
+        "deduplicatedCount": { "type": "integer" },
+        "blockedByAntiBot": { "type": "integer" },
+        "platforms": { "type": "array" },
+        "blockedEvents": { "type": "array" },
+        "notes": { "type": "string", "maxLength": 1200 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "runDate", "sourceLabel", "platforms", "blockedEvents", "updatedAt"]
+    },
+    "UsageDoc": {
+      "title": "Daily Usage Counters",
+      "description": "Daily call counters for Gmail sync, tailor notes, and manual search (no secrets).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "maxLength": 20 },
+        "count": { "type": "integer" },
+        "gmailCalls": { "type": "integer" },
+        "tailorCalls": { "type": "integer" },
+        "searchCalls": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "date", "count", "gmailCalls", "tailorCalls", "searchCalls", "updatedAt"]
+    },
+    "AppliedRowDoc": {
+      "title": "Applied Opportunity",
+      "description": "A tracked application in the Applied & Status tab.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "source": { "type": "string", "maxLength": 80 },
+        "company": { "type": "string", "maxLength": 160 },
+        "role": { "type": "string", "maxLength": 220 },
+        "category": { "type": "string", "enum": ["Intern", "Job", "Research", "Hackathon"] },
+        "location": { "type": "string", "maxLength": 160 },
+        "dateApplied": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["Applied", "Assessment", "Interview", "Offer", "Rejected"] },
+        "url": { "type": "string", "maxLength": 1000 },
+        "platformUrl": { "type": "string", "maxLength": 1000 },
+        "directUrl": { "type": "string", "maxLength": 1000 },
+        "linkStatus": { "type": "string", "enum": ["verified", "unverified_antibot"] },
+        "notes": { "type": "string", "maxLength": 6000 },
+        "origin": { "type": "string", "enum": ["auto", "manual", "gmail"] },
+        "lastEmailSubject": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "source", "company", "role", "category", "dateApplied", "status", "url", "createdAt", "updatedAt"]
+    },
+    "NeedsActionRowDoc": {
+      "title": "Needs Action Opportunity",
+      "description": "A queued opportunity waiting for user review in the Needs Action tab.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "source": { "type": "string", "maxLength": 80 },
+        "company": { "type": "string", "maxLength": 160 },
+        "role": { "type": "string", "maxLength": 220 },
+        "track": { "type": "string", "enum": ["Intern", "Job", "Research", "Hackathon"] },
+        "location": { "type": "string", "maxLength": 160 },
+        "deadlineOrPosted": { "type": "string", "maxLength": 80 },
+        "url": { "type": "string", "maxLength": 1000 },
+        "platformUrl": { "type": "string", "maxLength": 1000 },
+        "directUrl": { "type": "string", "maxLength": 1000 },
+        "linkStatus": { "type": "string", "enum": ["verified", "unverified_antibot"] },
+        "reason": { "type": "string", "maxLength": 600 },
+        "summary": { "type": "string", "maxLength": 2000 },
+        "tailoredNote": { "type": "string", "maxLength": 8000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "source", "company", "role", "track", "deadlineOrPosted", "url", "createdAt", "updatedAt"]
+    },
+    "PlatformLinkDoc": {
+      "title": "Saved Platform Link",
+      "description": "Built-in or custom job board shortcut for manual search.",
       "type": "object",
       "properties": {
         "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "name": { "type": "string", "maxLength": 80 },
         "domain": { "type": "string", "maxLength": 160 },
-        "searchUrlTemplate": { "type": "string", "maxLength": 400 },
-        "enabled": { "type": "boolean" },
+        "urlTemplate": { "type": "string", "maxLength": 600 },
         "isCustom": { "type": "boolean" },
-        "createdAt": { "type": "string", "format": "date-time" }
-      },
-      "required": ["ownerId", "name", "domain", "enabled", "isCustom", "createdAt"]
-    },
-    "SearchFilterPreset": {
-      "title": "Search Filter Preset",
-      "description": "Saved search criteria and filtering preferences for multi-platform discovery.",
-      "type": "object",
-      "properties": {
-        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "name": { "type": "string", "maxLength": 80 },
-        "query": { "type": "string", "maxLength": 180 },
-        "location": { "type": "string", "maxLength": 120 },
-        "workMode": { "type": "string", "enum": ["any", "remote", "hybrid", "onsite"] },
-        "experienceLevel": { "type": "string", "maxLength": 60 },
-        "minSalary": { "type": "string", "maxLength": 60 },
-        "excludeKeywords": { "type": "string", "maxLength": 240 },
-        "createdAt": { "type": "string", "format": "date-time" }
-      },
-      "required": ["ownerId", "name", "query", "workMode", "createdAt"]
-    },
-    "JobApplication": {
-      "title": "Job Application",
-      "description": "Tracked job opportunity with tailored resume, cover note, extended form answers, and outcome status.",
-      "type": "object",
-      "properties": {
-        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "company": { "type": "string", "maxLength": 140 },
-        "role": { "type": "string", "maxLength": 180 },
-        "platform": { "type": "string", "maxLength": 80 },
-        "location": { "type": "string", "maxLength": 140 },
-        "workMode": { "type": "string", "enum": ["remote", "hybrid", "onsite", "unspecified"] },
-        "salaryRange": { "type": "string", "maxLength": 100 },
-        "jobUrl": { "type": "string", "maxLength": 600 },
-        "jobDescription": { "type": "string", "maxLength": 25000 },
-        "status": {
-          "type": "string",
-          "enum": ["saved", "tailoring", "applied", "assessment", "interview", "offer", "accepted", "rejected", "withdrawn"]
-        },
-        "appliedDate": { "type": "string", "maxLength": 40 },
-        "tailoredResumeText": { "type": "string", "maxLength": 40000 },
-        "coverNote": { "type": "string", "maxLength": 8000 },
-        "matchedKeywords": { "type": "array" },
-        "missingKeywords": { "type": "array" },
-        "formAnswers": { "type": "array" },
-        "notes": { "type": "string", "maxLength": 5000 },
-        "lastEmailSubject": { "type": "string", "maxLength": 240 },
-        "lastEmailDate": { "type": "string", "maxLength": 60 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["ownerId", "company", "role", "platform", "status", "createdAt", "updatedAt"]
-    },
-    "EmailEvent": {
-      "title": "Email Event",
-      "description": "Classified Gmail message related to a job application.",
-      "type": "object",
-      "properties": {
-        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "gmailMessageId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "sender": { "type": "string", "maxLength": 200 },
-        "subject": { "type": "string", "maxLength": 300 },
-        "receivedAt": { "type": "string", "maxLength": 80 },
-        "snippet": { "type": "string", "maxLength": 1200 },
-        "classification": {
-          "type": "string",
-          "enum": ["applied", "assessment", "interview", "offer", "accepted", "rejected", "other"]
-        },
-        "extractedCompany": { "type": "string", "maxLength": 140 },
-        "extractedRole": { "type": "string", "maxLength": 180 },
-        "summary": { "type": "string", "maxLength": 600 },
-        "actionRequired": { "type": "boolean" },
-        "appliedToPipeline": { "type": "boolean" },
-        "matchedAppId": { "type": "string", "maxLength": 128 },
-        "createdAt": { "type": "string", "format": "date-time" }
-      },
-      "required": [
-        "ownerId",
-        "gmailMessageId",
-        "sender",
-        "subject",
-        "receivedAt",
-        "classification",
-        "appliedToPipeline",
-        "createdAt"
-      ]
+      "required": ["ownerId", "name", "domain", "urlTemplate", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserAccount" },
-      "description": "Minimal root owner document."
+      "description": "Minimal root owner document (no PII)."
     },
-    "/users/{userId}/private/{docId}": {
-      "schema": { "$ref": "#/entities/CandidateProfile" },
-      "description": "Isolated private PII and master resume profile."
+    "/users/{userId}/private/profile": {
+      "schema": { "$ref": "#/entities/StudentProfileDoc" },
+      "description": "Isolated private student profile and resume text."
+    },
+    "/users/{userId}/private/feedSettings": {
+      "schema": { "$ref": "#/entities/FeedSettingsDoc" },
+      "description": "Synced jobs.json URL, ATS boards, and include/exclude keywords."
+    },
+    "/users/{userId}/private/dismissed": {
+      "schema": { "$ref": "#/entities/DismissedStateDoc" },
+      "description": "Bounded dismissed IDs, URLs, and fingerprints."
+    },
+    "/users/{userId}/private/runLog": {
+      "schema": { "$ref": "#/entities/RunLogDoc" },
+      "description": "Latest detailed scan metrics and blocked events."
+    },
+    "/users/{userId}/private/usage": {
+      "schema": { "$ref": "#/entities/UsageDoc" },
+      "description": "Daily API call counters (no secrets)."
+    },
+    "/users/{userId}/applied/{rowId}": {
+      "schema": { "$ref": "#/entities/AppliedRowDoc" },
+      "description": "Tracked applications synced across Chrome profiles and devices."
+    },
+    "/users/{userId}/needsAction/{rowId}": {
+      "schema": { "$ref": "#/entities/NeedsActionRowDoc" },
+      "description": "Queued opportunities synced across Chrome profiles and devices."
     },
     "/users/{userId}/platforms/{platformId}": {
-      "schema": { "$ref": "#/entities/JobPlatform" },
-      "description": "Enabled built-in and custom job boards."
-    },
-    "/users/{userId}/searchFilters/{filterId}": {
-      "schema": { "$ref": "#/entities/SearchFilterPreset" },
-      "description": "Saved discovery filter presets."
-    },
-    "/users/{userId}/applications/{appId}": {
-      "schema": { "$ref": "#/entities/JobApplication" },
-      "description": "Tracked job applications with tailored resumes and form answers."
-    },
-    "/users/{userId}/emailEvents/{eventId}": {
-      "schema": { "$ref": "#/entities/EmailEvent" },
-      "description": "Classified Gmail messages synced from the user mailbox."
+      "schema": { "$ref": "#/entities/PlatformLinkDoc" },
+      "description": "Saved job search platform shortcuts."
     }
   }
 }

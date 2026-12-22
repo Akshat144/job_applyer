@@ -247,6 +247,10 @@ export function incrementGeminiUsage(
   return next;
 }
 
+export function saveGeminiUsage(usage: GeminiUsageDaily): void {
+  writeJson(KEYS.geminiUsage, usage);
+}
+
 export function resetGeminiUsage(): GeminiUsageDaily {
   const fresh: GeminiUsageDaily = {
     date: todayIso(),
@@ -352,6 +356,8 @@ export function parseJobsFeedPayload(raw: unknown): {
           : undefined;
     const statusRaw = String(item.status || item.bucket || '').trim().toLowerCase();
 
+    const location = String(item.location || item.city || item.place || '').trim().slice(0, 120);
+
     if (
       statusRaw === 'applied' ||
       statusRaw === 'auto_applied' ||
@@ -368,6 +374,7 @@ export function parseJobsFeedPayload(raw: unknown): {
         company: company || 'Unknown',
         role: role || 'Role',
         category: normalizeTrack(item.category || item.track, role, String(item.notes || item.reason || '')),
+        location,
         dateApplied: String(item.dateApplied || item.date_applied || item.date || todayIso()).slice(0, 10),
         status: toStatus(statusRaw),
         url,
@@ -385,6 +392,7 @@ export function parseJobsFeedPayload(raw: unknown): {
         company: company || 'Unknown',
         role: role || 'Role',
         track: toTrack(item.track || item.category, role, summary),
+        location,
         deadlineOrPosted: String(
           item.deadlineOrPosted || item.deadline || item.posted || item.date || ''
         ).slice(0, 40),
@@ -511,6 +519,7 @@ export function buildDemoDataset(): {
         company: 'IIT Bombay — CS Department',
         role: 'Summer Research Internship (AI / NLP)',
         track: 'Research',
+        location: 'Mumbai, India',
         deadlineOrPosted: 'Deadline 2027-02-15',
         url: 'https://www.cse.iitb.ac.in/',
         reason: 'Custom institute form + SOP upload',
@@ -522,6 +531,7 @@ export function buildDemoDataset(): {
         company: 'Example AI Labs',
         role: 'ML Engineering Intern',
         track: 'Intern',
+        location: 'Remote',
         deadlineOrPosted: `Posted ${d}`,
         url: 'https://internshala.com/',
         reason: 'Login wall / CAPTCHA',
@@ -533,6 +543,7 @@ export function buildDemoDataset(): {
         company: 'Example Systems Inc.',
         role: 'Software Engineer (New Grad)',
         track: 'Job',
+        location: 'Bengaluru, India',
         deadlineOrPosted: `Posted ${d}`,
         url: 'https://boards.greenhouse.io/',
         reason: 'Custom screening question',
@@ -544,6 +555,7 @@ export function buildDemoDataset(): {
         company: 'Example AI Buildathon',
         role: 'Global AI Agents Hackathon',
         track: 'Hackathon',
+        location: 'Online',
         deadlineOrPosted: `Window ${d}`,
         url: 'https://devpost.com/',
         reason: 'Online · Hackathon',
@@ -557,6 +569,7 @@ export function buildDemoDataset(): {
         company: 'Sample Cloud Co.',
         role: 'SDE Intern',
         category: 'Intern',
+        location: 'Remote',
         dateApplied: d,
         status: 'Applied',
         url: 'https://jobs.lever.co/',

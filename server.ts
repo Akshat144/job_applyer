@@ -290,6 +290,7 @@ app.post('/api/jobs/public-search', async (req, res) => {
     company: string;
     role: string;
     track: CanonicalTrack;
+    location?: string;
     deadlineOrPosted: string;
     url: string;
     reason: string;
@@ -345,6 +346,7 @@ app.post('/api/jobs/public-search', async (req, res) => {
         company,
         role,
         track: inferTrack(role, summary),
+        location: String(it.location || 'Remote').trim().slice(0, 120) || 'Remote',
         deadlineOrPosted: String(it.date || '').slice(0, 10) || 'Recent',
         url: safeUrl(it.apply_url || it.url),
         reason: 'External form',
@@ -388,12 +390,16 @@ app.post('/api/jobs/public-search', async (req, res) => {
       const role = String(it.title || '').slice(0, 160);
       const summary = Array.isArray(it.tags) ? it.tags.slice(0, 6).join(', ') : '';
       const posted = it.created_at ? new Date(Number(it.created_at) * 1000).toISOString().slice(0, 10) : 'Recent';
+      const locLabel = it.remote
+        ? (it.location ? `${it.location} (Remote)` : 'Remote')
+        : String(it.location || '').trim();
       jobs.push({
         id: `arb_${it.slug || matched}`,
         source: 'Arbeitnow',
         company: String(it.company_name || 'Unknown').slice(0, 120),
         role,
         track: inferTrack(role, summary),
+        location: locLabel.slice(0, 120),
         deadlineOrPosted: posted,
         url: safeUrl(it.url),
         reason: 'External form',
@@ -447,6 +453,7 @@ app.post('/api/jobs/public-search', async (req, res) => {
           company,
           role,
           track: inferTrack(role, locName),
+          location: locName.slice(0, 120),
           deadlineOrPosted: String(it.updated_at || '').slice(0, 10) || 'Open',
           url: safeUrl(it.absolute_url),
           reason: 'ATS form + resume upload',
@@ -497,6 +504,7 @@ app.post('/api/jobs/public-search', async (req, res) => {
           company,
           role,
           track: inferTrack(role, team),
+          location: locName.slice(0, 120),
           deadlineOrPosted: posted,
           url: safeUrl(it.hostedUrl || it.applyUrl),
           reason: 'ATS form + resume upload',

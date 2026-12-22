@@ -478,9 +478,6 @@ export function ProfileFeedTab({
                   <h2 className="text-[14px] font-bold text-[#0F172A]">
                     Student Profile &amp; Local Resume Parser
                   </h2>
-                  <p className="text-[12px] text-[#64748B]">
-                    pdfjs-dist (PDF) + mammoth (DOCX) · runs 100% in your browser with 0 tokens
-                  </p>
                 </div>
                 {profile.updatedAt && (
                   <span className="text-[11.5px] font-mono text-[#64748B] tabular-nums">

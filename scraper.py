@@ -611,6 +611,29 @@ def load_existing_jobs(path: Path) -> list[dict[str, Any]]:
     return []
 
 
+_GENERIC_REASON_RE = re.compile(
+    r"^(?:manual apply|ats form|external|web search|custom|login|captcha|auto[- ]?(?:applied|submitted))",
+    re.IGNORECASE,
+)
+
+
+def _infer_location(explicit: str = "", reason: str = "", summary: str = "", role: str = "") -> str:
+    clean_exp = clean_text(explicit, 120)
+    if clean_exp and clean_exp.lower() not in ("nan", "none", "n/a"):
+        return clean_exp
+    first_part = clean_text(str(reason or "").split("·")[0], 120)
+    if first_part and not _GENERIC_REASON_RE.search(first_part) and first_part.lower() not in ("nan", "none", "n/a"):
+        return first_part
+    hay = f"{summary} {role}"
+    if re.search(r"\b(?:remote|work from home|wfh|anywhere)\b", hay, re.IGNORECASE):
+        return "Remote"
+    if re.search(r"\b(?:online|virtual)\b", hay, re.IGNORECASE):
+        return "Online"
+    if re.search(r"\bhybrid\b", hay, re.IGNORECASE):
+        return "Hybrid"
+    return ""
+
+
 def build_record(
     source: str,
     company: str,
@@ -622,6 +645,7 @@ def build_record(
     summary: str = "",
     category: str = "Job",
     date_prefix: str = "Posted",
+    location: str = "",
 ) -> dict[str, Any] | None:
     clean_company = clean_text(company, 140)
     clean_role = clean_text(role, 200)
@@ -642,17 +666,19 @@ def build_record(
     if not matches_include_rule(clean_role, clean_summary, track):
         return None
 
+    clean_reason = clean_text(reason, 140)
     record: dict[str, Any] = {
         "id": make_job_id(clean_company, clean_role, primary_url),
         "source": clean_text(source, 48) or "Feed",
         "company": clean_company,
         "role": clean_role,
         "track": track,
+        "location": _infer_location(location, clean_reason, clean_summary, clean_role),
         "deadlineOrPosted": format_date_str(date_raw, prefix=date_prefix),
         "url": primary_url,
         "platform_url": norm_platform,
         "direct_url": norm_direct if norm_direct != norm_platform else "",
-        "reason": clean_text(reason, 140),
+        "reason": clean_reason,
         "summary": clean_summary,
         "link_status": "verified",
     }
@@ -1763,17 +1789,19 @@ def normalize_existing_item(raw: dict[str, Any]) -> dict[str, Any] | None:
         return None
 
     track = classify_track(role, summary, default=str(raw.get("track") or raw.get("category") or "Job"))
+    clean_reason = clean_text(raw.get("reason") or "", 140)
     item: dict[str, Any] = {
         "id": clean_text(raw.get("id"), 60) or make_job_id(company, role, primary_url),
         "source": clean_text(raw.get("source") or "Feed", 48),
         "company": company,
         "role": role,
         "track": track,
+        "location": _infer_location(str(raw.get("location") or ""), clean_reason, summary, role),
         "deadlineOrPosted": clean_text(raw.get("deadlineOrPosted") or raw.get("deadline") or raw.get("posted") or f"Posted {today_utc()}", 60),
         "url": primary_url,
         "platform_url": platform_url,
         "direct_url": direct_url if direct_url and direct_url != platform_url else "",
-        "reason": clean_text(raw.get("reason") or "", 140),
+        "reason": clean_reason,
         "summary": summary,
         "link_status": str(raw.get("link_status") or "verified"),
     }
