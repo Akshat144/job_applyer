@@ -1,14 +1,20 @@
 #!/usr/bin/env python3
-"""ApplyDesk background job scraper (zero AI API calls, zero credentials).
+"""ApplyDesk multi-source background opportunity scraper (zero AI API calls, zero credentials).
 
-Aggregates internships and research opportunities for India & Remote from:
-  - LinkedIn, Indeed, Google Jobs, and Naukri via python-jobspy
-  - Public Greenhouse JSON API boards
-  - Public Lever JSON API boards
+Discovers and categorizes opportunities across 4 categories:
+  - "Internship" | "Research" | "Hackathon" | "Job"
+and 4 technical tracks:
+  - "AI/ML" | "SDE" | "Research" | "Other"
+
+Sources checked (each isolated in its own try/except with short timeouts):
+  1. python-jobspy: LinkedIn, Indeed, Glassdoor, Google Jobs, Naukri (India & Remote)
+  2. Public ATS JSON APIs: Greenhouse & Lever (internships, research, entry-level jobs)
+  3. Hackathons (online or India): Devpost, Unstop, Devfolio, MLH
+  4. Open-web discovery (no-key RSS): Google News RSS across all 5 broad keyword sets
 
 Writes:
-  - jobs.json     (matching ApplyDesk Needs Action feed schema)
-  - run_log.json  (matching ApplyDesk Run Log schema)
+  - jobs.json     (deduplicated latest ~500 entries with category + track)
+  - run_log.json  (per-source scanned/new/skipped counts, blocked events, 0 AI calls)
 """
 
 from __future__ import annotations
@@ -19,24 +25,39 @@ import json
 import os
 import re
 import time
+from collections import Counter
 from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
+from urllib.parse import parse_qsl, quote_plus, urlencode, urlparse, urlunparse
 
 import requests
+
+try:
+    import feedparser  # type: ignore
+except Exception:
+    feedparser = None  # type: ignore
+
+try:
+    from bs4 import BeautifulSoup  # type: ignore
+except Exception:
+    BeautifulSoup = None  # type: ignore
 
 ROOT = Path(__file__).resolve().parent
 JOBS_FILE = ROOT / "jobs.json"
 RUN_LOG_FILE = ROOT / "run_log.json"
 
-MAX_ROLES = 400
-REQUEST_TIMEOUT = 15
+MAX_ROLES = 500
+REQUEST_TIMEOUT = 12
 HOURS_OLD = 96
-RESULTS_PER_QUERY = 20
-USER_AGENT = "ApplyDesk-Background-Feed/1.0 (+https://github.com/)"
+RESULTS_PER_QUERY = 15
+USER_AGENT = (
+    "Mozilla/5.0 (compatible; ApplyDeskFeedBot/2.0; +https://github.com/)"
+)
 
-# Safe public ATS board slugs (override via env vars if desired)
+VALID_CATEGORIES = ("Internship", "Research", "Hackathon", "Job")
+
 DEFAULT_GREENHOUSE_BOARDS = [
     "stripe",
     "figma",
@@ -55,55 +76,110 @@ DEFAULT_LEVER_BOARDS = [
     "atlassian",
 ]
 
-# Search queries targeting AI/ML, SDE, and CS / Research internships
+# python-jobspy platforms (includes Glassdoor)
 JOBSPY_SITES = [
     ("linkedin", "LinkedIn", "linkedin.com"),
     ("indeed", "Indeed", "indeed.com"),
+    ("glassdoor", "Glassdoor", "glassdoor.com"),
     ("google", "Google Jobs", "google.com"),
     ("naukri", "Naukri", "naukri.com"),
 ]
 
-SEARCH_CONFIGS = [
+# Broad queries covering Internships, Research, and entry-level Jobs
+JOBSPY_SEARCHES = [
     {
-        "term": "AI ML intern",
-        "google_term": "AI ML internship India OR remote",
+        "term": "AI ML internship",
+        "google_term": '"AI/ML internship" OR "machine learning internship" India OR remote',
         "location": "India",
         "is_remote": False,
         "tag": "India",
+        "default_category": "Internship",
     },
     {
-        "term": "software engineer intern",
-        "google_term": "software engineer SDE internship India OR remote",
+        "term": "software engineering intern",
+        "google_term": '"software engineering internship" OR "SDE internship" India OR remote',
         "location": "India",
         "is_remote": False,
         "tag": "India",
+        "default_category": "Internship",
     },
     {
         "term": "computer science research intern",
-        "google_term": "computer science summer research internship India OR remote",
+        "google_term": '"computer science research internship" OR "undergraduate research fellowship"',
         "location": "India",
         "is_remote": False,
         "tag": "India",
+        "default_category": "Research",
     },
     {
         "term": "machine learning software intern",
-        "google_term": "remote machine learning software internship",
+        "google_term": "remote machine learning OR software engineering internship",
         "location": "Remote",
         "is_remote": True,
         "tag": "Remote",
+        "default_category": "Internship",
+    },
+    {
+        "term": "software engineer AI engineer entry level",
+        "google_term": '"software engineer" OR "AI engineer" entry level India OR remote',
+        "location": "India",
+        "is_remote": False,
+        "tag": "India",
+        "default_category": "Job",
     },
 ]
 
-ROLE_INTERN_RE = re.compile(
+# Open-web no-key Google News RSS queries (broad platform-agnostic discovery)
+RSS_QUERIES = [
+    (
+        '"AI/ML internship" OR "machine learning internship"',
+        "Internship",
+        "AI/ML Internships",
+    ),
+    (
+        '"software engineering internship" OR "SDE internship"',
+        "Internship",
+        "SDE Internships",
+    ),
+    (
+        '"computer science research internship" OR "undergraduate research fellowship"',
+        "Research",
+        "CS Research Fellowships",
+    ),
+    (
+        '"AI hackathon" OR "coding hackathon" OR "online hackathon"',
+        "Hackathon",
+        "Hackathons",
+    ),
+    (
+        '"software engineer" OR "AI engineer" entry level',
+        "Job",
+        "Entry-Level Jobs",
+    ),
+]
+
+HACKATHON_RE = re.compile(
+    r"\b(hackathon|buildathon|ideathon|datathon|codefest|mlh|devpost|devfolio|unstop|makeathon)\b",
+    re.IGNORECASE,
+)
+RESEARCH_RE = re.compile(
+    r"\b(research|fellowship|srip|surp|lab|professor|iit|iisc|nit|iiit|paper|thesis|summer research|visiting student|ra |ml researcher|student researcher|undergraduate research)\b",
+    re.IGNORECASE,
+)
+INTERN_RE = re.compile(
     r"\b(intern|internship|summer research|research fellow|fellowship|student researcher|apprentice|co-op|coop|trainee)\b",
     re.IGNORECASE,
 )
-ROLE_TECH_RE = re.compile(
-    r"\b(ai|ml|machine learning|deep learning|nlp|llm|computer vision|data scien|sde|software|backend|frontend|full[- ]?stack|developer|engineer|systems|cloud|devops|android|ios|research|computer science|cs|algorithms|distributed|security|pytorch|tensorflow|genai)\b",
+ENTRY_JOB_RE = re.compile(
+    r"\b(entry[- ]?level|new grad|graduate|junior|jr\.?|associate|fresher|sde[- ]?1|sde[- ]?i|0[- ]2 years)\b",
+    re.IGNORECASE,
+)
+TECH_RE = re.compile(
+    r"\b(ai|ml|machine learning|deep learning|nlp|llm|computer vision|data scien|sde|software|backend|frontend|full[- ]?stack|developer|engineer|systems|cloud|devops|android|ios|research|computer science|cs|algorithms|distributed|security|pytorch|tensorflow|genai|coding|hackathon)\b",
     re.IGNORECASE,
 )
 LOC_ALLOW_RE = re.compile(
-    r"\b(india|remote|worldwide|anywhere|global|bengaluru|bangalore|hyderabad|pune|mumbai|delhi|noida|gurgaon|gurugram|chennai|kolkata|apac|work from home|wfh)\b",
+    r"\b(india|remote|worldwide|anywhere|global|online|virtual|bengaluru|bangalore|hyderabad|pune|mumbai|delhi|noida|gurgaon|gurugram|chennai|kolkata|apac|work from home|wfh)\b",
     re.IGNORECASE,
 )
 TAG_RE = re.compile(r"<[^>]+>")
@@ -135,9 +211,7 @@ def clean_text(val: Any, limit: int = 500) -> str:
 
 def normalize_url(raw: Any) -> str:
     s = clean_text(raw, 1000)
-    if not s:
-        return ""
-    if not re.match(r"^https?://", s, re.IGNORECASE):
+    if not s or not re.match(r"^https?://", s, re.IGNORECASE):
         return ""
     try:
         parsed = urlparse(s)
@@ -145,7 +219,7 @@ def normalize_url(raw: Any) -> str:
             (k, v)
             for k, v in parse_qsl(parsed.query, keep_blank_values=False)
             if not k.lower().startswith("utm_")
-            and k.lower() not in ("ref", "source", "trk", "trackingid")
+            and k.lower() not in ("ref", "source", "trk", "trackingid", "oc")
         ]
         path = parsed.path.rstrip("/") or "/"
         return urlunparse(
@@ -160,46 +234,77 @@ def make_job_id(company: str, role: str, url: str) -> str:
     return f"job_{digest[:12]}"
 
 
-def infer_track(title: str, summary: str = "") -> str:
+def infer_category(title: str, summary: str = "", default: str = "Internship") -> str:
+    title_low = title.lower()
     text = f"{title} {summary}".lower()
-    if re.search(
-        r"\b(research|fellowship|srip|surp|lab|professor|iit|iisc|nit|iiit|paper|thesis|summer research|visiting student|ra |ml researcher|student researcher)\b",
-        text,
+    if HACKATHON_RE.search(title_low) or (default == "Hackathon" and HACKATHON_RE.search(text)):
+        return "Hackathon"
+    if RESEARCH_RE.search(title_low) and (
+        "research" in title_low
+        or "fellow" in title_low
+        or "srip" in title_low
+        or "surp" in title_low
+        or "iit" in title_low
+        or "iisc" in title_low
     ):
         return "Research"
+    if INTERN_RE.search(title_low):
+        return "Internship"
+    if default in VALID_CATEGORIES and default != "Internship":
+        return default
+    if ENTRY_JOB_RE.search(text) or re.search(r"\b(software engineer|ai engineer|ml engineer|developer)\b", title_low):
+        return "Job"
+    return default if default in VALID_CATEGORIES else "Internship"
+
+
+def infer_track(title: str, summary: str = "") -> str:
+    text = f"{title} {summary}".lower()
+    if RESEARCH_RE.search(text):
+        return "Research"
     if re.search(
-        r"\b(ai|ml|machine learning|deep learning|nlp|llm|computer vision|cv|data scien|pytorch|tensorflow|genai|generative ai)\b",
+        r"\b(ai|ml|machine learning|deep learning|nlp|llm|computer vision|cv|data scien|pytorch|tensorflow|genai|generative ai|artificial intelligence)\b",
         text,
     ):
         return "AI/ML"
     if re.search(
-        r"\b(sde|software|backend|frontend|full[- ]?stack|developer|engineer|devops|android|ios|react|node|systems|cloud|intern)\b",
+        r"\b(sde|software|backend|frontend|full[- ]?stack|developer|engineer|devops|android|ios|react|node|systems|cloud|coding|hackathon)\b",
         text,
     ):
         return "SDE"
     return "Other"
 
 
-def is_relevant_ats_role(title: str, location: str, summary: str) -> bool:
+def is_relevant_ats_role(title: str, location: str, summary: str) -> tuple[bool, str]:
     combined = f"{title} {summary}"
-    if not ROLE_INTERN_RE.search(title) and not re.search(r"\b(summer research|fellowship)\b", title, re.I):
-        return False
-    if not ROLE_TECH_RE.search(combined):
-        return False
+    if not TECH_RE.search(combined):
+        return False, ""
+    is_intern = bool(INTERN_RE.search(title))
+    is_research = bool(RESEARCH_RE.search(title))
+    is_entry = bool(ENTRY_JOB_RE.search(title))
+    if not (is_intern or is_research or is_entry):
+        return False, ""
     loc = clean_text(location, 160)
     if loc and not LOC_ALLOW_RE.search(loc):
-        return False
-    return True
+        return False, ""
+    if is_research:
+        return True, "Research"
+    if is_intern:
+        return True, "Internship"
+    return True, "Job"
 
 
-def format_date_str(val: Any) -> str:
-    raw = clean_text(val, 40)
+def format_date_str(val: Any, prefix: str = "Posted") -> str:
+    raw = clean_text(val, 60)
     if not raw:
-        return f"Posted {today_utc()}"
+        return f"{prefix} {today_utc()}"
     m = re.match(r"^(\d{4}-\d{2}-\d{2})", raw)
     if m:
-        return f"Posted {m.group(1)}"
-    return f"Posted {raw[:24]}"
+        return f"{prefix} {m.group(1)}"
+    try:
+        dt = parsedate_to_datetime(raw)
+        return f"{prefix} {dt.strftime('%Y-%m-%d')}"
+    except Exception:
+        return f"{prefix} {raw[:24]}"
 
 
 def load_existing_jobs(path: Path) -> list[dict[str, Any]]:
@@ -226,14 +331,16 @@ def dedupe_key_pair(item: dict[str, Any]) -> tuple[str, str]:
     return url, f"{company}::{role}"
 
 
-def build_job_record(
+def build_record(
     source: str,
     company: str,
     role: str,
     url: str,
-    posted_raw: Any,
+    date_raw: Any,
     reason: str,
     summary: str,
+    category: str,
+    date_prefix: str = "Posted",
 ) -> dict[str, Any] | None:
     clean_company = clean_text(company, 140)
     clean_role = clean_text(role, 200)
@@ -241,13 +348,15 @@ def build_job_record(
     if not clean_company or not clean_role:
         return None
     clean_summary = clean_text(summary, 420)
+    cat = category if category in VALID_CATEGORIES else infer_category(clean_role, clean_summary)
     return {
         "id": make_job_id(clean_company, clean_role, clean_url),
         "source": clean_text(source, 48) or "Feed",
         "company": clean_company,
         "role": clean_role,
+        "category": cat,
         "track": infer_track(clean_role, clean_summary),
-        "deadlineOrPosted": format_date_str(posted_raw),
+        "deadlineOrPosted": format_date_str(date_raw, prefix=date_prefix),
         "url": clean_url,
         "reason": clean_text(reason, 140),
         "summary": clean_summary,
@@ -264,7 +373,7 @@ def classify_error(err: Exception | str) -> str:
     if "timeout" in low or "timed out" in low:
         return "Request timeout"
     if "not supported" in low or "invalid site" in low:
-        return "Site unsupported by installed jobspy version"
+        return "Unsupported site in installed jobspy version"
     return msg[:140] or "Request failed"
 
 
@@ -282,9 +391,11 @@ def run_jobspy(
             platforms.append(
                 {
                     "platform": label,
+                    "scope": "Internship / Research / Job",
                     "scanned": 0,
                     "autoSubmitted": 0,
                     "needsAction": 0,
+                    "newlyAdded": 0,
                     "skipped": 1,
                     "notes": "jobspy import failed",
                 }
@@ -297,8 +408,8 @@ def run_jobspy(
         skipped = 0
         notes_parts: list[str] = []
 
-        for cfg in SEARCH_CONFIGS:
-            # Naukri is India-only; skip separate remote-only pass
+        for cfg in JOBSPY_SEARCHES:
+            # Naukri is India-only
             if site_key == "naukri" and cfg["is_remote"]:
                 continue
 
@@ -334,20 +445,20 @@ def run_jobspy(
                     if not title or not company:
                         skipped += 1
                         continue
-                    if not ROLE_TECH_RE.search(f"{title} {desc}"):
+                    if not TECH_RE.search(f"{title} {desc}"):
                         skipped += 1
                         continue
 
-                    loc_note = loc or cfg["tag"]
-                    reason = f"{loc_note} · Manual apply"
-                    record = build_job_record(
+                    category = infer_category(title, desc, default=cfg["default_category"])
+                    record = build_record(
                         source=label,
                         company=company,
                         role=title,
                         url=url,
-                        posted_raw=posted,
-                        reason=reason,
+                        date_raw=posted,
+                        reason=f"{loc or cfg['tag']} · {category}",
                         summary=desc,
+                        category=category,
                     )
                     if record:
                         collected.append(record)
@@ -365,21 +476,22 @@ def run_jobspy(
                         "reason": f"{cfg['term']} ({cfg['tag']}): {reason}",
                     }
                 )
-            time.sleep(1.5)
+            time.sleep(1.2)
 
-        platform_note = "python-jobspy"
+        note = "python-jobspy"
         if notes_parts:
-            unique_notes = list(dict.fromkeys(notes_parts))
-            platform_note = "; ".join(unique_notes)[:120]
+            note = "; ".join(list(dict.fromkeys(notes_parts)))[:120]
 
         platforms.append(
             {
                 "platform": label,
+                "scope": "Internship / Research / Job",
                 "scanned": scanned,
                 "autoSubmitted": 0,
                 "needsAction": kept,
+                "newlyAdded": 0,
                 "skipped": skipped,
-                "notes": platform_note,
+                "notes": note,
             }
         )
 
@@ -400,27 +512,11 @@ def fetch_greenhouse(
         url = f"https://boards-api.greenhouse.io/v1/boards/{slug}/jobs"
         try:
             res = session.get(url, timeout=REQUEST_TIMEOUT)
-            if res.status_code == 429:
-                skipped += 1
-                errors.append(f"{slug}: 429")
-                blocked.append(
-                    {
-                        "timestamp": utc_stamp(),
-                        "site": f"boards-api.greenhouse.io/{slug}",
-                        "reason": "429 Rate limit",
-                    }
-                )
-                continue
             if not res.ok:
+                reason = "429 Rate limit" if res.status_code == 429 else f"HTTP {res.status_code}"
                 skipped += 1
-                errors.append(f"{slug}: HTTP {res.status_code}")
-                blocked.append(
-                    {
-                        "timestamp": utc_stamp(),
-                        "site": f"boards-api.greenhouse.io/{slug}",
-                        "reason": f"HTTP {res.status_code}",
-                    }
-                )
+                errors.append(f"{slug}: {reason}")
+                blocked.append({"timestamp": utc_stamp(), "site": f"greenhouse/{slug}", "reason": reason})
                 continue
 
             data = res.json()
@@ -433,21 +529,20 @@ def fetch_greenhouse(
                 title = clean_text(job.get("title"), 200)
                 loc_obj = job.get("location")
                 location = clean_text(loc_obj.get("name") if isinstance(loc_obj, dict) else loc_obj, 140)
-                if not is_relevant_ats_role(title, location, ""):
+                ok, cat = is_relevant_ats_role(title, location, "")
+                if not ok:
                     continue
 
                 company = slug.replace("-", " ").title()
-                posted = job.get("updated_at") or job.get("first_published") or ""
-                job_url = job.get("absolute_url") or ""
-                reason = f"{location or 'Remote'} · ATS form"
-                record = build_job_record(
+                record = build_record(
                     source="Greenhouse",
                     company=company,
                     role=title,
-                    url=job_url,
-                    posted_raw=posted,
-                    reason=reason,
+                    url=job.get("absolute_url") or "",
+                    date_raw=job.get("updated_at") or job.get("first_published") or "",
+                    reason=f"{location or 'Remote'} · ATS form",
                     summary=f"{company} — {location}" if location else company,
+                    category=cat,
                 )
                 if record:
                     collected.append(record)
@@ -456,14 +551,8 @@ def fetch_greenhouse(
             reason = classify_error(exc)
             skipped += 1
             errors.append(f"{slug}: {reason}")
-            blocked.append(
-                {
-                    "timestamp": utc_stamp(),
-                    "site": f"boards-api.greenhouse.io/{slug}",
-                    "reason": reason,
-                }
-            )
-        time.sleep(0.3)
+            blocked.append({"timestamp": utc_stamp(), "site": f"greenhouse/{slug}", "reason": reason})
+        time.sleep(0.25)
 
     note = f"{len(slugs)} public boards"
     if errors:
@@ -471,9 +560,11 @@ def fetch_greenhouse(
     platforms.append(
         {
             "platform": "Greenhouse",
+            "scope": "Internship / Research / Job",
             "scanned": scanned,
             "autoSubmitted": 0,
             "needsAction": kept,
+            "newlyAdded": 0,
             "skipped": skipped,
             "notes": note,
         }
@@ -496,27 +587,11 @@ def fetch_lever(
         url = f"https://api.lever.co/v0/postings/{slug}?mode=json"
         try:
             res = session.get(url, timeout=REQUEST_TIMEOUT)
-            if res.status_code == 429:
-                skipped += 1
-                errors.append(f"{slug}: 429")
-                blocked.append(
-                    {
-                        "timestamp": utc_stamp(),
-                        "site": f"api.lever.co/{slug}",
-                        "reason": "429 Rate limit",
-                    }
-                )
-                continue
             if not res.ok:
+                reason = "429 Rate limit" if res.status_code == 429 else f"HTTP {res.status_code}"
                 skipped += 1
-                errors.append(f"{slug}: HTTP {res.status_code}")
-                blocked.append(
-                    {
-                        "timestamp": utc_stamp(),
-                        "site": f"api.lever.co/{slug}",
-                        "reason": f"HTTP {res.status_code}",
-                    }
-                )
+                errors.append(f"{slug}: {reason}")
+                blocked.append({"timestamp": utc_stamp(), "site": f"lever/{slug}", "reason": reason})
                 continue
 
             jobs = res.json()
@@ -531,25 +606,26 @@ def fetch_lever(
                 cats = job.get("categories") if isinstance(job.get("categories"), dict) else {}
                 location = clean_text(cats.get("location") or job.get("country") or "", 140)
                 summary = clean_text(job.get("descriptionPlain") or job.get("description") or "", 420)
-                if not is_relevant_ats_role(title, location, summary):
+                ok, cat = is_relevant_ats_role(title, location, summary)
+                if not ok:
                     continue
 
                 company = slug.replace("-", " ").title()
                 created_ms = job.get("createdAt")
-                if isinstance(created_ms, (int, float)) and created_ms > 0:
-                    posted = datetime.fromtimestamp(created_ms / 1000, tz=timezone.utc).strftime("%Y-%m-%d")
-                else:
-                    posted = ""
-                job_url = job.get("hostedUrl") or job.get("applyUrl") or ""
-                reason = f"{location or 'Remote'} · ATS form"
-                record = build_job_record(
+                posted = (
+                    datetime.fromtimestamp(created_ms / 1000, tz=timezone.utc).strftime("%Y-%m-%d")
+                    if isinstance(created_ms, (int, float)) and created_ms > 0
+                    else ""
+                )
+                record = build_record(
                     source="Lever",
                     company=company,
                     role=title,
-                    url=job_url,
-                    posted_raw=posted,
-                    reason=reason,
+                    url=job.get("hostedUrl") or job.get("applyUrl") or "",
+                    date_raw=posted,
+                    reason=f"{location or 'Remote'} · ATS form",
                     summary=summary,
+                    category=cat,
                 )
                 if record:
                     collected.append(record)
@@ -558,14 +634,8 @@ def fetch_lever(
             reason = classify_error(exc)
             skipped += 1
             errors.append(f"{slug}: {reason}")
-            blocked.append(
-                {
-                    "timestamp": utc_stamp(),
-                    "site": f"api.lever.co/{slug}",
-                    "reason": reason,
-                }
-            )
-        time.sleep(0.3)
+            blocked.append({"timestamp": utc_stamp(), "site": f"lever/{slug}", "reason": reason})
+        time.sleep(0.25)
 
     note = f"{len(slugs)} public boards"
     if errors:
@@ -573,9 +643,452 @@ def fetch_lever(
     platforms.append(
         {
             "platform": "Lever",
+            "scope": "Internship / Research / Job",
             "scanned": scanned,
             "autoSubmitted": 0,
             "needsAction": kept,
+            "newlyAdded": 0,
+            "skipped": skipped,
+            "notes": note,
+        }
+    )
+
+
+def fetch_devpost(
+    session: requests.Session,
+    collected: list[dict[str, Any]],
+    platforms: list[dict[str, Any]],
+    blocked: list[dict[str, str]],
+) -> None:
+    scanned = 0
+    kept = 0
+    skipped = 0
+    note = "Public JSON API"
+    try:
+        res = session.get(
+            "https://devpost.com/api/hackathons",
+            params={
+                "status[]": ["open", "upcoming"],
+                "open_to[]": "public",
+                "order_by": "deadline",
+                "per_page": 25,
+            },
+            timeout=REQUEST_TIMEOUT,
+        )
+        if not res.ok:
+            reason = "429 Rate limit" if res.status_code == 429 else f"HTTP {res.status_code}"
+            skipped += 1
+            note = reason
+            blocked.append({"timestamp": utc_stamp(), "site": "devpost.com", "reason": reason})
+        else:
+            data = res.json()
+            items = data.get("hackathons", []) if isinstance(data, dict) else []
+            scanned = len(items)
+            for item in items:
+                if not isinstance(item, dict):
+                    continue
+                title = clean_text(item.get("title"), 180)
+                org = clean_text(item.get("organization_name") or "Devpost", 120)
+                url = item.get("url") or ""
+                loc_obj = item.get("displayed_location")
+                loc = clean_text(
+                    loc_obj.get("location") if isinstance(loc_obj, dict) else loc_obj, 100
+                )
+                if loc and not LOC_ALLOW_RE.search(loc):
+                    continue
+                themes = ", ".join(
+                    clean_text(t.get("name"), 30)
+                    for t in (item.get("themes") or [])
+                    if isinstance(t, dict) and t.get("name")
+                )
+                prize = clean_text(item.get("prize_amount"), 40)
+                summary = " · ".join(p for p in [loc or "Online", prize, themes] if p)
+                deadline = item.get("submission_period_dates") or ""
+                record = build_record(
+                    source="Devpost",
+                    company=org,
+                    role=title,
+                    url=url,
+                    date_raw=deadline,
+                    reason=f"{loc or 'Online'} · Hackathon",
+                    summary=summary,
+                    category="Hackathon",
+                    date_prefix="Window",
+                )
+                if record:
+                    collected.append(record)
+                    kept += 1
+    except Exception as exc:
+        reason = classify_error(exc)
+        skipped += 1
+        note = reason
+        blocked.append({"timestamp": utc_stamp(), "site": "devpost.com", "reason": reason})
+
+    platforms.append(
+        {
+            "platform": "Devpost",
+            "scope": "Hackathon",
+            "scanned": scanned,
+            "autoSubmitted": 0,
+            "needsAction": kept,
+            "newlyAdded": 0,
+            "skipped": skipped,
+            "notes": note,
+        }
+    )
+
+
+def fetch_unstop(
+    session: requests.Session,
+    collected: list[dict[str, Any]],
+    platforms: list[dict[str, Any]],
+    blocked: list[dict[str, str]],
+) -> None:
+    scanned = 0
+    kept = 0
+    skipped = 0
+    note = "Public API"
+    try:
+        res = session.get(
+            "https://unstop.com/api/public/opportunity/search-result",
+            params={"opportunity": "hackathons", "per_page": 25, "oppstatus": "open"},
+            headers={"Accept": "application/json"},
+            timeout=REQUEST_TIMEOUT,
+        )
+        if not res.ok:
+            reason = "429 Rate limit" if res.status_code == 429 else f"HTTP {res.status_code}"
+            skipped += 1
+            note = reason
+            blocked.append({"timestamp": utc_stamp(), "site": "unstop.com", "reason": reason})
+        else:
+            payload = res.json()
+            data_obj = payload.get("data", {}) if isinstance(payload, dict) else {}
+            items = data_obj.get("data", []) if isinstance(data_obj, dict) else []
+            scanned = len(items)
+            for item in items:
+                if not isinstance(item, dict):
+                    continue
+                title = clean_text(item.get("title"), 180)
+                org_obj = item.get("organisation")
+                org = clean_text(
+                    org_obj.get("name") if isinstance(org_obj, dict) else (org_obj or "Unstop"),
+                    120,
+                )
+                public_url = clean_text(item.get("public_url") or "", 400)
+                url = (
+                    public_url
+                    if public_url.startswith("http")
+                    else (f"https://unstop.com/{public_url.lstrip('/')}" if public_url else "")
+                )
+                mode = clean_text(item.get("region") or item.get("type") or "India / Online", 60)
+                regn_reqs = item.get("regnRequirements")
+                deadline = (
+                    item.get("end_date")
+                    or (regn_reqs.get("end_regn_dt") if isinstance(regn_reqs, dict) else "")
+                    or ""
+                )
+                record = build_record(
+                    source="Unstop",
+                    company=org,
+                    role=title,
+                    url=url,
+                    date_raw=deadline,
+                    reason=f"{mode} · Hackathon",
+                    summary=f"{org} — {mode}",
+                    category="Hackathon",
+                    date_prefix="Deadline",
+                )
+                if record:
+                    collected.append(record)
+                    kept += 1
+    except Exception as exc:
+        reason = classify_error(exc)
+        skipped += 1
+        note = reason
+        blocked.append({"timestamp": utc_stamp(), "site": "unstop.com", "reason": reason})
+
+    platforms.append(
+        {
+            "platform": "Unstop",
+            "scope": "Hackathon",
+            "scanned": scanned,
+            "autoSubmitted": 0,
+            "needsAction": kept,
+            "newlyAdded": 0,
+            "skipped": skipped,
+            "notes": note,
+        }
+    )
+
+
+def fetch_devfolio(
+    session: requests.Session,
+    collected: list[dict[str, Any]],
+    platforms: list[dict[str, Any]],
+    blocked: list[dict[str, str]],
+) -> None:
+    scanned = 0
+    kept = 0
+    skipped = 0
+    note = "Public API"
+    try:
+        res = session.post(
+            "https://api.devfolio.co/api/search/hackathons",
+            json={"type": "application_open", "from": 0, "size": 25},
+            headers={"Accept": "application/json", "Content-Type": "application/json"},
+            timeout=REQUEST_TIMEOUT,
+        )
+        if not res.ok:
+            reason = "429 Rate limit" if res.status_code == 429 else f"HTTP {res.status_code}"
+            skipped += 1
+            note = reason
+            blocked.append({"timestamp": utc_stamp(), "site": "devfolio.co", "reason": reason})
+        else:
+            payload = res.json()
+            hits = (
+                payload.get("hits", {}).get("hits", [])
+                if isinstance(payload, dict) and isinstance(payload.get("hits"), dict)
+                else []
+            )
+            scanned = len(hits)
+            for hit in hits:
+                src = hit.get("_source", {}) if isinstance(hit, dict) else {}
+                if not isinstance(src, dict):
+                    continue
+                name = clean_text(src.get("name"), 180)
+                slug = clean_text(src.get("slug"), 120)
+                url = f"https://{slug}.devfolio.co/" if slug else ""
+                is_online = bool(src.get("is_online"))
+                city = clean_text(src.get("city") or src.get("country") or "", 80)
+                loc = "Online" if is_online else (city or "India")
+                if not is_online and city and not LOC_ALLOW_RE.search(city):
+                    continue
+                deadline = src.get("ends_at") or src.get("starts_at") or ""
+                tagline = clean_text(src.get("tagline") or "", 300)
+                record = build_record(
+                    source="Devfolio",
+                    company=name or "Devfolio",
+                    role=name,
+                    url=url,
+                    date_raw=deadline,
+                    reason=f"{loc} · Hackathon",
+                    summary=tagline or f"{loc} hackathon on Devfolio",
+                    category="Hackathon",
+                    date_prefix="Ends",
+                )
+                if record:
+                    collected.append(record)
+                    kept += 1
+    except Exception as exc:
+        reason = classify_error(exc)
+        skipped += 1
+        note = reason
+        blocked.append({"timestamp": utc_stamp(), "site": "devfolio.co", "reason": reason})
+
+    platforms.append(
+        {
+            "platform": "Devfolio",
+            "scope": "Hackathon",
+            "scanned": scanned,
+            "autoSubmitted": 0,
+            "needsAction": kept,
+            "newlyAdded": 0,
+            "skipped": skipped,
+            "notes": note,
+        }
+    )
+
+
+def fetch_mlh(
+    session: requests.Session,
+    collected: list[dict[str, Any]],
+    platforms: list[dict[str, Any]],
+    blocked: list[dict[str, str]],
+) -> None:
+    scanned = 0
+    kept = 0
+    skipped = 0
+    note = "Public HTML"
+
+    if BeautifulSoup is None:
+        platforms.append(
+            {
+                "platform": "MLH",
+                "scope": "Hackathon",
+                "scanned": 0,
+                "autoSubmitted": 0,
+                "needsAction": 0,
+                "newlyAdded": 0,
+                "skipped": 1,
+                "notes": "beautifulsoup4 not installed",
+            }
+        )
+        return
+
+    year = datetime.now(timezone.utc).year
+    urls = [f"https://mlh.io/seasons/{year}/events", f"https://mlh.io/seasons/{year + 1}/events"]
+
+    for page_url in urls:
+        try:
+            res = session.get(page_url, timeout=REQUEST_TIMEOUT)
+            if not res.ok:
+                reason = "429 Rate limit" if res.status_code == 429 else f"HTTP {res.status_code}"
+                skipped += 1
+                note = reason
+                blocked.append({"timestamp": utc_stamp(), "site": "mlh.io", "reason": reason})
+                continue
+
+            soup = BeautifulSoup(res.text, "html.parser")
+            cards = soup.select(".event-wrapper, .event")
+            scanned += len(cards)
+            for card in cards[:40]:
+                name_el = card.select_one(".event-name, h3")
+                link_el = card.select_one("a[href]")
+                date_el = card.select_one(".event-date")
+                loc_el = card.select_one(".event-location")
+                mode_el = card.select_one(".event-hybrid-notes")
+
+                title = clean_text(name_el.get_text(" ") if name_el else "", 180)
+                href = clean_text(link_el.get("href") if link_el else "", 500)
+                date_txt = clean_text(date_el.get_text(" ") if date_el else "", 60)
+                loc_txt = clean_text(loc_el.get_text(" ") if loc_el else "", 100)
+                mode_txt = clean_text(mode_el.get_text(" ") if mode_el else "", 80)
+
+                if not title or not href:
+                    continue
+                if not LOC_ALLOW_RE.search(f"{loc_txt} {mode_txt}"):
+                    continue
+
+                record = build_record(
+                    source="MLH",
+                    company="Major League Hacking",
+                    role=title,
+                    url=href,
+                    date_raw=date_txt,
+                    reason=f"{mode_txt or loc_txt or 'Online'} · Hackathon",
+                    summary=f"{loc_txt} {mode_txt}".strip(),
+                    category="Hackathon",
+                    date_prefix="Date",
+                )
+                if record:
+                    collected.append(record)
+                    kept += 1
+        except Exception as exc:
+            reason = classify_error(exc)
+            skipped += 1
+            note = reason
+            blocked.append({"timestamp": utc_stamp(), "site": "mlh.io", "reason": reason})
+        time.sleep(0.4)
+
+    platforms.append(
+        {
+            "platform": "MLH",
+            "scope": "Hackathon",
+            "scanned": scanned,
+            "autoSubmitted": 0,
+            "needsAction": kept,
+            "newlyAdded": 0,
+            "skipped": skipped,
+            "notes": note,
+        }
+    )
+
+
+def fetch_google_news_rss(
+    session: requests.Session,
+    collected: list[dict[str, Any]],
+    platforms: list[dict[str, Any]],
+    blocked: list[dict[str, str]],
+) -> None:
+    scanned = 0
+    kept = 0
+    skipped = 0
+    errors: list[str] = []
+
+    if feedparser is None:
+        platforms.append(
+            {
+                "platform": "Web RSS",
+                "scope": "Internship / Research / Hackathon / Job",
+                "scanned": 0,
+                "autoSubmitted": 0,
+                "needsAction": 0,
+                "newlyAdded": 0,
+                "skipped": 1,
+                "notes": "feedparser not installed",
+            }
+        )
+        return
+
+    for query, default_cat, label in RSS_QUERIES:
+        rss_url = (
+            f"https://news.google.com/rss/search?q={quote_plus(query)}"
+            "&hl=en-IN&gl=IN&ceid=IN:en"
+        )
+        try:
+            res = session.get(rss_url, timeout=REQUEST_TIMEOUT)
+            if not res.ok:
+                reason = "429 Rate limit" if res.status_code == 429 else f"HTTP {res.status_code}"
+                skipped += 1
+                errors.append(f"{label}: {reason}")
+                blocked.append({"timestamp": utc_stamp(), "site": "news.google.com/rss", "reason": f"{label}: {reason}"})
+                continue
+
+            parsed = feedparser.parse(res.content)
+            entries = getattr(parsed, "entries", []) or []
+            scanned += len(entries)
+
+            for entry in entries[:20]:
+                raw_title = clean_text(entry.get("title"), 220)
+                link = entry.get("link") or ""
+                published = entry.get("published") or ""
+                summary = clean_text(entry.get("summary") or "", 360)
+                source_obj = entry.get("source")
+                publisher = clean_text(
+                    source_obj.get("title") if isinstance(source_obj, dict) else "", 100
+                )
+
+                # Google News titles often append " - Publisher"
+                if publisher and raw_title.endswith(f" - {publisher}"):
+                    title = raw_title[: -(len(publisher) + 3)].strip()
+                else:
+                    title = raw_title
+
+                if not title or not link:
+                    continue
+
+                cat = infer_category(title, summary, default=default_cat)
+                record = build_record(
+                    source="Web RSS",
+                    company=publisher or "Web Discovery",
+                    role=title,
+                    url=link,
+                    date_raw=published,
+                    reason=f"{label} · Open-web discovery",
+                    summary=summary,
+                    category=cat,
+                )
+                if record:
+                    collected.append(record)
+                    kept += 1
+        except Exception as exc:
+            reason = classify_error(exc)
+            skipped += 1
+            errors.append(f"{label}: {reason}")
+            blocked.append({"timestamp": utc_stamp(), "site": "news.google.com/rss", "reason": f"{label}: {reason}"})
+        time.sleep(0.4)
+
+    note = f"{len(RSS_QUERIES)} keyword RSS queries"
+    if errors:
+        note = f"{note}; {len(errors)} skipped"
+    platforms.append(
+        {
+            "platform": "Web RSS",
+            "scope": "Internship / Research / Hackathon / Job",
+            "scanned": scanned,
+            "autoSubmitted": 0,
+            "needsAction": kept,
+            "newlyAdded": 0,
             "skipped": skipped,
             "notes": note,
         }
@@ -611,17 +1124,30 @@ def main() -> None:
     platforms: list[dict[str, Any]] = []
     blocked: list[dict[str, str]] = []
 
+    # 1. Job boards via python-jobspy (LinkedIn, Indeed, Glassdoor, Google Jobs, Naukri)
     run_jobspy(collected, platforms, blocked)
 
     session = requests.Session()
     session.headers.update({"User-Agent": USER_AGENT})
+
+    # 2. Public ATS JSON APIs
     gh_slugs = parse_board_env("GREENHOUSE_BOARDS", DEFAULT_GREENHOUSE_BOARDS)
     lv_slugs = parse_board_env("LEVER_BOARDS", DEFAULT_LEVER_BOARDS)
-
     fetch_greenhouse(session, gh_slugs, collected, platforms, blocked)
     fetch_lever(session, lv_slugs, collected, platforms, blocked)
 
+    # 3. Hackathons (online or India)
+    fetch_devpost(session, collected, platforms, blocked)
+    fetch_unstop(session, collected, platforms, blocked)
+    fetch_devfolio(session, collected, platforms, blocked)
+    fetch_mlh(session, collected, platforms, blocked)
+
+    # 4. Open-web discovery (no-key Google News RSS)
+    fetch_google_news_rss(session, collected, platforms, blocked)
+
+    # Deduplicate against existing jobs.json & across this run
     newly_added: list[dict[str, Any]] = []
+    new_by_source: Counter[str] = Counter()
     for item in collected:
         u, pair = dedupe_key_pair(item)
         if (u and u in seen_urls) or (pair != "::" and pair in seen_pairs):
@@ -631,13 +1157,23 @@ def main() -> None:
         if pair != "::":
             seen_pairs.add(pair)
         newly_added.append(item)
+        new_by_source[str(item.get("source") or "Feed")] += 1
+
+    # Attach per-source newlyAdded count to run_log platforms
+    for p in platforms:
+        p["newlyAdded"] = int(new_by_source.get(p["platform"], 0))
+        base_note = p.get("notes") or ""
+        if p["newlyAdded"] > 0:
+            p["notes"] = f"+{p['newlyAdded']} new · {base_note}" if base_note else f"+{p['newlyAdded']} new"
 
     merged = (newly_added + existing)[:MAX_ROLES]
     total_scanned = sum(p["scanned"] for p in platforms)
     total_skipped = sum(p["skipped"] for p in platforms)
+    category_counts = dict(Counter(str(it.get("category") or "Internship") for it in merged))
 
     jobs_payload: dict[str, Any] = {
         "updatedAt": utc_now_iso(),
+        "categoryCounts": category_counts,
         "needsAction": merged,
     }
 
@@ -650,8 +1186,9 @@ def main() -> None:
         "totalStored": len(merged),
         "totalSkipped": total_skipped,
         "aiCallsUsed": 0,
+        "categoryCounts": category_counts,
         "platforms": platforms,
-        "blockedEvents": blocked[:100],
+        "blockedEvents": blocked[:120],
         "notes": (
             f"Newly added: {len(newly_added)} | Total stored: {len(merged)} "
             f"| Skipped/blocked: {total_skipped} | AI calls used: 0"
@@ -663,7 +1200,8 @@ def main() -> None:
 
     print(
         f"Done: scanned={total_scanned}, new={len(newly_added)}, "
-        f"stored={len(merged)}, skipped={total_skipped}, ai_calls=0"
+        f"stored={len(merged)}, skipped={total_skipped}, ai_calls=0, "
+        f"categories={category_counts}"
     )
 
 

@@ -10,6 +10,7 @@ import {
   RunLogData,
   StudentProfile,
   inferTrack,
+  normalizeCategory,
 } from '../types';
 
 const KEYS = {
@@ -80,7 +81,9 @@ export function saveProfile(profile: StudentProfile): StudentProfile {
 
 // Applied & Status
 export function loadApplied(): AppliedRow[] {
-  return readJson<AppliedRow[]>(KEYS.applied, []);
+  const rows = readJson<AppliedRow[]>(KEYS.applied, []);
+  if (!Array.isArray(rows)) return [];
+  return rows.map((r) => ({ ...r, category: normalizeCategory(r.category) }));
 }
 
 export function saveApplied(rows: AppliedRow[]): void {

@@ -43,7 +43,7 @@ interface ProfileFeedTabProps {
 }
 
 const INPUT_CLASS =
-  'w-full px-2.5 py-1.5 text-[12px] font-mono bg-[#0A0A0B] border border-white/[0.08] rounded-md text-[#F4F4F5] placeholder-[#52525B] transition-all focus:outline-none focus:border-emerald-500/50 focus:ring-2 focus:ring-emerald-500/20';
+  'w-full h-8 px-2.5 text-[12px] font-mono bg-[#0E0E10] border border-white/[0.09] rounded-md text-[#F4F4F5] placeholder-[#5C5C63] transition-all duration-150 focus:outline-none focus:border-white/[0.24] focus:ring-2 focus:ring-white/10';
 
 export function ProfileFeedTab({
   profile,
@@ -158,18 +158,18 @@ export function ProfileFeedTab({
     <div className="space-y-4">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         {/* Left: Client-Side Resume Parser & Student Profile */}
-        <section className="lg:col-span-7 bg-[#121215] border border-white/[0.07] rounded-lg p-4 space-y-4">
+        <section className="lg:col-span-7 bg-[#161619] border border-white/[0.07] rounded-lg p-4 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] pb-3">
             <div>
               <h2 className="text-[13px] font-semibold text-[#F4F4F5]">
                 Student Profile &amp; Local Resume Parser
               </h2>
-              <p className="text-[11px] font-mono text-[#52525B]">
+              <p className="text-[11px] font-mono text-[#5C5C63]">
                 pdfjs-dist (PDF) + mammoth (DOCX) · runs 100% in browser · 0 tokens
               </p>
             </div>
             {savedFlash && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/25 text-[11px] font-medium text-emerald-300">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#6B9E8A]/14 border border-[#6B9E8A]/25 text-[11px] font-medium text-[#A6CFC0]">
                 <Check className="w-3 h-3" /> Saved
               </span>
             )}
@@ -192,10 +192,10 @@ export function ProfileFeedTab({
                 resumeInputRef.current?.click();
               }
             }}
-            className={`group rounded-lg border border-dashed px-4 py-4 flex flex-wrap items-center justify-between gap-3 cursor-pointer transition-all focus:outline-none focus:ring-2 focus:ring-emerald-500/30 ${
+            className={`group rounded-lg border border-dashed px-4 py-4 flex flex-wrap items-center justify-between gap-3 cursor-pointer active:scale-[0.995] transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-white/15 ${
               draggingResume
-                ? 'border-emerald-500/70 bg-emerald-500/10'
-                : 'border-white/[0.14] bg-[#0A0A0B]/60 hover:border-emerald-500/45 hover:bg-[#1A1A1F]/60'
+                ? 'border-white/40 bg-white/[0.06]'
+                : 'border-white/[0.12] bg-[#0E0E10]/55 hover:border-white/[0.24] hover:bg-white/[0.03]'
             }`}
           >
             <input
@@ -206,9 +206,9 @@ export function ProfileFeedTab({
               className="hidden"
             />
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-8 h-8 rounded-md bg-white/[0.04] border border-white/[0.08] flex items-center justify-center text-[#A1A1AA] group-hover:text-emerald-400 group-hover:border-emerald-500/30 transition-colors shrink-0">
+              <div className="w-8 h-8 rounded-md bg-white/[0.04] border border-white/[0.08] flex items-center justify-center text-[#8E8E93] group-hover:text-[#F4F4F5] transition-colors shrink-0">
                 {parsing ? (
-                  <Loader2 className="w-4 h-4 animate-spin text-emerald-400" />
+                  <Loader2 className="w-4 h-4 animate-spin text-[#F4F4F5]" />
                 ) : (
                   <Upload className="w-4 h-4" />
                 )}
@@ -221,30 +221,30 @@ export function ProfileFeedTab({
                       ? `Loaded: ${profile.resumeFileName}`
                       : 'Drop PDF, DOCX, or TXT resume here'}
                 </div>
-                <div className="text-[11px] font-mono text-[#52525B]">
-                  Click to browse · extracts student fields locally into localStorage
+                <div className="text-[11px] font-mono text-[#5C5C63]">
+                  Click to browse · extracts fields locally into localStorage
                 </div>
               </div>
             </div>
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium text-emerald-300 bg-emerald-500/10 border border-emerald-500/25 rounded-md group-hover:bg-[#10B981] group-hover:text-[#0A0A0B] transition-all whitespace-nowrap">
+            <span className="h-7 inline-flex items-center px-2.5 text-[11px] font-medium text-[#E4E4E7] bg-white/[0.05] border border-white/[0.10] rounded-md group-hover:bg-[#F4F4F5] group-hover:text-[#0E0E10] transition-all whitespace-nowrap">
               Browse file
             </span>
           </div>
 
           {parseNotice && (
-            <div className="px-2.5 py-1.5 bg-emerald-500/10 border border-emerald-500/25 rounded-md text-[11.5px] font-mono text-emerald-300">
+            <div className="px-3 py-1.5 bg-[#6B9E8A]/12 border border-[#6B9E8A]/25 rounded-md text-[11.5px] font-mono text-[#A6CFC0]">
               {parseNotice}
             </div>
           )}
           {parseError && (
-            <div className="px-2.5 py-1.5 bg-rose-500/10 border border-rose-500/25 rounded-md text-[11.5px] font-mono text-rose-300">
+            <div className="px-3 py-1.5 bg-[#A86B72]/12 border border-[#A86B72]/25 rounded-md text-[11.5px] font-mono text-[#D4A6AC]">
               {parseError}
             </div>
           )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             {[
-              { key: 'fullName', label: 'Full Name', placeholder: 'Akshat Agrawal' },
+              { key: 'fullName', label: 'Full Name', placeholder: 'Your name' },
               { key: 'email', label: 'Email', placeholder: 'you@college.edu' },
               { key: 'phone', label: 'Phone', placeholder: '+91 98xxxxxxxx' },
               { key: 'location', label: 'Location', placeholder: 'City, Country' },
@@ -258,7 +258,7 @@ export function ProfileFeedTab({
               { key: 'workAuthorization', label: 'Work Auth', placeholder: 'Authorized in India / Remote' },
             ].map((f) => (
               <div key={f.key}>
-                <label className="block text-[10px] font-medium uppercase tracking-[0.06em] text-[#A1A1AA] mb-1">
+                <label className="block text-[10.5px] font-medium text-[#8E8E93] mb-1">
                   {f.label}
                 </label>
                 <input
@@ -275,7 +275,7 @@ export function ProfileFeedTab({
           </div>
 
           <div>
-            <label className="block text-[10px] font-medium uppercase tracking-[0.06em] text-[#A1A1AA] mb-1">
+            <label className="block text-[10.5px] font-medium text-[#8E8E93] mb-1">
               Skills (comma-separated)
             </label>
             <input
@@ -289,10 +289,10 @@ export function ProfileFeedTab({
 
           <div>
             <div className="flex items-center justify-between mb-1">
-              <label className="text-[10px] font-medium uppercase tracking-[0.06em] text-[#A1A1AA]">
+              <label className="text-[10.5px] font-medium text-[#8E8E93]">
                 Extracted Resume Text (stored locally)
               </label>
-              <span className="text-[10.5px] font-mono text-[#52525B] tabular-nums">
+              <span className="text-[10.5px] font-mono text-[#5C5C63] tabular-nums">
                 {profile.resumeFileName ? `${profile.resumeFileName} · ` : ''}
                 {profile.resumeText.length.toLocaleString()} chars
               </span>
@@ -302,7 +302,7 @@ export function ProfileFeedTab({
               onChange={(e) => updateField('resumeText', e.target.value)}
               rows={7}
               placeholder="Upload a PDF/DOCX/TXT above or paste plain text..."
-              className="w-full px-2.5 py-2 text-[11.5px] font-mono leading-relaxed bg-[#0A0A0B] border border-white/[0.08] rounded-md text-zinc-300 placeholder-[#52525B] transition-all focus:outline-none focus:border-emerald-500/50 focus:ring-2 focus:ring-emerald-500/20"
+              className="w-full px-2.5 py-2 text-[11.5px] font-mono leading-relaxed bg-[#0E0E10] border border-white/[0.09] rounded-md text-[#D4D4D8] placeholder-[#5C5C63] transition-all duration-150 focus:outline-none focus:border-white/[0.24] focus:ring-2 focus:ring-white/10"
             />
           </div>
         </section>
@@ -310,17 +310,17 @@ export function ProfileFeedTab({
         {/* Right: Background Feed URL + Custom Platform Input + Public Board Slugs */}
         <div className="lg:col-span-5 space-y-4">
           {/* Background jobs.json Feed */}
-          <section className="bg-[#121215] border border-white/[0.07] rounded-lg p-4 space-y-3">
-            <div className="border-b border-white/[0.07] pb-2">
+          <section className="bg-[#161619] border border-white/[0.07] rounded-lg p-4 space-y-3">
+            <div className="border-b border-white/[0.07] pb-2.5">
               <h2 className="text-[13px] font-semibold text-[#F4F4F5]">Background jobs.json Feed</h2>
-              <p className="text-[11px] font-mono text-[#52525B]">
+              <p className="text-[11px] font-mono text-[#5C5C63]">
                 Point to a raw GitHub JSON updated by GitHub Actions, or upload locally.
               </p>
             </div>
 
-            <div className="p-3 rounded-lg border border-dashed border-white/[0.12] bg-[#0A0A0B]/55 space-y-2.5 transition-colors focus-within:border-emerald-500/35">
+            <div className="p-3 rounded-lg border border-dashed border-white/[0.11] bg-[#0E0E10]/55 space-y-2.5 transition-colors focus-within:border-white/[0.24]">
               <div>
-                <label className="block text-[10px] font-medium uppercase tracking-[0.06em] text-[#A1A1AA] mb-1">
+                <label className="block text-[10.5px] font-medium text-[#8E8E93] mb-1">
                   jobs.json Feed URL
                 </label>
                 <input
@@ -333,7 +333,7 @@ export function ProfileFeedTab({
               </div>
 
               <div>
-                <label className="block text-[10px] font-medium uppercase tracking-[0.06em] text-[#A1A1AA] mb-1">
+                <label className="block text-[10.5px] font-medium text-[#8E8E93] mb-1">
                   Optional run_log.json URL
                 </label>
                 <input
@@ -351,7 +351,7 @@ export function ProfileFeedTab({
                 type="button"
                 disabled={isSyncingFeed || (!feedConfig.feedUrl.trim() && !feedConfig.runLogUrl.trim())}
                 onClick={() => void onSyncFeedNow()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium text-[#0A0A0B] bg-[#10B981] rounded-md hover:bg-emerald-400 disabled:opacity-45 transition-colors cursor-pointer"
+                className="h-8 inline-flex items-center gap-1.5 px-3 text-[12px] font-medium text-[#0E0E10] bg-[#F4F4F5] rounded-md hover:bg-white disabled:opacity-45 active:scale-[0.98] transition-all cursor-pointer"
               >
                 {isSyncingFeed ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -371,16 +371,16 @@ export function ProfileFeedTab({
               <button
                 type="button"
                 onClick={() => jsonInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[12px] font-medium text-[#F4F4F5] bg-transparent border border-white/[0.10] rounded-md hover:bg-[#1A1A1F] hover:border-white/[0.18] transition-all cursor-pointer"
+                className="h-8 inline-flex items-center gap-1.5 px-2.5 text-[12px] font-medium text-[#E4E4E7] bg-transparent border border-white/[0.10] rounded-md hover:bg-white/[0.05] hover:border-white/[0.18] active:scale-[0.98] transition-all cursor-pointer"
               >
                 <FileJson className="w-3.5 h-3.5" />
-                Upload Local JSON
+                Upload JSON
               </button>
 
               <button
                 type="button"
                 onClick={onLoadDemo}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[12px] font-medium text-[#A1A1AA] bg-transparent border border-white/[0.08] rounded-md hover:text-[#F4F4F5] hover:bg-[#1A1A1F] transition-all cursor-pointer"
+                className="h-8 inline-flex items-center gap-1.5 px-2.5 text-[12px] font-medium text-[#8E8E93] bg-transparent border border-white/[0.08] rounded-md hover:text-[#F4F4F5] hover:bg-white/[0.04] active:scale-[0.98] transition-all cursor-pointer"
               >
                 <Database className="w-3.5 h-3.5" />
                 Load Demo
@@ -388,20 +388,20 @@ export function ProfileFeedTab({
             </div>
 
             {feedStatus && (
-              <div className="text-[11.5px] font-mono text-[#A1A1AA] pt-0.5">{feedStatus}</div>
+              <div className="text-[11.5px] font-mono text-[#8E8E93] pt-0.5">{feedStatus}</div>
             )}
             {feedConfig.lastSyncedAt && (
-              <div className="text-[10.5px] font-mono text-[#52525B] tabular-nums">
+              <div className="text-[10.5px] font-mono text-[#5C5C63] tabular-nums">
                 Last synced: {new Date(feedConfig.lastSyncedAt).toLocaleString()}
               </div>
             )}
           </section>
 
           {/* Custom Platform URL Input */}
-          <section className="bg-[#121215] border border-white/[0.07] rounded-lg p-4 space-y-3">
-            <div className="border-b border-white/[0.07] pb-2">
+          <section className="bg-[#161619] border border-white/[0.07] rounded-lg p-4 space-y-3">
+            <div className="border-b border-white/[0.07] pb-2.5">
               <h2 className="text-[13px] font-semibold text-[#F4F4F5]">Custom Platform Links</h2>
-              <p className="text-[11px] font-mono text-[#52525B]">
+              <p className="text-[11px] font-mono text-[#5C5C63]">
                 Paste any board URL (Internshala, Unstop, YC, IIT research page).
               </p>
             </div>
@@ -419,31 +419,31 @@ export function ProfileFeedTab({
               />
               <button
                 type="submit"
-                className="inline-flex items-center gap-1 px-3 py-1.5 text-[12px] font-medium text-[#F4F4F5] bg-transparent border border-white/[0.10] rounded-md hover:bg-[#1A1A1F] hover:border-emerald-500/40 transition-all cursor-pointer whitespace-nowrap"
+                className="h-8 inline-flex items-center gap-1 px-3 text-[12px] font-medium text-[#E4E4E7] bg-transparent border border-white/[0.10] rounded-md hover:bg-white/[0.05] hover:border-white/[0.18] active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
               >
                 <Plus className="w-3.5 h-3.5" />
                 Add
               </button>
             </form>
-            {platformError && <div className="text-[11px] font-mono text-rose-400">{platformError}</div>}
+            {platformError && <div className="text-[11px] font-mono text-[#D4A6AC]">{platformError}</div>}
 
-            <div className="divide-y divide-white/[0.05] border border-white/[0.07] rounded-md bg-[#0A0A0B] overflow-hidden">
+            <div className="divide-y divide-white/[0.05] border border-white/[0.07] rounded-md bg-[#0E0E10] overflow-hidden">
               {platforms.map((p) => (
                 <div
                   key={p.id}
-                  className="px-3 py-2 flex items-center justify-between gap-2 text-[12px] hover:bg-[#1A1A1F]/70 transition-colors"
+                  className="px-3 py-2 flex items-center justify-between gap-2 text-[12px] hover:bg-white/[0.03] transition-colors"
                 >
                   <div className="min-w-0 truncate">
                     <span className="font-medium text-[#F4F4F5]">{p.name}</span>
-                    <span className="ml-2 text-[11px] font-mono text-[#52525B]">{p.domain}</span>
+                    <span className="ml-2 text-[11px] font-mono text-[#5C5C63]">{p.domain}</span>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex items-center gap-2.5 shrink-0">
                     {sanitizeExternalUrl(p.urlTemplate.replace('{query}', 'intern')) && (
                       <a
                         href={sanitizeExternalUrl(p.urlTemplate.replace('{query}', 'intern'))}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-[11px] text-[#A1A1AA] hover:text-emerald-400 transition-colors"
+                        className="text-[11px] text-[#8E8E93] hover:text-[#F4F4F5] transition-colors"
                       >
                         Open
                       </a>
@@ -452,9 +452,9 @@ export function ProfileFeedTab({
                       type="button"
                       onClick={() => onDeletePlatform(p.id)}
                       aria-label={`Remove ${p.name}`}
-                      className="text-[#52525B] hover:text-rose-400 transition-colors cursor-pointer"
+                      className="text-[#5C5C63] hover:text-[#D4A6AC] transition-colors cursor-pointer"
                     >
-                      <Trash2 className="w-3 h-3" />
+                      <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 </div>
@@ -463,15 +463,15 @@ export function ProfileFeedTab({
           </section>
 
           {/* Free Public ATS Slugs */}
-          <section className="bg-[#121215] border border-white/[0.07] rounded-lg p-4 space-y-2.5">
-            <div className="border-b border-white/[0.07] pb-2">
+          <section className="bg-[#161619] border border-white/[0.07] rounded-lg p-4 space-y-2.5">
+            <div className="border-b border-white/[0.07] pb-2.5">
               <h2 className="text-[13px] font-semibold text-[#F4F4F5]">Free Public API Board Slugs</h2>
-              <p className="text-[11px] font-mono text-[#52525B]">
-                Used by &ldquo;Search Free APIs (0 tokens)&rdquo; in Needs Action.
+              <p className="text-[11px] font-mono text-[#5C5C63]">
+                Used by &ldquo;Search Free APIs&rdquo; in Needs Action.
               </p>
             </div>
             <div>
-              <label className="block text-[10px] font-medium uppercase tracking-[0.06em] text-[#A1A1AA] mb-1">
+              <label className="block text-[10.5px] font-medium text-[#8E8E93] mb-1">
                 Greenhouse board slugs
               </label>
               <input
@@ -483,7 +483,7 @@ export function ProfileFeedTab({
               />
             </div>
             <div>
-              <label className="block text-[10px] font-medium uppercase tracking-[0.06em] text-[#A1A1AA] mb-1">
+              <label className="block text-[10.5px] font-medium text-[#8E8E93] mb-1">
                 Lever board slugs
               </label>
               <input

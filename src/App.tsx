@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import {
   ApiKeyEntry,
   ApiProvider,
@@ -284,6 +285,7 @@ function CommandCenter() {
       source: row.source,
       company: row.company,
       role: row.role,
+      category: row.track === 'Research' ? 'Research' : 'Internship',
       dateApplied: todayIso(),
       status: 'Applied',
       url: row.url,
@@ -687,188 +689,176 @@ function CommandCenter() {
     { key: 'log', label: 'Run Log' },
   ];
 
-  const poolCallsToday = apiKeys.reduce((sum, k) => sum + (k.requestsToday || 0), 0);
-  const totalApiCallsToday = poolCallsToday + geminiUsage.searchCalls;
-  const activeKeysCount = apiKeys.filter((k) => k.enabled && k.status === 'active').length;
-  const coolingKeysCount = apiKeys.filter((k) => k.enabled && k.status === 'cooldown').length;
   const activeInterviewsAssessments = appliedRows.filter(
     (r) => r.status === 'Interview' || r.status === 'Assessment'
   ).length;
-  const statusDotClass =
-    activeKeysCount > 0
-      ? 'bg-emerald-400'
-      : coolingKeysCount > 0
-        ? 'bg-amber-400'
-        : 'bg-zinc-500';
+  const lastFeedSyncText = formatLastSync(feedConfig.lastSyncedAt);
 
   return (
-    <div className="min-h-screen bg-[#0A0A0B] text-[#F4F4F5] flex flex-col">
-      {/* Compact obsidian top navigation bar */}
-      <header className="sticky top-0 z-30 bg-[#121215]/85 backdrop-blur-md border-b border-white/[0.07]">
-        <div className="max-w-[1440px] mx-auto px-3 sm:px-4 h-12 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-4 min-w-0 overflow-x-auto">
-            <div className="flex items-center gap-2 shrink-0">
-              <span className="w-2 h-2 rounded-sm bg-[#10B981]" aria-hidden="true" />
-              <span className="text-[13.5px] font-semibold tracking-tight text-[#F4F4F5] whitespace-nowrap">
+    <MotionConfig reducedMotion="user">
+      <div className="min-h-screen bg-[#0E0E10] text-[#F4F4F5] flex flex-col">
+        {/* Ultra-clean matte top navigation bar — strictly 4 tabs */}
+        <header className="sticky top-0 z-30 bg-[#0E0E10]/85 backdrop-blur-md border-b border-white/[0.07]">
+          <div className="max-w-[1440px] mx-auto px-3 sm:px-5 h-12 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-5 min-w-0 overflow-x-auto">
+              <span className="text-[13.5px] font-semibold tracking-[-0.02em] text-[#F4F4F5] whitespace-nowrap shrink-0">
                 ApplyDesk
               </span>
-            </div>
 
-            <nav
-              className="flex items-center gap-0.5 bg-[#0A0A0B] border border-white/[0.07] rounded-md p-0.5"
-              aria-label="Workspace tabs"
-            >
-              {tabs.map((t) => {
-                const active = tab === t.key;
-                return (
-                  <button
-                    key={t.key}
-                    type="button"
-                    onClick={() => setTab(t.key)}
-                    className={`px-2.5 py-1 text-[12px] font-medium rounded-[5px] transition-all whitespace-nowrap shrink-0 cursor-pointer ${
-                      active
-                        ? 'bg-[#1A1A1F] text-[#F4F4F5] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)]'
-                        : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
-                    }`}
-                  >
-                    {t.label}
-                    {t.count !== undefined && (
-                      <span
-                        className={`ml-1.5 font-mono text-[10.5px] tabular-nums ${
-                          active ? 'text-[#A1A1AA]' : 'text-[#52525B]'
-                        }`}
-                      >
-                        {t.count}
+              <nav
+                className="flex items-center gap-0.5 bg-[#161619] border border-white/[0.07] rounded-lg p-0.5"
+                aria-label="Workspace tabs"
+              >
+                {tabs.map((t) => {
+                  const active = tab === t.key;
+                  return (
+                    <button
+                      key={t.key}
+                      type="button"
+                      onClick={() => setTab(t.key)}
+                      className={`relative h-7 px-3 text-[12px] font-medium rounded-md transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer active:scale-[0.98] ${
+                        active ? 'text-[#F4F4F5]' : 'text-[#8E8E93] hover:text-[#D4D4D8]'
+                      }`}
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId="header-active-tab"
+                          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                          className="absolute inset-0 rounded-md bg-white/[0.08] border border-white/[0.08]"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span className="relative z-10 inline-flex items-center gap-1.5">
+                        <span>{t.label}</span>
+                        {t.count !== undefined && (
+                          <span
+                            className={`font-mono text-[10.5px] tabular-nums ${
+                              active ? 'text-[#A1A1AA]' : 'text-[#5C5C63]'
+                            }`}
+                          >
+                            {t.count}
+                          </span>
+                        )}
                       </span>
-                    )}
-                  </button>
-                );
-              })}
-            </nav>
+                    </button>
+                  );
+                })}
+              </nav>
+            </div>
           </div>
+        </header>
 
-          <div className="hidden md:flex items-center gap-2.5 text-[11px] font-mono whitespace-nowrap shrink-0 tabular-nums">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/[0.03] border border-white/[0.07] text-[#A1A1AA]">
-              <span className={`w-1.5 h-1.5 rounded-full ${statusDotClass}`} aria-hidden="true" />
-              <span className={activeKeysCount > 0 ? 'text-emerald-300' : 'text-zinc-400'}>
-                {activeKeysCount} keys
-              </span>
-              <span className="text-[#52525B]" aria-hidden="true">·</span>
-              <span className="text-[#A1A1AA]">{formatLastSync(feedConfig.lastSyncedAt)}</span>
-            </span>
-            <span className="text-[#52525B]" title="API calls today">
-              <span className={totalApiCallsToday > 0 ? 'text-[#F4F4F5]' : 'text-emerald-400'}>
-                {totalApiCallsToday}
-              </span>{' '}
-              calls today
-            </span>
-          </div>
-        </div>
-      </header>
+        <main className="flex-1 max-w-[1440px] w-full mx-auto px-3 sm:px-5 py-4">
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={tab}
+              initial={{ opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -3 }}
+              transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+            >
+              {tab === 'applied' && (
+                <AppliedTab
+                  rows={appliedRows}
+                  needsActionCount={needsRows.length}
+                  onUpdateStatus={handleUpdateAppliedStatus}
+                  onDeleteRow={handleDeleteApplied}
+                  onAddRow={handleAddApplied}
+                />
+              )}
 
-      <main className="flex-1 max-w-[1440px] w-full mx-auto px-3 sm:px-4 py-3.5">
-        {tab === 'applied' && (
-          <AppliedTab
-            rows={appliedRows}
-            needsActionCount={needsRows.length}
-            activeKeysCount={activeKeysCount}
-            totalKeysCount={apiKeys.length}
-            gmailEmail={gmailEmail}
-            gmailConnected={Boolean(gmailToken)}
-            isSyncingGmail={isSyncingGmail}
-            gmailMessage={gmailMessage}
-            onScanGmail={handleScanGmail}
-            onDisconnectGmail={handleDisconnectGmail}
-            onUpdateStatus={handleUpdateAppliedStatus}
-            onDeleteRow={handleDeleteApplied}
-            onAddRow={handleAddApplied}
-          />
-        )}
+              {tab === 'needs' && (
+                <NeedsActionTab
+                  rows={needsRows}
+                  totalApplied={appliedRows.length}
+                  activeInterviewsAssessments={activeInterviewsAssessments}
+                  profile={profile}
+                  platforms={platforms}
+                  feedConfig={feedConfig}
+                  isSearchingFree={isSearchingFree}
+                  isSearchingGemini={isSearchingGemini}
+                  searchStatus={searchStatus}
+                  onMarkApplied={handleMarkApplied}
+                  onDeleteRow={handleDeleteNeeds}
+                  onUpdateRowNote={handleUpdateNeedsNote}
+                  onRunFreeSearch={handleRunFreeSearch}
+                  onRunGeminiSearch={handleRunGeminiSearch}
+                  onDraftNoteWithPool={handleDraftNoteWithPool}
+                  onNotify={notify}
+                />
+              )}
 
-        {tab === 'needs' && (
-          <NeedsActionTab
-            rows={needsRows}
-            totalApplied={appliedRows.length}
-            activeInterviewsAssessments={activeInterviewsAssessments}
-            activeKeysCount={activeKeysCount}
-            totalKeysCount={apiKeys.length}
-            profile={profile}
-            platforms={platforms}
-            feedConfig={feedConfig}
-            isSearchingFree={isSearchingFree}
-            isSearchingGemini={isSearchingGemini}
-            searchStatus={searchStatus}
-            onMarkApplied={handleMarkApplied}
-            onDeleteRow={handleDeleteNeeds}
-            onUpdateRowNote={handleUpdateNeedsNote}
-            onRunFreeSearch={handleRunFreeSearch}
-            onRunGeminiSearch={handleRunGeminiSearch}
-            onDraftNoteWithPool={handleDraftNoteWithPool}
-            onNotify={notify}
-          />
-        )}
+              {tab === 'profile' && (
+                <ProfileFeedTab
+                  profile={profile}
+                  platforms={platforms}
+                  feedConfig={feedConfig}
+                  apiKeys={apiKeys}
+                  isSyncingFeed={isSyncingFeed}
+                  feedStatus={feedStatus}
+                  onSaveProfile={persistProfile}
+                  onAddPlatformUrl={(raw) => {
+                    const parsed = parsePlatformFromUrl(raw);
+                    if (!parsed.ok) return parsed;
+                    persistPlatforms([...platforms, parsed.link]);
+                    return { ok: true };
+                  }}
+                  onDeletePlatform={(id) => persistPlatforms(platforms.filter((p) => p.id !== id))}
+                  onSaveFeedConfig={persistFeedConfig}
+                  onSyncFeedNow={handleSyncFeedNow}
+                  onImportJsonFile={handleImportJsonFile}
+                  onLoadDemo={handleLoadDemo}
+                  onAddKey={handleAddKey}
+                  onToggleKey={handleToggleKey}
+                  onResetKey={handleResetKey}
+                  onDeleteKey={handleDeleteKey}
+                  onExpireCooldowns={handleExpireCooldowns}
+                  onNotify={notify}
+                />
+              )}
 
-        {tab === 'profile' && (
-          <ProfileFeedTab
-            profile={profile}
-            platforms={platforms}
-            feedConfig={feedConfig}
-            apiKeys={apiKeys}
-            isSyncingFeed={isSyncingFeed}
-            feedStatus={feedStatus}
-            onSaveProfile={persistProfile}
-            onAddPlatformUrl={(raw) => {
-              const parsed = parsePlatformFromUrl(raw);
-              if (!parsed.ok) return parsed;
-              persistPlatforms([...platforms, parsed.link]);
-              return { ok: true };
-            }}
-            onDeletePlatform={(id) => persistPlatforms(platforms.filter((p) => p.id !== id))}
-            onSaveFeedConfig={persistFeedConfig}
-            onSyncFeedNow={handleSyncFeedNow}
-            onImportJsonFile={handleImportJsonFile}
-            onLoadDemo={handleLoadDemo}
-            onAddKey={handleAddKey}
-            onToggleKey={handleToggleKey}
-            onResetKey={handleResetKey}
-            onDeleteKey={handleDeleteKey}
-            onExpireCooldowns={handleExpireCooldowns}
-            onNotify={notify}
-          />
-        )}
+              {tab === 'log' && (
+                <RunLogTab
+                  runLog={runLog}
+                  geminiUsage={geminiUsage}
+                  apiKeys={apiKeys}
+                  keySwitches={keySwitches}
+                  appliedCount={appliedRows.length}
+                  needsActionCount={needsRows.length}
+                  lastFeedSyncText={lastFeedSyncText}
+                  gmailEmail={gmailEmail}
+                  gmailConnected={Boolean(gmailToken)}
+                  isSyncingGmail={isSyncingGmail}
+                  gmailMessage={gmailMessage}
+                  onScanGmail={handleScanGmail}
+                  onDisconnectGmail={handleDisconnectGmail}
+                  onImportRunLogFile={handleImportRunLogFile}
+                  onResetGeminiCounter={() => {
+                    setGeminiUsage(resetGeminiUsage());
+                    persistApiKeys(
+                      apiKeys.map((k) => ({ ...k, requestsToday: 0, usageDate: todayIso() }))
+                    );
+                    notify('Daily API counters reset to 0.', 'neutral');
+                  }}
+                  onClearSwitches={() => {
+                    handleClearSwitches();
+                    notify('Switch log cleared.', 'neutral');
+                  }}
+                  onAddKey={handleAddKey}
+                  onToggleKey={handleToggleKey}
+                  onResetKey={handleResetKey}
+                  onDeleteKey={handleDeleteKey}
+                  onExpireCooldowns={handleExpireCooldowns}
+                  onNotify={notify}
+                />
+              )}
+            </motion.div>
+          </AnimatePresence>
+        </main>
 
-        {tab === 'log' && (
-          <RunLogTab
-            runLog={runLog}
-            geminiUsage={geminiUsage}
-            apiKeys={apiKeys}
-            keySwitches={keySwitches}
-            appliedCount={appliedRows.length}
-            needsActionCount={needsRows.length}
-            onImportRunLogFile={handleImportRunLogFile}
-            onResetGeminiCounter={() => {
-              setGeminiUsage(resetGeminiUsage());
-              persistApiKeys(
-                apiKeys.map((k) => ({ ...k, requestsToday: 0, usageDate: todayIso() }))
-              );
-              notify('Daily API counters reset to 0.', 'neutral');
-            }}
-            onClearSwitches={() => {
-              handleClearSwitches();
-              notify('Switch log cleared.', 'neutral');
-            }}
-            onAddKey={handleAddKey}
-            onToggleKey={handleToggleKey}
-            onResetKey={handleResetKey}
-            onDeleteKey={handleDeleteKey}
-            onExpireCooldowns={handleExpireCooldowns}
-            onNotify={notify}
-          />
-        )}
-      </main>
-
-      <ToastStack toasts={toasts} onDismiss={dismissToast} />
-    </div>
+        <ToastStack toasts={toasts} onDismiss={dismissToast} />
+      </div>
+    </MotionConfig>
   );
 }
 

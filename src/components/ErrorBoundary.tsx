@@ -25,19 +25,18 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-[#0A0A0B] text-[#F4F4F5] flex items-center justify-center p-6">
-          <div className="max-w-md w-full bg-[#121215] border border-white/[0.07] rounded-lg p-6">
-            <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-rose-500/15 border border-rose-500/25 text-[11px] font-medium text-rose-300">
-              <span className="w-1.5 h-1.5 rounded-full bg-rose-400" />
+        <div className="min-h-screen bg-[#0E0E10] text-[#F4F4F5] flex items-center justify-center p-6">
+          <div className="max-w-md w-full bg-[#161619] border border-white/[0.08] rounded-lg p-6">
+            <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[#A86B72]/14 border border-[#A86B72]/25 text-[11px] font-medium text-[#D4A6AC]">
               Runtime Error
             </div>
-            <p className="mt-3 text-[12.5px] font-mono text-[#A1A1AA] break-words">
+            <p className="mt-3 text-[12.5px] font-mono text-[#8E8E93] break-words">
               {this.state.message}
             </p>
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="mt-5 px-3 py-1.5 text-[12px] font-medium text-[#0A0A0B] bg-[#10B981] rounded-md hover:bg-emerald-400 transition-colors cursor-pointer"
+              className="mt-5 h-8 px-3.5 text-[12px] font-medium text-[#0E0E10] bg-[#F4F4F5] rounded-md hover:bg-white active:scale-[0.98] transition-all cursor-pointer"
             >
               Reload
             </button>

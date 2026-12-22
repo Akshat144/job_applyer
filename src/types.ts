@@ -2,6 +2,8 @@ export type AppStatus = 'Applied' | 'Assessment' | 'Interview' | 'Offer' | 'Reje
 
 export type TrackType = 'AI/ML' | 'SDE' | 'Research' | 'Other';
 
+export type AppCategory = 'Internship' | 'Research' | 'Hackathon' | 'Job';
+
 export const APP_STATUSES: AppStatus[] = [
   'Applied',
   'Assessment',
@@ -12,12 +14,28 @@ export const APP_STATUSES: AppStatus[] = [
 
 export const TRACK_TYPES: TrackType[] = ['AI/ML', 'SDE', 'Research', 'Other'];
 
+export const APP_CATEGORIES: AppCategory[] = ['Internship', 'Research', 'Hackathon', 'Job'];
+
+export const CATEGORY_LABELS: Record<AppCategory, string> = {
+  Internship: 'Internships',
+  Research: 'Research',
+  Hackathon: 'Hackathons',
+  Job: 'Jobs',
+};
+
+export const CATEGORY_BADGE_STYLES: Record<AppCategory, string> = {
+  Internship: 'bg-white/[0.04] border-white/[0.08] text-[#D4D4D8]',
+  Research: 'bg-[#8E89A6]/12 border-[#8E89A6]/25 text-[#C3BED6]',
+  Hackathon: 'bg-[#B59A6B]/12 border-[#B59A6B]/25 text-[#D6BE93]',
+  Job: 'bg-[#6F8EA3]/12 border-[#6F8EA3]/25 text-[#AFC6D6]',
+};
+
 export const STATUS_COLORS: Record<AppStatus, string> = {
-  Applied: 'text-zinc-200',
-  Assessment: 'text-amber-400',
-  Interview: 'text-emerald-400',
-  Offer: 'text-emerald-300',
-  Rejected: 'text-rose-400',
+  Applied: 'text-[#D4D4D8]',
+  Assessment: 'text-[#D6BE93]',
+  Interview: 'text-[#9DC4B4]',
+  Offer: 'text-[#B8D9CB]',
+  Rejected: 'text-[#CFA0A6]',
 };
 
 export const STATUS_BADGE_STYLES: Record<
@@ -25,37 +43,37 @@ export const STATUS_BADGE_STYLES: Record<
   { wrap: string; dot: string; text: string }
 > = {
   Applied: {
-    wrap: 'bg-zinc-500/15 border-white/[0.08]',
-    dot: 'bg-zinc-400',
-    text: 'text-zinc-200',
+    wrap: 'bg-white/[0.045] border-white/[0.08]',
+    dot: 'bg-[#8E8E93]',
+    text: 'text-[#D4D4D8]',
   },
   Assessment: {
-    wrap: 'bg-amber-500/15 border-amber-500/25',
-    dot: 'bg-amber-400',
-    text: 'text-amber-300',
+    wrap: 'bg-[#B59A6B]/12 border-[#B59A6B]/25',
+    dot: 'bg-[#C4A874]',
+    text: 'text-[#D6BE93]',
   },
   Interview: {
-    wrap: 'bg-emerald-500/15 border-emerald-500/25',
-    dot: 'bg-emerald-400',
-    text: 'text-emerald-300',
+    wrap: 'bg-[#6B9E8A]/14 border-[#6B9E8A]/25',
+    dot: 'bg-[#7BB09B]',
+    text: 'text-[#A6CFC0]',
   },
   Offer: {
-    wrap: 'bg-emerald-500/20 border-emerald-400/35',
-    dot: 'bg-emerald-300',
-    text: 'text-emerald-200',
+    wrap: 'bg-[#6B9E8A]/20 border-[#6B9E8A]/35',
+    dot: 'bg-[#94C4B0]',
+    text: 'text-[#C2E0D3]',
   },
   Rejected: {
-    wrap: 'bg-rose-500/15 border-rose-500/25',
-    dot: 'bg-rose-400',
-    text: 'text-rose-300',
+    wrap: 'bg-[#A86B72]/14 border-[#A86B72]/25',
+    dot: 'bg-[#B57A81]',
+    text: 'text-[#D4A6AC]',
   },
 };
 
 export const TRACK_COLORS: Record<TrackType, string> = {
-  'AI/ML': 'text-emerald-300',
-  SDE: 'text-zinc-200',
-  Research: 'text-amber-300',
-  Other: 'text-zinc-400',
+  'AI/ML': 'text-[#D4D4D8]',
+  SDE: 'text-[#D4D4D8]',
+  Research: 'text-[#D6BE93]',
+  Other: 'text-[#8E8E93]',
 };
 
 export const TRACK_BADGE_STYLES: Record<
@@ -63,26 +81,34 @@ export const TRACK_BADGE_STYLES: Record<
   { wrap: string; dot: string; text: string }
 > = {
   'AI/ML': {
-    wrap: 'bg-emerald-500/15 border-emerald-500/25',
-    dot: 'bg-emerald-400',
-    text: 'text-emerald-300',
+    wrap: 'bg-[#6B9E8A]/12 border-[#6B9E8A]/25',
+    dot: 'bg-[#7BB09B]',
+    text: 'text-[#A6CFC0]',
   },
   SDE: {
-    wrap: 'bg-zinc-500/15 border-white/[0.08]',
-    dot: 'bg-zinc-300',
-    text: 'text-zinc-200',
+    wrap: 'bg-white/[0.045] border-white/[0.08]',
+    dot: 'bg-[#A1A1AA]',
+    text: 'text-[#D4D4D8]',
   },
   Research: {
-    wrap: 'bg-amber-500/15 border-amber-500/25',
-    dot: 'bg-amber-400',
-    text: 'text-amber-300',
+    wrap: 'bg-[#B59A6B]/12 border-[#B59A6B]/25',
+    dot: 'bg-[#C4A874]',
+    text: 'text-[#D6BE93]',
   },
   Other: {
-    wrap: 'bg-zinc-500/15 border-white/[0.06]',
-    dot: 'bg-zinc-500',
-    text: 'text-zinc-400',
+    wrap: 'bg-white/[0.03] border-white/[0.07]',
+    dot: 'bg-[#636369]',
+    text: 'text-[#8E8E93]',
   },
 };
+
+export function normalizeCategory(val?: unknown): AppCategory {
+  const s = String(val || '').trim().toLowerCase();
+  if (s === 'research') return 'Research';
+  if (s === 'hackathon') return 'Hackathon';
+  if (s === 'job') return 'Job';
+  return 'Internship';
+}
 
 export interface StudentProfile {
   fullName: string;
@@ -108,6 +134,7 @@ export interface AppliedRow {
   source: string;
   company: string;
   role: string;
+  category?: AppCategory;
   dateApplied: string;
   status: AppStatus;
   url: string;
