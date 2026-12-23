@@ -81,6 +81,7 @@ import {
 } from './lib/cloudSync';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { AccountMenu, CloudSyncStatus } from './components/AccountMenu';
+import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 import { AppliedTab } from './components/AppliedTab';
 import { NeedsActionTab } from './components/NeedsActionTab';
 import { ProfileFeedTab } from './components/ProfileFeedTab';
@@ -2104,6 +2105,8 @@ function CommandCenter() {
             </div>
 
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              <PWAInstallButton />
+
               <button
                 type="button"
                 disabled={downloadingExt}
@@ -2279,6 +2282,7 @@ function CommandCenter() {
           summary={scanSummary}
           onDismissSummary={() => setScanSummary(null)}
         />
+        <OfflineIndicator />
         <ToastStack toasts={toasts} onDismiss={dismissToast} />
       </div>
     </MotionConfig>
