@@ -281,6 +281,7 @@ function CommandCenter() {
   const runLogRef = useRef(runLog);
   const geminiUsageRef = useRef(geminiUsage);
   const gmailTokenRef = useRef<string | null>(gmailToken);
+  const isSyncingFeedRef = useRef(isSyncingFeed);
 
   useEffect(() => {
     cloudUserRef.current = cloudUser;
@@ -315,6 +316,9 @@ function CommandCenter() {
   useEffect(() => {
     gmailTokenRef.current = gmailToken;
   }, [gmailToken]);
+  useEffect(() => {
+    isSyncingFeedRef.current = isSyncingFeed;
+  }, [isSyncingFeed]);
 
   const dismissToast = (id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -1600,7 +1604,7 @@ function CommandCenter() {
   useEffect(() => {
     let lastAutoPullMs = 0;
     const runSilentAutoPull = (force = false) => {
-      if (isSyncingFeed) return;
+      if (isSyncingFeedRef.current) return;
       const now = Date.now();
       if (!force && now - lastAutoPullMs < 30_000) return;
       lastAutoPullMs = now;
@@ -1631,7 +1635,7 @@ function CommandCenter() {
       window.removeEventListener('focus', onFocusOrVisible);
       document.removeEventListener('visibilitychange', onFocusOrVisible);
     };
-  }, [handleSyncFeedNow, isSyncingFeed]);
+  }, [handleSyncFeedNow]);
 
   const handleImportJsonFile = async (file: File) => {
     setFeedStatus(null);
@@ -1819,11 +1823,14 @@ function CommandCenter() {
         .slice(0, 120);
 
       if (checkCandidates.length > 0) {
+        const controller = new AbortController();
+        const checkTimer = window.setTimeout(() => controller.abort(), 28_000);
         try {
           const checkResp = await fetch('/api/opportunities/check-status', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ items: checkCandidates }),
+            signal: controller.signal,
           });
           if (checkResp.ok) {
             const checkData = (await checkResp.json()) as {
@@ -1859,7 +1866,9 @@ function CommandCenter() {
             }
           }
         } catch {
-          // Non-fatal: keep queue intact if status check endpoint fails transiently
+          // Non-fatal: keep queue intact if status check endpoint fails or times out
+        } finally {
+          window.clearTimeout(checkTimer);
         }
       }
 
@@ -1931,7 +1940,7 @@ function CommandCenter() {
         const normLog = normalizeRunLog(
           {
             ...donePayload.runLog,
-            newlyAdded: Math.max(0, added - freshClosedSkipped),
+            newlyAdded: added,
             droppedClosed:
               Number(donePayload.runLog.droppedClosed || 0) +
               freshClosedSkipped +
@@ -1952,7 +1961,7 @@ function CommandCenter() {
       const totalScanned = Number(donePayload.totalScanned || 0);
       const cleanupSuffix = cleanupParts.length > 0 ? ` · ${cleanupParts.join(', ')}.` : '.';
       setFeedStatus(
-        `Live scan complete: scraped ${totalScanned} listings across ${sourceCount} sources · +${Math.max(0, added - freshClosedSkipped)} new open queued${cleanupSuffix}`
+        `Live scan complete: scraped ${totalScanned} listings across ${sourceCount} sources · +${added} new open queued${cleanupSuffix}`
       );
       if (cleanupParts.length > 0) {
         notify(`Cleaned up: ${cleanupParts.join(', ')}.`, 'neutral');
@@ -1960,7 +1969,7 @@ function CommandCenter() {
       setScanSummary({
         ok: true,
         completedAt: formatLocalDateTime(completedIso),
-        addedNeeds: Math.max(0, added - freshClosedSkipped),
+        addedNeeds: added,
         addedApplied: gmailAdded,
         gmailAdded,
         gmailUpdated,

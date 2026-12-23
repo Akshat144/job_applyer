@@ -2276,8 +2276,19 @@ def main() -> None:
     skipped_or_blocked: list[dict[str, Any]] = []
     blocked: list[dict[str, str]] = []
 
+    def run_source(name: str, fn: Any, *args: Any) -> None:
+        try:
+            fn(*args)
+        except Exception as exc:
+            reason = classify_error(exc)
+            print(f"Source {name} failed safely: {reason}")
+            blocked.append({"timestamp": utc_stamp(), "site": name, "reason": reason})
+            skipped_or_blocked.append(
+                {"timestamp": utc_stamp(), "site": name, "url": "", "statusCode": 0, "reason": reason}
+            )
+
     # 1. Job boards via python-jobspy (LinkedIn, Indeed, Glassdoor, Google Jobs, Naukri)
-    run_jobspy(collected, platforms, skipped_or_blocked, blocked)
+    run_source("python-jobspy", run_jobspy, collected, platforms, skipped_or_blocked, blocked)
 
     session = requests.Session()
     session.headers.update({"User-Agent": BROWSER_USER_AGENT})
@@ -2285,21 +2296,21 @@ def main() -> None:
     # 2. Public ATS JSON APIs
     gh_slugs = parse_board_env("GREENHOUSE_BOARDS", DEFAULT_GREENHOUSE_BOARDS)
     lv_slugs = parse_board_env("LEVER_BOARDS", DEFAULT_LEVER_BOARDS)
-    fetch_greenhouse(session, gh_slugs, collected, platforms, skipped_or_blocked, blocked)
-    fetch_lever(session, lv_slugs, collected, platforms, skipped_or_blocked, blocked)
+    run_source("greenhouse", fetch_greenhouse, session, gh_slugs, collected, platforms, skipped_or_blocked, blocked)
+    run_source("lever", fetch_lever, session, lv_slugs, collected, platforms, skipped_or_blocked, blocked)
 
     # 3. Hackathons (online or India) & Unstop internships/jobs
-    fetch_devpost(session, collected, platforms, skipped_or_blocked, blocked)
-    fetch_unstop(session, collected, platforms, skipped_or_blocked, blocked)
-    fetch_devfolio(session, collected, platforms, skipped_or_blocked, blocked)
-    fetch_mlh(session, collected, platforms, skipped_or_blocked, blocked)
+    run_source("devpost", fetch_devpost, session, collected, platforms, skipped_or_blocked, blocked)
+    run_source("unstop", fetch_unstop, session, collected, platforms, skipped_or_blocked, blocked)
+    run_source("devfolio", fetch_devfolio, session, collected, platforms, skipped_or_blocked, blocked)
+    run_source("mlh", fetch_mlh, session, collected, platforms, skipped_or_blocked, blocked)
 
     # 4. Direct Internshala + 14 curated/gov/startup portal sources
-    fetch_internshala(session, collected, platforms, skipped_or_blocked, blocked)
-    fetch_portal_sources(session, collected, platforms, skipped_or_blocked, blocked)
+    run_source("internshala", fetch_internshala, session, collected, platforms, skipped_or_blocked, blocked)
+    run_source("portals", fetch_portal_sources, session, collected, platforms, skipped_or_blocked, blocked)
 
     # 5. Open-web discovery (no-key Google News RSS)
-    fetch_google_news_rss(session, collected, platforms, skipped_or_blocked, blocked)
+    run_source("google-news-rss", fetch_google_news_rss, session, collected, platforms, skipped_or_blocked, blocked)
 
     # Pre-verify deduplication (saves redundant HTTP checks)
     combined_pre = deduplicate_best(collected + existing_candidates)

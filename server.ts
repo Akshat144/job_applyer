@@ -1571,12 +1571,23 @@ app.post('/api/scan/live', async (req, res) => {
       total: TOTAL_STEPS,
       step: 'Scanning 14 curated, gov & startup portals...',
     });
-    const portalResults = await Promise.all(
-      LIVE_PORTAL_SOURCES.map(async (src) => {
-        const u = `https://news.google.com/rss/search?q=${encodeURIComponent(src.query)}&hl=en-IN&gl=IN&ceid=IN:en`;
-        return { src, r: await fetchWithTimeout(u) };
-      })
-    );
+    const portalResults: Array<{
+      src: (typeof LIVE_PORTAL_SOURCES)[number];
+      r: { ok: boolean; status: number; text: string };
+    }> = [];
+    for (let i = 0; i < LIVE_PORTAL_SOURCES.length; i += 4) {
+      const batch = LIVE_PORTAL_SOURCES.slice(i, i + 4);
+      const batchRes = await Promise.all(
+        batch.map(async (src) => {
+          const u = `https://news.google.com/rss/search?q=${encodeURIComponent(src.query)}&hl=en-IN&gl=IN&ceid=IN:en`;
+          return { src, r: await fetchWithTimeout(u) };
+        })
+      );
+      portalResults.push(...batchRes);
+      if (i + 4 < LIVE_PORTAL_SOURCES.length) {
+        await new Promise((r) => setTimeout(r, 350));
+      }
+    }
     for (const { src, r } of portalResults) {
       if (!r.ok) {
         pushBlocked(src.domain, r.status, r.status ? `HTTP ${r.status}` : 'Timeout');
@@ -2772,7 +2783,7 @@ app.post('/api/opportunities/check-status', async (req, res) => {
         const ghMatch = parsed.pathname.match(/^\/([^/]+)\/jobs\/(\d+)/);
         if (ghMatch) {
           const apiUrl = `https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(ghMatch[1])}/jobs/${encodeURIComponent(ghMatch[2])}`;
-          const r = await fetchPublicTextCapped(apiUrl, 'application/json', 250_000, 6000);
+          const r = await fetchPublicTextCapped(apiUrl, 'application/json', 250_000, 4500);
           if (r.status === 404 || r.status === 410) {
             return { id, status: 'closed', reason: 'Greenhouse listing closed (404)' };
           }
@@ -2788,7 +2799,7 @@ app.post('/api/opportunities/check-status', async (req, res) => {
         const lvMatch = parsed.pathname.match(/^\/([^/]+)\/([a-f0-9-]{8,})/i);
         if (lvMatch) {
           const apiUrl = `https://api.lever.co/v0/postings/${encodeURIComponent(lvMatch[1])}/${encodeURIComponent(lvMatch[2])}?mode=json`;
-          const r = await fetchPublicTextCapped(apiUrl, 'application/json', 250_000, 6000);
+          const r = await fetchPublicTextCapped(apiUrl, 'application/json', 250_000, 4500);
           if (r.status === 404 || r.status === 410) {
             return { id, status: 'closed', reason: 'Lever listing closed (404)' };
           }
@@ -2804,7 +2815,7 @@ app.post('/api/opportunities/check-status', async (req, res) => {
         const idMatch = parsed.pathname.match(/-(\d{5,})(?:\/|$)/);
         if (idMatch?.[1]) {
           const apiUrl = `https://unstop.com/api/public/competition/${idMatch[1]}`;
-          const r = await fetchPublicTextCapped(apiUrl, 'application/json', 500_000, 6000);
+          const r = await fetchPublicTextCapped(apiUrl, 'application/json', 500_000, 4500);
           if (r.status === 404 || r.status === 410) {
             return { id, status: 'closed', reason: 'Unstop opportunity removed' };
           }
@@ -2836,7 +2847,7 @@ app.post('/api/opportunities/check-status', async (req, res) => {
       }
 
       // 4. Generic public HTML check (+ real closing date extraction)
-      const r = await fetchPublicTextCapped(url, 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8', 512_000, 6000);
+      const r = await fetchPublicTextCapped(url, 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8', 512_000, 4500);
       if (r.status === 404 || r.status === 410) {
         return { id, status: 'broken', reason: `HTTP ${r.status}` };
       }
@@ -2858,10 +2869,12 @@ app.post('/api/opportunities/check-status', async (req, res) => {
     }
   };
 
-  // Run checks with bounded concurrency (6 at a time)
+  // Run checks with bounded concurrency (10 at a time) and a 22s overall budget
   const results: CheckResult[] = [];
-  const CONCURRENCY = 6;
+  const CONCURRENCY = 10;
+  const deadlineMs = Date.now() + 22_000;
   for (let i = 0; i < items.length; i += CONCURRENCY) {
+    if (Date.now() >= deadlineMs) break;
     const chunk = items.slice(i, i + CONCURRENCY);
     const chunkRes = await Promise.all(chunk.map(checkSingle));
     results.push(...chunkRes);
