@@ -690,7 +690,6 @@ const LIVE_RSS_QUERIES: Array<[string, CanonicalTrack, string]> = [
   ['"AI/ML internship" OR "machine learning internship"', 'Intern', 'AI/ML Internships'],
   ['"software engineering internship" OR "SDE internship"', 'Intern', 'SDE Internships'],
   ['"computer science research internship" OR "undergraduate research fellowship"', 'Research', 'CS Research Fellowships'],
-  ['"AI hackathon" OR "coding hackathon" OR "online hackathon"', 'Hackathon', 'Hackathons'],
   ['"software engineer" OR "AI engineer" entry level', 'Job', 'Entry-Level Jobs'],
 ];
 
@@ -1544,6 +1543,10 @@ app.post('/api/scan/live', async (req, res) => {
           continue;
         }
         const finalTrack = classifyLiveTrack(it.title, it.summary, track);
+        if (finalTrack === 'Hackathon' || isGuideOrNewsFluff(it.title) || isPastOrNewsHackathon(`${it.title} ${it.summary}`)) {
+          closedCount++;
+          continue;
+        }
         if (!passesRules(it.title, it.summary, finalTrack)) continue;
         collected.push({
           id: makeLiveJobId('Web RSS', it.publisher || 'Web Discovery', it.title, url),
@@ -1622,6 +1625,14 @@ app.post('/api/scan/live', async (req, res) => {
           continue;
         }
         const finalTrack = classifyLiveTrack(it.title, it.summary, src.defaultCat);
+        if (finalTrack === 'Hackathon' && (url.includes('news.google.com') || isPastOrNewsHackathon(hay))) {
+          closedCount++;
+          continue;
+        }
+        if (isGuideOrNewsFluff(it.title)) {
+          skipped++;
+          continue;
+        }
         if (!passesRules(it.title, it.summary, finalTrack)) continue;
         collected.push({
           id: makeLiveJobId(src.label, it.publisher || src.label, it.title, url),
@@ -2612,6 +2623,20 @@ const SERVER_MONTH_IDX: Record<string, number> = {
   sep: 8, sept: 8, september: 8, oct: 9, october: 9, nov: 10, november: 10, dec: 11, december: 11,
 };
 
+const SERVER_GUIDE_FLUFF_RE =
+  /\b(how\s+to\s+(?:get|land|crack|prepare|win|become)|how\s+much\s+do\b.*\bmake|salary\s+guide|salary\s+trends|salary\s*:|your\s+20\d{2}\s+guide|degree\s+pathways?|resume\s*:\s*examples|tips\s+and\s+more|top\s+\d+\s|best\s+\d+\s|why\s+.*\s+failed|interview\s+tips|career\s+advice|opinion:|podcast:|newsletter|stock\s+price|layoffs?\s+at|funding\s+round)\b/i;
+
+const SERVER_PAST_HACKATHON_NEWS_RE =
+  /\b(winners?\s+(?:are\s+|have\s+been\s+)?announced|first[- ]round\s+winners?|results?\s+(?:are\s+|have\s+been\s+)?(?:announced|declared|out)|concludes?|concluded|wrapped\s+up|team\s+wins|students?\s+win|wins\s+\d{4}|won\s+(?:first|second|third|top|the|\$|₹)|recap|highlights?|attends?|emphasizes|sole\s+indian\s+academic\s+partner|to\s+be\s+held\s+on)\b/i;
+
+function isGuideOrNewsFluff(text: string): boolean {
+  return SERVER_GUIDE_FLUFF_RE.test(String(text || ''));
+}
+
+function isPastOrNewsHackathon(text: string): boolean {
+  return SERVER_PAST_HACKATHON_NEWS_RE.test(String(text || '')) || SERVER_CLOSED_LISTING_RE.test(String(text || ''));
+}
+
 function isListingTextClosed(text: string): boolean {
   return SERVER_CLOSED_LISTING_RE.test(String(text || ''));
 }
@@ -2710,6 +2735,18 @@ function isEndDateStrictlyPast(raw: string): boolean {
 
   for (const m of s.matchAll(/\b(20\d{2})-(\d{2})-(\d{2})\b/g)) {
     const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 23, 59, 59, 999);
+    if (!Number.isNaN(d.getTime())) dates.push(d.getTime());
+  }
+  for (const m of s.matchAll(/\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{1,2}\s*-\s*(\d{1,2})(?:[,\s]+(20\d{2}))?\b/gi)) {
+    const month = SERVER_MONTH_IDX[m[1].toLowerCase()];
+    const endDay = Number(m[2]);
+    let year = m[3] ? Number(m[3]) : now.getFullYear();
+    if (!m[3]) {
+      const approx = (new Date(year, month, endDay).getTime() - now.getTime()) / (1000 * 60 * 60 * 24);
+      if (approx < -180) year += 1;
+      else if (approx > 240) year -= 1;
+    }
+    const d = new Date(year, month, endDay, 23, 59, 59, 999);
     if (!Number.isNaN(d.getTime())) dates.push(d.getTime());
   }
   for (const m of s.matchAll(/\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+(\d{1,2})(?:[,\s]+(20\d{2}))?\b/gi)) {

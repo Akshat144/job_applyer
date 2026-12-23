@@ -97,11 +97,91 @@ export function saveApplied(rows: AppliedRow[]): void {
   writeJson(KEYS.applied, rows);
 }
 
+const NON_REGISTRATION_HACKATHON_RE =
+  /\b(winners?\s+(?:are\s+|have\s+been\s+)?announced|first[- ]round\s+winners?|results?\s+(?:are\s+|have\s+been\s+)?(?:announced|declared|out)|concludes?|concluded|wrapped\s+up|team\s+wins|students?\s+win|wins\s+\d{4}|won\s+(?:first|second|third|top|the|\$|₹)|recap|highlights?|attends?|emphasizes|sole\s+indian\s+academic\s+partner|to\s+be\s+held\s+on|registrations?\s+(?:are\s+|have\s+)?closed|submissions?\s+(?:are\s+|have\s+)?closed|(?:hackathon|event)\s+(?:has\s+)?(?:ended|concluded))\b/i;
+
+const NEWS_GUIDE_FLUFF_RE =
+  /\b(how\s+to\s+(?:get|land|crack|prepare|win|become)|how\s+much\s+do\b.*\bmake|salary\s+guide|salary\s+trends|salary\s*:|your\s+20\d{2}\s+guide|degree\s+pathways?|resume\s*:\s*examples|tips\s+and\s+more)\b/i;
+
+const FEED_MONTH_IDX: Record<string, number> = {
+  jan: 0, january: 0, feb: 1, february: 1, mar: 2, march: 2, apr: 3, april: 3,
+  may: 4, jun: 5, june: 5, jul: 6, july: 6, aug: 7, august: 7,
+  sep: 8, sept: 8, september: 8, oct: 9, october: 9, nov: 10, november: 10, dec: 11, december: 11,
+};
+
+function isExplicitDeadlinePast(raw: string): boolean {
+  const s = String(raw || '').replace(/[–—]/g, '-').trim();
+  if (!s || !/\b(deadline|ends|window|closes|due|last\s+date)\b/i.test(s)) return false;
+  const now = new Date();
+  const cutoff = now.getTime() - 12 * 60 * 60 * 1000;
+  const dates: number[] = [];
+
+  const resolveYear = (month: number, day: number, explicitYear?: string): number => {
+    if (explicitYear) return Number(explicitYear);
+    let year = now.getFullYear();
+    const approx = (new Date(year, month, day).getTime() - now.getTime()) / (1000 * 60 * 60 * 24);
+    if (approx < -180) year += 1;
+    else if (approx > 240) year -= 1;
+    return year;
+  };
+
+  for (const m of s.matchAll(/\b(20\d{2})-(\d{2})-(\d{2})\b/g)) {
+    const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 23, 59, 59, 999);
+    if (!Number.isNaN(d.getTime())) dates.push(d.getTime());
+  }
+  for (const m of s.matchAll(/\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{1,2}\s*-\s*(\d{1,2})(?:[,\s]+(20\d{2}))?\b/gi)) {
+    const month = FEED_MONTH_IDX[m[1].toLowerCase()];
+    const endDay = Number(m[2]);
+    const year = resolveYear(month, endDay, m[3]);
+    const d = new Date(year, month, endDay, 23, 59, 59, 999);
+    if (!Number.isNaN(d.getTime())) dates.push(d.getTime());
+  }
+  for (const m of s.matchAll(/\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+(\d{1,2})(?:[,\s]+(20\d{2}))?\b/gi)) {
+    const month = FEED_MONTH_IDX[m[1].toLowerCase()];
+    const day = Number(m[2]);
+    const tailYear = m[3] || s.slice(m.index || 0, (m.index || 0) + 48).match(/\b(20\d{2})\b/)?.[1];
+    const year = resolveYear(month, day, tailYear);
+    const d = new Date(year, month, day, 23, 59, 59, 999);
+    if (!Number.isNaN(d.getTime())) dates.push(d.getTime());
+  }
+  for (const m of s.matchAll(/\b(\d{1,2})\s+(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?:[,\s]+(20\d{2}))?\b/gi)) {
+    const day = Number(m[1]);
+    const month = FEED_MONTH_IDX[m[2].toLowerCase()];
+    const year = resolveYear(month, day, m[3]);
+    const d = new Date(year, month, day, 23, 59, 59, 999);
+    if (!Number.isNaN(d.getTime())) dates.push(d.getTime());
+  }
+  return dates.length > 0 && Math.max(...dates) < cutoff;
+}
+
+export function isInvalidFeedOpportunity(row: Pick<NeedsActionRow, 'source' | 'url' | 'platformUrl' | 'directUrl' | 'track' | 'role' | 'summary' | 'deadlineOrPosted'>): boolean {
+  const srcLow = String(row.source || '').trim().toLowerCase();
+  const primaryUrl = String(row.url || row.platformUrl || row.directUrl || '').toLowerCase();
+  const isGoogleNews = srcLow === 'web rss' || primaryUrl.includes('news.google.com');
+  const title = String(row.role || '');
+  const hay = `${title} ${String(row.summary || '')}`;
+
+  if (row.track === 'Hackathon') {
+    // Hackathons must come from an actual registration page, never Google News articles
+    if (isGoogleNews) return true;
+    if (NON_REGISTRATION_HACKATHON_RE.test(hay)) return true;
+  }
+  if (isGoogleNews && NEWS_GUIDE_FLUFF_RE.test(title)) {
+    return true;
+  }
+  if (isExplicitDeadlinePast(String(row.deadlineOrPosted || ''))) {
+    return true;
+  }
+  return false;
+}
+
 // Needs Action
 export function loadNeedsAction(): NeedsActionRow[] {
   const rows = readJson<NeedsActionRow[]>(KEYS.needsAction, []);
   if (!Array.isArray(rows)) return [];
-  return rows.map((r) => ({ ...r, track: normalizeTrack(r.track, r.role, r.summary || '') }));
+  return rows
+    .map((r) => ({ ...r, track: normalizeTrack(r.track, r.role, r.summary || '') }))
+    .filter((r) => !isInvalidFeedOpportunity(r));
 }
 
 export function saveNeedsAction(rows: NeedsActionRow[]): void {
@@ -402,7 +482,7 @@ export function parseJobsFeedPayload(raw: unknown): {
       });
     } else {
       const summary = String(item.summary || item.description || '').slice(0, 500);
-      needsAction.push({
+      const candidate: NeedsActionRow = {
         id: String(item.id || makeId(`imp_n_${idx}`)),
         source,
         company: company || 'Unknown',
@@ -418,7 +498,10 @@ export function parseJobsFeedPayload(raw: unknown): {
         linkStatus,
         reason: String(item.reason || item.blocker || '').slice(0, 160),
         summary,
-      });
+      };
+      if (!isInvalidFeedOpportunity(candidate)) {
+        needsAction.push(candidate);
+      }
     }
   };
 

@@ -29,6 +29,7 @@ import {
   DismissedStore,
   buildDemoDataset,
   incrementGeminiUsage,
+  isInvalidFeedOpportunity,
   loadApplied,
   loadDismissedStore,
   loadFeedConfig,
@@ -386,9 +387,15 @@ function CommandCenter() {
         setAppliedRows(merged.appliedRows);
         appliedRowsRef.current = merged.appliedRows;
         saveApplied(merged.appliedRows);
-        setNeedsRows(merged.needsRows);
-        needsRowsRef.current = merged.needsRows;
-        saveNeedsAction(merged.needsRows);
+        const cleanedMergedNeeds = merged.needsRows.filter((r) => !isInvalidFeedOpportunity(r));
+        setNeedsRows(cleanedMergedNeeds);
+        needsRowsRef.current = cleanedMergedNeeds;
+        saveNeedsAction(cleanedMergedNeeds);
+        if (cleanedMergedNeeds.length !== merged.needsRows.length) {
+          void syncNeedsChanges(user.uid, knownCloudIdsRef.current, merged.needsRows, cleanedMergedNeeds)
+            .then(markCloudSynced)
+            .catch(reportCloudError);
+        }
         setPlatforms(merged.platforms);
         platformsRef.current = merged.platforms;
         savePlatforms(merged.platforms);
@@ -487,9 +494,10 @@ function CommandCenter() {
               setSyncStatus('synced');
             },
             onNeeds: (rows) => {
-              needsRowsRef.current = rows;
-              setNeedsRows(rows);
-              saveNeedsAction(rows);
+              const cleaned = rows.filter((r) => !isInvalidFeedOpportunity(r));
+              needsRowsRef.current = cleaned;
+              setNeedsRows(cleaned);
+              saveNeedsAction(cleaned);
               setLastCloudSyncAt(new Date().toISOString());
               setSyncStatus('synced');
             },

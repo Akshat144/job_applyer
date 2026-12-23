@@ -160,11 +160,6 @@ RSS_QUERIES = [
         "CS Research Fellowships",
     ),
     (
-        '"AI hackathon" OR "coding hackathon" OR "online hackathon"',
-        "Hackathon",
-        "Hackathons",
-    ),
-    (
         '"software engineer" OR "AI engineer" entry level',
         "Job",
         "Entry-Level Jobs",
@@ -416,7 +411,33 @@ GENERIC_REDIRECT_PATHS = {
 }
 
 FLUFF_RE = re.compile(
-    r"\b(how to (?:get|land|crack|prepare|win)|top \d+ |best \d+ |salary trends|why .* failed|interview tips|career advice|opinion:|podcast:|newsletter|stock price|layoffs? at|funding round)\b",
+    r"\b("
+    r"how to (?:get|land|crack|prepare|win|become)|"
+    r"how much do .* make|"
+    r"salary guide|salary trends|salary\s*:|your\s+20\d{2}\s+guide|"
+    r"degree pathways?|"
+    r"resume\s*:\s*examples|"
+    r"tips and more|"
+    r"top \d+ |best \d+ |"
+    r"why .* failed|"
+    r"interview tips|career advice|"
+    r"opinion:|podcast:|newsletter|"
+    r"stock price|layoffs? at|funding round"
+    r")\b",
+    re.IGNORECASE,
+)
+HACKATHON_NEWS_OR_PAST_RE = re.compile(
+    r"\b("
+    r"winners?\s+(?:are\s+|have\s+been\s+)?announced|"
+    r"first[- ]round\s+winners?|"
+    r"results?\s+(?:are\s+|have\s+been\s+)?(?:announced|declared|out)|"
+    r"concludes?|concluded|wrapped\s+up|"
+    r"team\s+wins|students?\s+win|wins\s+\d{4}|"
+    r"won\s+(?:first|second|third|top|the|\$|\₹)|"
+    r"recap|highlights?|attends?|emphasizes|"
+    r"sole\s+indian\s+academic\s+partner|"
+    r"to\s+be\s+held\s+on"
+    r")\b",
     re.IGNORECASE,
 )
 LOC_ALLOW_RE = re.compile(
@@ -609,6 +630,26 @@ def is_fluff(title: str, summary: str = "") -> bool:
     return False
 
 
+def is_non_registration_hackathon(
+    source: str,
+    url: str,
+    title: str,
+    summary: str = "",
+    track: str = "Job",
+) -> bool:
+    if track != "Hackathon":
+        return False
+    src_low = str(source or "").strip().lower()
+    host = _extract_domain(url)
+    # Google News / Web RSS links are news articles without registration forms
+    if src_low == "web rss" or host == "news.google.com":
+        return True
+    hay = f"{title} {summary}"
+    if HACKATHON_NEWS_OR_PAST_RE.search(hay) or CLOSED_TEXT_RE.search(hay):
+        return True
+    return False
+
+
 def classify_track(title: str, summary: str = "", default: str = "Job") -> str:
     title_low = title.lower()
     text = f"{title} {summary}".lower()
@@ -678,6 +719,18 @@ def parse_any_date(text: str) -> date | None:
         return parsedate_to_datetime(s).date()
     except Exception:
         pass
+    # Same-month ranges like "Window Dec 02 - 22, 2026" -> extract end date ("Dec 22, 2026")
+    same_month_range = re.findall(
+        r"([A-Za-z]{3,9})\s+\d{1,2}\s*[-–—]\s*(\d{1,2}),?\s+(20\d{2})",
+        s,
+    )
+    if same_month_range:
+        mon, end_day, yr = same_month_range[-1]
+        for fmt in ("%b %d %Y", "%B %d %Y"):
+            try:
+                return datetime.strptime(f"{mon} {end_day} {yr}", fmt).date()
+            except ValueError:
+                continue
     # Human dates like "Dec 20, 2026" or "20 Dec 2026" (take last match for ranges)
     human_matches = re.findall(
         r"([A-Za-z]{3,9}\s+\d{1,2},?\s+\d{4}|\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4})",
@@ -791,6 +844,9 @@ def build_record(
     if is_excluded(clean_role, clean_summary) or is_fluff(clean_role, clean_summary):
         return None
     track = classify_track(clean_role, clean_summary, default=category if category in VALID_TRACKS else "Job")
+    if is_non_registration_hackathon(source, primary_url, clean_role, clean_summary, track):
+        inc_metric("closed")
+        return None
     if not matches_include_rule(clean_role, clean_summary, track):
         return None
 
@@ -2182,6 +2238,10 @@ def normalize_existing_item(raw: dict[str, Any]) -> dict[str, Any] | None:
         return None
 
     track = classify_track(role, summary, default=str(raw.get("track") or raw.get("category") or "Job"))
+    src_val = clean_text(raw.get("source") or "Feed", 48)
+    if is_fluff(role, summary) or is_non_registration_hackathon(src_val, primary_url, role, summary, track):
+        inc_metric("closed")
+        return None
     clean_reason = clean_text(raw.get("reason") or "", 140)
     item: dict[str, Any] = {
         "id": clean_text(raw.get("id"), 60) or make_job_id(company, role, primary_url),
