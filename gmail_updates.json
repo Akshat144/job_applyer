@@ -1,11 +1,13 @@
 {
-  "updatedAt": "2026-12-24T06:15:16Z",
+  "updatedAt": "2026-12-24T15:46:40Z",
   "sourceLabel": "GitHub Actions (Gmail IMAP)",
   "scannedCount": 120,
-  "matchedCount": 0,
+  "matchedCount": 2,
   "addedOrUpdated": 0,
   "updates": [],
   "processedIds": [
+    "gm_14243adbdceb89cc",
+    "gm_bbe07db68eb46020",
     "gm_732d989077e24df8",
     "gm_a134b079b9b1dfea",
     "gm_aaaa85f22c29489d",
