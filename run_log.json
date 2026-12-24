@@ -1,17 +1,17 @@
 {
-  "runDate": "2026-12-23 21:24 UTC",
+  "runDate": "2026-12-24 06:15 UTC",
   "sourceLabel": "GitHub Actions (job_hunter)",
-  "updatedAt": "2026-12-23T21:24:02Z",
-  "newlyAdded": 104,
-  "totalScanned": 4613,
-  "totalStored": 375,
-  "totalSkipped": 159,
-  "droppedBroken": 3,
-  "droppedClosed": 117,
-  "droppedExcluded": 494,
-  "excludedCount": 494,
-  "deduplicatedCount": 166,
-  "blockedByAntiBot": 73,
+  "updatedAt": "2026-12-24T06:15:02Z",
+  "newlyAdded": 28,
+  "totalScanned": 4602,
+  "totalStored": 394,
+  "totalSkipped": 157,
+  "droppedBroken": 9,
+  "droppedClosed": 120,
+  "droppedExcluded": 492,
+  "excludedCount": 492,
+  "deduplicatedCount": 239,
+  "blockedByAntiBot": 83,
   "aiCallsUsed": 0,
   "activeIncludeKeywords": [],
   "activeExcludeKeywords": [
@@ -30,31 +30,31 @@
     "us citizens only"
   ],
   "trackCounts": {
-    "Intern": 215,
-    "Job": 63,
-    "Research": 21,
-    "Hackathon": 76
+    "Intern": 225,
+    "Research": 22,
+    "Job": 69,
+    "Hackathon": 78
   },
   "platforms": [
     {
       "platform": "LinkedIn",
       "scope": "Intern / Research / Job",
-      "scanned": 50,
+      "scanned": 45,
       "autoSubmitted": 0,
-      "needsAction": 43,
-      "newlyAdded": 16,
-      "skipped": 7,
-      "notes": "+16 new · python-jobspy"
+      "needsAction": 36,
+      "newlyAdded": 6,
+      "skipped": 9,
+      "notes": "+6 new · python-jobspy"
     },
     {
       "platform": "Indeed",
       "scope": "Intern / Research / Job",
       "scanned": 47,
       "autoSubmitted": 0,
-      "needsAction": 35,
-      "newlyAdded": 17,
-      "skipped": 12,
-      "notes": "+17 new · python-jobspy"
+      "needsAction": 34,
+      "newlyAdded": 1,
+      "skipped": 13,
+      "notes": "+1 new · python-jobspy"
     },
     {
       "platform": "Glassdoor",
@@ -81,15 +81,15 @@
       "scope": "Intern / Research / Job",
       "scanned": 60,
       "autoSubmitted": 0,
-      "needsAction": 19,
-      "newlyAdded": 10,
-      "skipped": 41,
-      "notes": "+10 new · python-jobspy"
+      "needsAction": 25,
+      "newlyAdded": 11,
+      "skipped": 35,
+      "notes": "+11 new · python-jobspy"
     },
     {
       "platform": "Greenhouse",
       "scope": "Intern / Research / Job",
-      "scanned": 2567,
+      "scanned": 2562,
       "autoSubmitted": 0,
       "needsAction": 7,
       "newlyAdded": 0,
@@ -112,9 +112,9 @@
       "scanned": 25,
       "autoSubmitted": 0,
       "needsAction": 22,
-      "newlyAdded": 3,
+      "newlyAdded": 0,
       "skipped": 0,
-      "notes": "+3 new · Public JSON API"
+      "notes": "Public JSON API"
     },
     {
       "platform": "Unstop",
@@ -122,9 +122,9 @@
       "scanned": 60,
       "autoSubmitted": 0,
       "needsAction": 21,
-      "newlyAdded": 21,
+      "newlyAdded": 3,
       "skipped": 0,
-      "notes": "+21 new · Public API (hackathons, internships, jobs)"
+      "notes": "+3 new · Public API (hackathons, internships, jobs)"
     },
     {
       "platform": "Devfolio",
@@ -132,9 +132,9 @@
       "scanned": 25,
       "autoSubmitted": 0,
       "needsAction": 13,
-      "newlyAdded": 1,
+      "newlyAdded": 0,
       "skipped": 0,
-      "notes": "+1 new · Public API"
+      "notes": "Public API"
     },
     {
       "platform": "MLH",
@@ -152,9 +152,9 @@
       "scanned": 165,
       "autoSubmitted": 0,
       "needsAction": 75,
-      "newlyAdded": 24,
+      "newlyAdded": 4,
       "skipped": 0,
-      "notes": "+24 new · Public HTML"
+      "notes": "+4 new · Public HTML"
     },
     {
       "platform": "AICTE Internship",
@@ -163,7 +163,7 @@
       "autoSubmitted": 0,
       "needsAction": 1,
       "newlyAdded": 0,
-      "skipped": 1,
+      "skipped": 0,
       "notes": "RSS site discovery"
     },
     {
@@ -181,10 +181,10 @@
       "scope": "Intern / Job",
       "scanned": 100,
       "autoSubmitted": 0,
-      "needsAction": 6,
-      "newlyAdded": 4,
-      "skipped": 3,
-      "notes": "+4 new · RSS site discovery"
+      "needsAction": 5,
+      "newlyAdded": 0,
+      "skipped": 4,
+      "notes": "RSS site discovery"
     },
     {
       "platform": "Prosple India",
@@ -211,20 +211,20 @@
       "scope": "Intern",
       "scanned": 100,
       "autoSubmitted": 0,
-      "needsAction": 4,
-      "newlyAdded": 3,
+      "needsAction": 3,
+      "newlyAdded": 0,
       "skipped": 5,
-      "notes": "+3 new · RSS site discovery"
+      "notes": "RSS site discovery"
     },
     {
       "platform": "Skill India Digital",
       "scope": "Intern",
       "scanned": 100,
       "autoSubmitted": 0,
-      "needsAction": 1,
-      "newlyAdded": 1,
+      "needsAction": 0,
+      "newlyAdded": 0,
       "skipped": 6,
-      "notes": "+1 new · RSS site discovery"
+      "notes": "RSS site discovery"
     },
     {
       "platform": "Digital India (MeitY)",
@@ -233,7 +233,7 @@
       "autoSubmitted": 0,
       "needsAction": 2,
       "newlyAdded": 0,
-      "skipped": 6,
+      "skipped": 7,
       "notes": "RSS site discovery"
     },
     {
@@ -261,20 +261,20 @@
       "scope": "Intern / Job",
       "scanned": 67,
       "autoSubmitted": 0,
-      "needsAction": 3,
-      "newlyAdded": 2,
+      "needsAction": 2,
+      "newlyAdded": 0,
       "skipped": 6,
-      "notes": "+2 new · RSS site discovery"
+      "notes": "RSS site discovery"
     },
     {
       "platform": "Cutshort",
       "scope": "Intern / Job",
       "scanned": 100,
       "autoSubmitted": 0,
-      "needsAction": 11,
-      "newlyAdded": 2,
+      "needsAction": 14,
+      "newlyAdded": 3,
       "skipped": 1,
-      "notes": "+2 new · RSS site discovery"
+      "notes": "+3 new · RSS site discovery"
     },
     {
       "platform": "HelloIntern",
@@ -299,7 +299,7 @@
     {
       "platform": "Web RSS",
       "scope": "Intern / Research / Hackathon / Job",
-      "scanned": 172,
+      "scanned": 171,
       "autoSubmitted": 0,
       "needsAction": 1,
       "newlyAdded": 0,
@@ -309,883 +309,1003 @@
   ],
   "skipped_or_blocked": [
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4504696104/",
+      "url": "https://www.linkedin.com/jobs/view/4505958417/",
       "statusCode": 429,
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4504653861/",
+      "url": "https://www.linkedin.com/jobs/view/4504972128/",
       "statusCode": 429,
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4504681316/",
+      "url": "https://www.linkedin.com/jobs/view/4506106746/",
       "statusCode": 429,
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4504469507/",
+      "url": "https://www.linkedin.com/jobs/view/4504956580/",
       "statusCode": 429,
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4504679735/",
+      "url": "https://www.linkedin.com/jobs/view/4504967465/",
       "statusCode": 429,
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
       "url": "https://www.linkedin.com/jobs/view/4505123397/",
       "statusCode": 429,
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4502863115/",
+      "url": "https://www.linkedin.com/jobs/view/4504962479/",
       "statusCode": 429,
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4487699593/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2026-12-23 21:23 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4503638579/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2026-12-23 21:23 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4505936370/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2026-12-23 21:23 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4502875886/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
       "url": "https://www.linkedin.com/jobs/view/4503610160/",
       "statusCode": 429,
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4504023637/",
+      "url": "https://www.linkedin.com/jobs/view/4504958714/",
       "statusCode": 429,
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4505989796/",
+      "url": "https://www.linkedin.com/jobs/view/4504952742/",
       "statusCode": 429,
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4470190672/",
+      "url": "https://www.linkedin.com/jobs/view/4504967377/",
       "statusCode": 429,
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4505975911/",
+      "url": "https://www.linkedin.com/jobs/view/4503193769/",
       "statusCode": 429,
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4470186728/",
+      "url": "https://www.linkedin.com/jobs/view/4505936370/",
       "statusCode": 429,
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4504904902/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
       "url": "https://www.linkedin.com/jobs/view/4497248876/",
       "statusCode": 429,
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4504640745/",
+      "url": "https://www.linkedin.com/jobs/view/4502875886/",
       "statusCode": 429,
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4503515725/",
+      "url": "https://www.linkedin.com/jobs/view/4504697832/",
       "statusCode": 429,
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4505408184/",
+      "url": "https://www.linkedin.com/jobs/view/4504903515/",
       "statusCode": 429,
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4503315222/",
+      "url": "https://www.linkedin.com/jobs/view/4470190672/",
       "statusCode": 429,
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4505162399/",
+      "url": "https://www.linkedin.com/jobs/view/4463351620/",
       "statusCode": 429,
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4504465736/",
+      "url": "https://www.linkedin.com/jobs/view/4503629895/",
       "statusCode": 429,
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4505175435/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2026-12-23 21:23 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4504667850/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2026-12-23 21:23 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4504864351/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2026-12-23 21:23 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4503651339/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2026-12-23 21:23 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4503108692/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2026-12-23 21:23 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4504525750/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2026-12-23 21:23 UTC",
-      "site": "inceptrix-hackathon.devpost.com",
-      "url": "https://inceptrix-hackathon.devpost.com/",
-      "statusCode": 403,
-      "reason": "HTTP 403 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2026-12-23 21:23 UTC",
-      "site": "creators-ai-winter-challenge.devpost.com",
-      "url": "https://creators-ai-winter-challenge.devpost.com/",
-      "statusCode": 403,
-      "reason": "HTTP 403 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2026-12-23 21:23 UTC",
-      "site": "devwoc.devpost.com",
-      "url": "https://devwoc.devpost.com/",
-      "statusCode": 403,
-      "reason": "HTTP 403 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2026-12-23 21:23 UTC",
-      "site": "frontier26.devpost.com",
-      "url": "https://frontier26.devpost.com/",
-      "statusCode": 403,
-      "reason": "HTTP 403 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2026-12-23 21:23 UTC",
-      "site": "slayy-hacks.devpost.com",
-      "url": "https://slayy-hacks.devpost.com/",
-      "statusCode": 403,
-      "reason": "HTTP 403 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2026-12-23 21:23 UTC",
-      "site": "future-materials.devpost.com",
-      "url": "https://future-materials.devpost.com/",
-      "statusCode": 403,
-      "reason": "HTTP 403 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2026-12-23 21:23 UTC",
-      "site": "computational-science.devpost.com",
-      "url": "https://computational-science.devpost.com/",
-      "statusCode": 403,
-      "reason": "HTTP 403 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2026-12-23 21:23 UTC",
-      "site": "perceive-drawing-challenge.devpost.com",
-      "url": "https://perceive-drawing-challenge.devpost.com/",
-      "statusCode": 403,
-      "reason": "HTTP 403 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2026-12-23 21:23 UTC",
-      "site": "genomex.devpost.com",
-      "url": "https://genomex.devpost.com/",
-      "statusCode": 403,
-      "reason": "HTTP 403 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2026-12-23 21:23 UTC",
-      "site": "biodiscovery.devpost.com",
-      "url": "https://biodiscovery.devpost.com/",
-      "statusCode": 403,
-      "reason": "HTTP 403 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2026-12-23 21:23 UTC",
-      "site": "smart-infrastructure.devpost.com",
-      "url": "https://smart-infrastructure.devpost.com/",
-      "statusCode": 403,
-      "reason": "HTTP 403 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2026-12-23 21:23 UTC",
-      "site": "neuro-quest.devpost.com",
-      "url": "https://neuro-quest.devpost.com/",
-      "statusCode": 403,
-      "reason": "HTTP 403 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2026-12-23 21:23 UTC",
-      "site": "civ-advent-mini-ctf-week.devpost.com",
-      "url": "https://civ-advent-mini-ctf-week.devpost.com/",
-      "statusCode": 403,
-      "reason": "HTTP 403 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2026-12-23 21:23 UTC",
-      "site": "ai-for-humanity.devpost.com",
-      "url": "https://ai-for-humanity.devpost.com/",
-      "statusCode": 403,
-      "reason": "HTTP 403 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2026-12-23 21:23 UTC",
-      "site": "genhacks-open.devpost.com",
-      "url": "https://genhacks-open.devpost.com/",
-      "statusCode": 403,
-      "reason": "HTTP 403 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2026-12-23 21:23 UTC",
-      "site": "gil-math-modeling.devpost.com",
-      "url": "https://gil-math-modeling.devpost.com/",
-      "statusCode": 403,
-      "reason": "HTTP 403 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2026-12-23 21:23 UTC",
-      "site": "checkpoint-x-lineage.devpost.com",
-      "url": "https://checkpoint-x-lineage.devpost.com/",
-      "statusCode": 403,
-      "reason": "HTTP 403 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2026-12-23 21:23 UTC",
-      "site": "forgehacks-december-2026.devpost.com",
-      "url": "https://forgehacks-december-2026.devpost.com/",
-      "statusCode": 403,
-      "reason": "HTTP 403 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2026-12-23 21:23 UTC",
-      "site": "global-fintech-2026.devpost.com",
-      "url": "https://global-fintech-2026.devpost.com/",
-      "statusCode": 403,
-      "reason": "HTTP 403 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2026-12-23 21:23 UTC",
-      "site": "neuroai-hackathon.devpost.com",
-      "url": "https://neuroai-hackathon.devpost.com/",
-      "statusCode": 403,
-      "reason": "HTTP 403 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2026-12-23 21:23 UTC",
-      "site": "urbanforge.devpost.com",
-      "url": "https://urbanforge.devpost.com/",
-      "statusCode": 403,
-      "reason": "HTTP 403 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2026-12-23 21:23 UTC",
-      "site": "constructed-2026.devpost.com",
-      "url": "https://constructed-2026.devpost.com/",
-      "statusCode": 403,
-      "reason": "HTTP 403 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2026-12-23 21:23 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4502869413/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2026-12-23 21:23 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4503369696/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2026-12-23 21:23 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4505165354/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
       "url": "https://www.linkedin.com/jobs/view/4504422858/",
       "statusCode": 429,
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4470186728/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4505989796/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4487699593/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "devwoc.devpost.com",
+      "url": "https://devwoc.devpost.com/",
+      "statusCode": 403,
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "creators-ai-winter-challenge.devpost.com",
+      "url": "https://creators-ai-winter-challenge.devpost.com/",
+      "statusCode": 403,
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "inceptrix-hackathon.devpost.com",
+      "url": "https://inceptrix-hackathon.devpost.com/",
+      "statusCode": 403,
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "frontier26.devpost.com",
+      "url": "https://frontier26.devpost.com/",
+      "statusCode": 403,
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "perceive-drawing-challenge.devpost.com",
+      "url": "https://perceive-drawing-challenge.devpost.com/",
+      "statusCode": 403,
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "genomex.devpost.com",
+      "url": "https://genomex.devpost.com/",
+      "statusCode": 403,
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "future-materials.devpost.com",
+      "url": "https://future-materials.devpost.com/",
+      "statusCode": 403,
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "smart-infrastructure.devpost.com",
+      "url": "https://smart-infrastructure.devpost.com/",
+      "statusCode": 403,
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "slayy-hacks.devpost.com",
+      "url": "https://slayy-hacks.devpost.com/",
+      "statusCode": 403,
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "computational-science.devpost.com",
+      "url": "https://computational-science.devpost.com/",
+      "statusCode": 403,
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "neuro-quest.devpost.com",
+      "url": "https://neuro-quest.devpost.com/",
+      "statusCode": 403,
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "biodiscovery.devpost.com",
+      "url": "https://biodiscovery.devpost.com/",
+      "statusCode": 403,
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "civ-advent-mini-ctf-week.devpost.com",
+      "url": "https://civ-advent-mini-ctf-week.devpost.com/",
+      "statusCode": 403,
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "genhacks-open.devpost.com",
+      "url": "https://genhacks-open.devpost.com/",
+      "statusCode": 403,
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "global-fintech-2026.devpost.com",
+      "url": "https://global-fintech-2026.devpost.com/",
+      "statusCode": 403,
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "ai-for-humanity.devpost.com",
+      "url": "https://ai-for-humanity.devpost.com/",
+      "statusCode": 403,
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "gil-math-modeling.devpost.com",
+      "url": "https://gil-math-modeling.devpost.com/",
+      "statusCode": 403,
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "checkpoint-x-lineage.devpost.com",
+      "url": "https://checkpoint-x-lineage.devpost.com/",
+      "statusCode": 403,
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "forgehacks-december-2026.devpost.com",
+      "url": "https://forgehacks-december-2026.devpost.com/",
+      "statusCode": 403,
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "neuroai-hackathon.devpost.com",
+      "url": "https://neuroai-hackathon.devpost.com/",
+      "statusCode": 403,
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "urbanforge.devpost.com",
+      "url": "https://urbanforge.devpost.com/",
+      "statusCode": 403,
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "constructed-2026.devpost.com",
+      "url": "https://constructed-2026.devpost.com/",
+      "statusCode": 403,
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "hacksprint-3.devfolio.co",
+      "url": "https://hacksprint-3.devfolio.co/",
+      "statusCode": 403,
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "hack-mas.devfolio.co",
+      "url": "https://hack-mas.devfolio.co/",
+      "statusCode": 403,
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "innerve-11.devfolio.co",
+      "url": "https://innerve-11.devfolio.co/",
+      "statusCode": 403,
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "woc6.devfolio.co",
+      "url": "https://woc6.devfolio.co/",
+      "statusCode": 403,
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "goa-buildathon.devfolio.co",
+      "url": "https://goa-buildathon.devfolio.co/",
+      "statusCode": 403,
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "hack-nexus.devfolio.co",
+      "url": "https://hack-nexus.devfolio.co/",
+      "statusCode": 403,
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "startup-sengal-2026.devfolio.co",
+      "url": "https://startup-sengal-2026.devfolio.co/",
+      "statusCode": 403,
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "hackjnu5.devfolio.co",
+      "url": "https://hackjnu5.devfolio.co/",
+      "statusCode": 403,
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "skyvex.devfolio.co",
+      "url": "https://skyvex.devfolio.co/",
+      "statusCode": 403,
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "minefesto2k27.devfolio.co",
+      "url": "https://minefesto2k27.devfolio.co/",
+      "statusCode": 403,
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "hack2027.devfolio.co",
+      "url": "https://hack2027.devfolio.co/",
+      "statusCode": 403,
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "texus27.devfolio.co",
+      "url": "https://texus27.devfolio.co/",
+      "statusCode": 403,
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "hackcelerate27.devfolio.co",
+      "url": "https://hackcelerate27.devfolio.co/",
+      "statusCode": 403,
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4505175435/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4503651339/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4503108692/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4504864351/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4504525750/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4505165354/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4503369696/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4502516838/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
       "url": "https://www.linkedin.com/jobs/view/4503338850/",
       "statusCode": 429,
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4479178485/",
+      "url": "https://www.linkedin.com/jobs/view/4503164604/",
       "statusCode": 429,
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4504132194/",
+      "url": "https://www.linkedin.com/jobs/view/4469305037/",
       "statusCode": 429,
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
       "url": "https://www.linkedin.com/jobs/view/4504136915/",
       "statusCode": 429,
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4454870350/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
       "url": "https://www.linkedin.com/jobs/view/4503983803/",
       "statusCode": 429,
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4504129257/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
       "url": "https://www.linkedin.com/jobs/view/4503997746/",
       "statusCode": 429,
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4504129257/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4480142749/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4479178485/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4504132194/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
       "url": "https://www.linkedin.com/jobs/view/4464058017/",
       "statusCode": 429,
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
       "url": "https://www.linkedin.com/jobs/view/4502574789/",
       "statusCode": 429,
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:24 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4416715734/",
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "news.google.com",
+      "url": "https://news.google.com/rss/articles/CBMigAFBVV95cUxOX2RtaEZJOEhuNTJmUlh1czI0OV9xYUFTR3Q5UUNoX01uU2ZyeGU2QnlMZC1XMFM3RFZZdmRSZ3ZRMy1VWDJkWm45Tjh6ZU85QVVKSWhkTmNyT3dLSDZSNmhBVi0tODB6UmhMUmpjSzBjdFB5aTFNNUY0YmkzLTc2Wg",
       "statusCode": 429,
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:24 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4504033547/",
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "news.google.com",
+      "url": "https://news.google.com/rss/articles/CBMipAFBVV95cUxQSGFnWVhlZEI4Qkt3TEMycVRoS0hIcmh2d2VWdjVwM2ZOUldvNE1qWHBWZElfX0ZBU2NVQjdtTEg0RklmMV9Tb00yeTdHVWp3dXZrUTVUZ1J2ZnN3akJOclZiSG1Ob2UxZ1YzZDRmVGRMcXNEU0ljQ2hBQlpraEZiZmJ3d2tERFA1Zmcxb2tWLVJlblBjWTZHRm4wSGJ5VVFNa3gxaQ",
       "statusCode": 429,
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:24 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4501815747/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2026-12-23 21:24 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4493842260/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2026-12-23 21:24 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
       "url": "https://www.linkedin.com/jobs/view/4452922639/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2026-12-23 21:24 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4503663629/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2026-12-23 21:24 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4503795847/",
       "statusCode": 429,
       "reason": "HTTP 429 anti-bot/rate-limit"
     }
   ],
   "blockedEvents": [
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
-      "site": "linkedin.com",
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2026-12-23 21:23 UTC",
-      "site": "linkedin.com",
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2026-12-23 21:23 UTC",
-      "site": "linkedin.com",
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2026-12-23 21:23 UTC",
-      "site": "linkedin.com",
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2026-12-23 21:23 UTC",
-      "site": "linkedin.com",
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2026-12-23 21:23 UTC",
-      "site": "linkedin.com",
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2026-12-23 21:23 UTC",
-      "site": "linkedin.com",
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2026-12-23 21:23 UTC",
-      "site": "inceptrix-hackathon.devpost.com",
-      "reason": "HTTP 403 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2026-12-23 21:23 UTC",
-      "site": "creators-ai-winter-challenge.devpost.com",
-      "reason": "HTTP 403 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "devwoc.devpost.com",
       "reason": "HTTP 403 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "creators-ai-winter-challenge.devpost.com",
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "inceptrix-hackathon.devpost.com",
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "frontier26.devpost.com",
       "reason": "HTTP 403 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
-      "site": "slayy-hacks.devpost.com",
-      "reason": "HTTP 403 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2026-12-23 21:23 UTC",
-      "site": "future-materials.devpost.com",
-      "reason": "HTTP 403 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2026-12-23 21:23 UTC",
-      "site": "computational-science.devpost.com",
-      "reason": "HTTP 403 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "perceive-drawing-challenge.devpost.com",
       "reason": "HTTP 403 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "genomex.devpost.com",
       "reason": "HTTP 403 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
-      "site": "biodiscovery.devpost.com",
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "future-materials.devpost.com",
       "reason": "HTTP 403 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "smart-infrastructure.devpost.com",
       "reason": "HTTP 403 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "slayy-hacks.devpost.com",
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "computational-science.devpost.com",
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "neuro-quest.devpost.com",
       "reason": "HTTP 403 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "biodiscovery.devpost.com",
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "civ-advent-mini-ctf-week.devpost.com",
       "reason": "HTTP 403 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
-      "site": "ai-for-humanity.devpost.com",
-      "reason": "HTTP 403 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "genhacks-open.devpost.com",
       "reason": "HTTP 403 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
-      "site": "gil-math-modeling.devpost.com",
-      "reason": "HTTP 403 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2026-12-23 21:23 UTC",
-      "site": "checkpoint-x-lineage.devpost.com",
-      "reason": "HTTP 403 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2026-12-23 21:23 UTC",
-      "site": "forgehacks-december-2026.devpost.com",
-      "reason": "HTTP 403 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "global-fintech-2026.devpost.com",
       "reason": "HTTP 403 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "ai-for-humanity.devpost.com",
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "gil-math-modeling.devpost.com",
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "checkpoint-x-lineage.devpost.com",
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "forgehacks-december-2026.devpost.com",
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "neuroai-hackathon.devpost.com",
       "reason": "HTTP 403 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "urbanforge.devpost.com",
       "reason": "HTTP 403 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "constructed-2026.devpost.com",
       "reason": "HTTP 403 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "hacksprint-3.devfolio.co",
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "hack-mas.devfolio.co",
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "innerve-11.devfolio.co",
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "woc6.devfolio.co",
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "goa-buildathon.devfolio.co",
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "hack-nexus.devfolio.co",
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "startup-sengal-2026.devfolio.co",
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "hackjnu5.devfolio.co",
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "skyvex.devfolio.co",
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "minefesto2k27.devfolio.co",
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "hack2027.devfolio.co",
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "texus27.devfolio.co",
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "hackcelerate27.devfolio.co",
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:23 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:24 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:24 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:24 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:24 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:24 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:24 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2026-12-23 21:24 UTC",
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "linkedin.com",
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "linkedin.com",
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "news.google.com",
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
+      "site": "news.google.com",
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2026-12-24 06:14 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     }
   ],
-  "notes": "Scanned: 4613 | Newly added: 104 | Stored: 375 | Broken/404: 3 | Closed/Expired: 117 | Excluded: 494 | Deduplicated: 166 | Anti-bot (403/429/999): 73 | AI calls used: 0"
+  "notes": "Scanned: 4602 | Newly added: 28 | Stored: 394 | Broken/404: 9 | Closed/Expired: 120 | Excluded: 492 | Deduplicated: 239 | Anti-bot (403/429/999): 83 | AI calls used: 0"
 }
