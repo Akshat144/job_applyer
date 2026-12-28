@@ -1,11 +1,24 @@
 {
-  "updatedAt": "2026-12-28T06:47:09Z",
+  "updatedAt": "2026-12-28T19:11:26Z",
   "sourceLabel": "GitHub Actions (Gmail IMAP)",
   "scannedCount": 120,
-  "matchedCount": 0,
-  "addedOrUpdated": 0,
-  "updates": [],
+  "matchedCount": 1,
+  "addedOrUpdated": 1,
+  "updates": [
+    {
+      "id": "gm_a650b6ae159460d7",
+      "source": "Gmail",
+      "company": "CodeAlpha",
+      "role": "Internship",
+      "dateApplied": "2026-12-28",
+      "status": "Applied",
+      "url": "https://mail.google.com/mail/u/0/#search/rfc822msgid%3Abce5c076-7369-1c31-92a3-062db3b633c5%40codealpha.tech",
+      "origin": "gmail",
+      "lastEmailSubject": "CodeAlpha Internship | Submit Your Assigned Tasks"
+    }
+  ],
   "processedIds": [
+    "gm_a650b6ae159460d7",
     "gm_ff77c44b964c4765",
     "gm_cbff6bdb4ae4fea4",
     "gm_14243adbdceb89cc",
