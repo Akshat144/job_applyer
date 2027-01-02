@@ -1,17 +1,17 @@
 {
-  "runDate": "2027-01-02 06:33 UTC",
+  "runDate": "2027-01-02 15:26 UTC",
   "sourceLabel": "GitHub Actions (job_hunter)",
-  "updatedAt": "2027-01-02T06:33:20Z",
-  "newlyAdded": 23,
-  "totalScanned": 4033,
+  "updatedAt": "2027-01-02T15:26:27Z",
+  "newlyAdded": 32,
+  "totalScanned": 4539,
   "totalStored": 500,
-  "totalSkipped": 136,
-  "droppedBroken": 3,
-  "droppedClosed": 96,
+  "totalSkipped": 155,
+  "droppedBroken": 0,
+  "droppedClosed": 132,
   "droppedExcluded": 487,
   "excludedCount": 487,
-  "deduplicatedCount": 203,
-  "blockedByAntiBot": 134,
+  "deduplicatedCount": 213,
+  "blockedByAntiBot": 130,
   "aiCallsUsed": 0,
   "activeIncludeKeywords": [],
   "activeExcludeKeywords": [
@@ -30,10 +30,10 @@
     "us citizens only"
   ],
   "trackCounts": {
-    "Intern": 298,
-    "Research": 27,
+    "Research": 25,
+    "Intern": 302,
     "Job": 96,
-    "Hackathon": 79
+    "Hackathon": 77
   },
   "platforms": [
     {
@@ -41,20 +41,20 @@
       "scope": "Intern / Research / Job",
       "scanned": 50,
       "autoSubmitted": 0,
-      "needsAction": 37,
-      "newlyAdded": 3,
-      "skipped": 13,
-      "notes": "+3 new · python-jobspy"
+      "needsAction": 38,
+      "newlyAdded": 4,
+      "skipped": 12,
+      "notes": "+4 new · python-jobspy"
     },
     {
       "platform": "Indeed",
       "scope": "Intern / Research / Job",
-      "scanned": 39,
+      "scanned": 29,
       "autoSubmitted": 0,
-      "needsAction": 25,
-      "newlyAdded": 3,
-      "skipped": 14,
-      "notes": "+3 new · python-jobspy"
+      "needsAction": 20,
+      "newlyAdded": 1,
+      "skipped": 9,
+      "notes": "+1 new · python-jobspy"
     },
     {
       "platform": "Glassdoor",
@@ -81,9 +81,9 @@
       "scope": "Intern / Research / Job",
       "scanned": 60,
       "autoSubmitted": 0,
-      "needsAction": 24,
+      "needsAction": 25,
       "newlyAdded": 2,
-      "skipped": 36,
+      "skipped": 35,
       "notes": "+2 new · python-jobspy"
     },
     {
@@ -112,19 +112,19 @@
       "scanned": 25,
       "autoSubmitted": 0,
       "needsAction": 3,
-      "newlyAdded": 1,
+      "newlyAdded": 0,
       "skipped": 0,
-      "notes": "+1 new · Public JSON API"
+      "notes": "Public JSON API"
     },
     {
       "platform": "Unstop",
       "scope": "Intern / Job / Hackathon",
       "scanned": 60,
       "autoSubmitted": 0,
-      "needsAction": 24,
-      "newlyAdded": 5,
+      "needsAction": 23,
+      "newlyAdded": 9,
       "skipped": 0,
-      "notes": "+5 new · Public API (hackathons, internships, jobs)"
+      "notes": "+9 new · Public API (hackathons, internships, jobs)"
     },
     {
       "platform": "Devfolio",
@@ -152,16 +152,16 @@
       "scanned": 157,
       "autoSubmitted": 0,
       "needsAction": 75,
-      "newlyAdded": 5,
+      "newlyAdded": 14,
       "skipped": 0,
-      "notes": "+5 new · Public HTML"
+      "notes": "+14 new · Public HTML"
     },
     {
       "platform": "AICTE Internship",
       "scope": "Intern",
       "scanned": 100,
       "autoSubmitted": 0,
-      "needsAction": 0,
+      "needsAction": 3,
       "newlyAdded": 0,
       "skipped": 0,
       "notes": "RSS site discovery"
@@ -169,22 +169,22 @@
     {
       "platform": "PM Internship Scheme",
       "scope": "Intern",
-      "scanned": 0,
+      "scanned": 32,
       "autoSubmitted": 0,
-      "needsAction": 0,
+      "needsAction": 5,
       "newlyAdded": 0,
       "skipped": 1,
-      "notes": "429 Rate limit"
+      "notes": "RSS site discovery"
     },
     {
       "platform": "Wellfound",
       "scope": "Intern / Job",
       "scanned": 100,
       "autoSubmitted": 0,
-      "needsAction": 10,
-      "newlyAdded": 3,
-      "skipped": 3,
-      "notes": "+3 new · RSS site discovery"
+      "needsAction": 9,
+      "newlyAdded": 0,
+      "skipped": 4,
+      "notes": "RSS site discovery"
     },
     {
       "platform": "Prosple India",
@@ -209,12 +209,12 @@
     {
       "platform": "MyInternships.in",
       "scope": "Intern",
-      "scanned": 0,
+      "scanned": 100,
       "autoSubmitted": 0,
-      "needsAction": 0,
-      "newlyAdded": 0,
-      "skipped": 1,
-      "notes": "429 Rate limit"
+      "needsAction": 6,
+      "newlyAdded": 1,
+      "skipped": 8,
+      "notes": "+1 new · RSS site discovery"
     },
     {
       "platform": "Skill India Digital",
@@ -229,12 +229,12 @@
     {
       "platform": "Digital India (MeitY)",
       "scope": "Intern / Research",
-      "scanned": 0,
+      "scanned": 100,
       "autoSubmitted": 0,
-      "needsAction": 0,
+      "needsAction": 2,
       "newlyAdded": 0,
-      "skipped": 1,
-      "notes": "429 Rate limit"
+      "skipped": 5,
+      "notes": "RSS site discovery"
     },
     {
       "platform": "MEA Internship",
@@ -269,22 +269,22 @@
     {
       "platform": "Cutshort",
       "scope": "Intern / Job",
-      "scanned": 0,
+      "scanned": 100,
       "autoSubmitted": 0,
-      "needsAction": 0,
+      "needsAction": 8,
       "newlyAdded": 0,
       "skipped": 1,
-      "notes": "429 Rate limit"
+      "notes": "RSS site discovery"
     },
     {
       "platform": "HelloIntern",
       "scope": "Intern",
-      "scanned": 0,
+      "scanned": 100,
       "autoSubmitted": 0,
       "needsAction": 0,
       "newlyAdded": 0,
-      "skipped": 1,
-      "notes": "429 Rate limit"
+      "skipped": 14,
+      "notes": "RSS site discovery"
     },
     {
       "platform": "developersIndia",
@@ -299,1721 +299,1589 @@
     {
       "platform": "Web RSS",
       "scope": "Intern / Research / Hackathon / Job",
-      "scanned": 94,
+      "scanned": 178,
       "autoSubmitted": 0,
       "needsAction": 1,
       "newlyAdded": 0,
-      "skipped": 5,
-      "notes": "4 keyword RSS queries; 2 skipped"
+      "skipped": 6,
+      "notes": "4 keyword RSS queries"
     }
   ],
   "skipped_or_blocked": [
     {
-      "timestamp": "2027-01-02 06:31 UTC",
+      "timestamp": "2027-01-02 15:24 UTC",
       "site": "mlh.io",
       "url": "https://mlh.io/seasons/2028/events",
       "statusCode": 404,
       "reason": "HTTP 404"
     },
     {
-      "timestamp": "2027-01-02 06:31 UTC",
-      "site": "mca.gov.in",
-      "url": "https://news.google.com/rss/search?q=site%3Amca.gov.in+%28%22PM+Internship%22+OR+internship+OR+PMIS%29&hl=en-IN&gl=IN&ceid=IN:en",
-      "statusCode": 429,
-      "reason": "429 Rate limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:31 UTC",
-      "site": "myinternships.in",
-      "url": "https://news.google.com/rss/search?q=site%3Amyinternships.in+%28internship+OR+intern+OR+software+OR+AI+OR+data%29&hl=en-IN&gl=IN&ceid=IN:en",
-      "statusCode": 429,
-      "reason": "429 Rate limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:31 UTC",
-      "site": "meity.gov.in",
-      "url": "https://news.google.com/rss/search?q=site%3Ameity.gov.in+%28internship+OR+%22Digital+India+Internship%22+OR+fellowship%29&hl=en-IN&gl=IN&ceid=IN:en",
-      "statusCode": 429,
-      "reason": "429 Rate limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:31 UTC",
-      "site": "cutshort.io",
-      "url": "https://news.google.com/rss/search?q=site%3Acutshort.io+%28intern+OR+software+OR+AI+OR+backend+OR+frontend+OR+fullstack%29&hl=en-IN&gl=IN&ceid=IN:en",
-      "statusCode": 429,
-      "reason": "429 Rate limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:31 UTC",
-      "site": "hellointern.in",
-      "url": "https://news.google.com/rss/search?q=site%3Ahellointern.in+%28internship+OR+intern+OR+software+OR+tech+OR+data%29&hl=en-IN&gl=IN&ceid=IN:en",
-      "statusCode": 429,
-      "reason": "429 Rate limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:31 UTC",
-      "site": "news.google.com/rss",
-      "url": "https://news.google.com/rss/search?q=%22AI%2FML+internship%22+OR+%22machine+learning+internship%22&hl=en-IN&gl=IN&ceid=IN:en",
-      "statusCode": 429,
-      "reason": "AI/ML Internships: 429 Rate limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:31 UTC",
-      "site": "news.google.com/rss",
-      "url": "https://news.google.com/rss/search?q=%22software+engineer%22+OR+%22AI+engineer%22+entry+level&hl=en-IN&gl=IN&ceid=IN:en",
-      "statusCode": 429,
-      "reason": "Entry-Level Jobs: 429 Rate limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:31 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4507318562/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:31 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4507120628/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:31 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4506590748/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:31 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4507123656/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:31 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4506778721/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:31 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "linkedin.com",
       "url": "https://www.linkedin.com/jobs/view/4506784986/",
       "statusCode": 429,
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:31 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4506778721/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4507123656/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "linkedin.com",
       "url": "https://www.linkedin.com/jobs/view/4507128569/",
       "statusCode": 429,
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:31 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4505732941/",
+      "url": "https://www.linkedin.com/jobs/view/4507318562/",
       "statusCode": 429,
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:31 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4507122541/",
+      "url": "https://www.linkedin.com/jobs/view/4506590748/",
       "statusCode": 429,
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:31 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4507137114/",
+      "url": "https://www.linkedin.com/jobs/view/4507138605/",
       "statusCode": 429,
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:31 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4507130231/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:31 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4507837977/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:31 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4507544303/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:31 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4506770686/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:31 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4507324291/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:31 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4465922830/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:31 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4505361596/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:31 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4491769232/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:31 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4470114096/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:31 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4500488090/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:31 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4506554034/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:31 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4500268573/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:31 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4499496635/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:31 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4507134143/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:31 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4507585240/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:31 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4497434915/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:31 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4507109613/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:31 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4507953826/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:31 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4507018260/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:31 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4504208545/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:31 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4505344905/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "naukri.com",
-      "url": "https://www.naukri.com/job-listings-intern-software-engineering-8-embitel-bengaluru-0-to-1-years-311226504829",
-      "statusCode": 0,
-      "reason": "Timeout (likely anti-bot)"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "naukri.com",
-      "url": "https://www.naukri.com/job-listings-ai-and-robotics-intern-ai-computer-vision-and-intelligent-automatio-socius-innovative-global-brains-thiruvananthapuram-0-to-1-years-311226006623",
-      "statusCode": 0,
-      "reason": "Timeout (likely anti-bot)"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "naukri.com",
-      "url": "https://www.naukri.com/job-listings-ai-ml-campus-intern-thoucentric-bengaluru-0-to-2-years-301226503749",
-      "statusCode": 0,
-      "reason": "Timeout (likely anti-bot)"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "naukri.com",
-      "url": "https://www.naukri.com/job-listings-ai-ml-intern-thoucentric-bengaluru-0-to-2-years-301226503750",
-      "statusCode": 0,
-      "reason": "Timeout (likely anti-bot)"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "naukri.com",
-      "url": "https://www.naukri.com/job-listings-ai-sales-engineer-ysquare-technology-chennai-0-to-1-years-311226502948",
-      "statusCode": 0,
-      "reason": "Timeout (likely anti-bot)"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "naukri.com",
-      "url": "https://www.naukri.com/job-listings-ai-generalist-intern-aivid-techvsion-ahmedabad-0-to-5-years-301226503428",
-      "statusCode": 0,
-      "reason": "Timeout (likely anti-bot)"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "naukri.com",
-      "url": "https://www.naukri.com/job-listings-genai-engineer-intern-part-time-remote-quantum-strides-india-private-limited-chennai-0-to-1-years-301226501830",
-      "statusCode": 0,
-      "reason": "Timeout (likely anti-bot)"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "naukri.com",
-      "url": "https://www.naukri.com/job-listings-ai-chatbot-developer-intern-quantum-strides-india-private-limited-chennai-0-to-1-years-301226501820",
-      "statusCode": 0,
-      "reason": "Timeout (likely anti-bot)"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "naukri.com",
-      "url": "https://www.naukri.com/job-listings-fullstack-developer-intern-dinjan-enterprise-limited-ahmedabad-0-to-1-years-020127001895",
-      "statusCode": 0,
-      "reason": "Timeout (likely anti-bot)"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "naukri.com",
-      "url": "https://www.naukri.com/job-listings-trainee-cs-share-india-securities-noida-0-to-1-years-130826009800",
-      "statusCode": 0,
-      "reason": "Timeout (likely anti-bot)"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "naukri.com",
-      "url": "https://www.naukri.com/job-listings-market-research-intern-epicminds-information-technology-bengaluru-0-to-1-years-301226013031",
-      "statusCode": 0,
-      "reason": "Timeout (likely anti-bot)"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "naukri.com",
-      "url": "https://www.naukri.com/job-listings-trainee-market-research-ppo-included-nexdigm-skp-bengaluru-0-to-1-years-031226011363",
-      "statusCode": 0,
-      "reason": "Timeout (likely anti-bot)"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "naukri.com",
-      "url": "https://www.naukri.com/job-listings-intern-business-research-analyst-ly01-lemon-yellow-thane-0-to-2-years-311226505000",
-      "statusCode": 0,
-      "reason": "Timeout (likely anti-bot)"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "naukri.com",
-      "url": "https://www.naukri.com/job-listings-data-scientist-agentic-ai-machine-learning-big-4-bangalore-contactx-resource-management-bengaluru-3-to-6-years-020127002733",
-      "statusCode": 0,
-      "reason": "Timeout (likely anti-bot)"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "naukri.com",
-      "url": "https://www.naukri.com/job-listings-generative-ai-engineer-easemytrip-com-gurugram-1-to-4-years-120525010837",
-      "statusCode": 0,
-      "reason": "Timeout (likely anti-bot)"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "naukri.com",
-      "url": "https://www.naukri.com/job-listings-genai-rag-engineer-infosys-pune-delhi-ncr-mumbai-all-areas-6-to-11-years-101226022976",
-      "statusCode": 0,
-      "reason": "Timeout (likely anti-bot)"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "interloop-ai-hackathon.devpost.com",
-      "url": "https://interloop-ai-hackathon.devpost.com/",
-      "statusCode": 403,
-      "reason": "HTTP 403 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "thanksgiving-code.devpost.com",
-      "url": "https://thanksgiving-code.devpost.com/",
-      "statusCode": 403,
-      "reason": "HTTP 403 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "scc-healthcare-hackathon.devpost.com",
-      "url": "https://scc-healthcare-hackathon.devpost.com/",
-      "statusCode": 403,
-      "reason": "HTTP 403 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "naukri.com",
-      "url": "https://www.naukri.com/job-listings-artificial-intelligence-engineer-iopex-bengaluru-5-to-10-years-311226027579",
-      "statusCode": 0,
-      "reason": "Timeout (likely anti-bot)"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "naukri.com",
-      "url": "https://www.naukri.com/job-listings-generative-ai-engineer-infosys-chennai-delhi-ncr-mumbai-all-areas-5-to-10-years-131226004819",
-      "statusCode": 0,
-      "reason": "Timeout (likely anti-bot)"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "naukri.com",
-      "url": "https://www.naukri.com/job-listings-artificial-intelligence-engineer-tech-ehs-solution-surat-0-to-2-years-261026007592",
-      "statusCode": 0,
-      "reason": "Timeout (likely anti-bot)"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "naukri.com",
-      "url": "https://www.naukri.com/job-listings-artificial-intelligence-engineer-follex-technology-solutions-pune-8-to-12-years-311226027094",
-      "statusCode": 0,
-      "reason": "Timeout (likely anti-bot)"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "naukri.com",
-      "url": "https://www.naukri.com/job-listings-gen-ai-engineer-srs-infoway-bengaluru-5-to-10-years-311226922029",
-      "statusCode": 0,
-      "reason": "Timeout (likely anti-bot)"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "naukri.com",
-      "url": "https://www.naukri.com/job-listings-freelancing-opportunity-ai-engineer-iitjobs-inc-mumbai-7-to-10-years-170626000283",
-      "statusCode": 0,
-      "reason": "Timeout (likely anti-bot)"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4507941600/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4505822859/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4505842214/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4505098459/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4505046463/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4505324069/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4506864623/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4505799268/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4505762388/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4506725283/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4506715540/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4506231059/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4506584794/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4505580553/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4506256038/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4466425159/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4492253304/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4473667402/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4455493097/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "naukri.com",
-      "url": "https://www.naukri.com/job-listings-mobile-application-developer-intern-next-learn-technologies-bengaluru-0-to-1-years-281226020733",
-      "statusCode": 0,
-      "reason": "Timeout (likely anti-bot)"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4505560763/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "naukri.com",
-      "url": "https://www.naukri.com/job-listings-ai-engineer-soothsayer-analytics-hyderabad-3-to-5-years-311226921740",
-      "statusCode": 0,
-      "reason": "Timeout (likely anti-bot)"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4475515424/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4505736257/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4474575962/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4505362409/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4473101196/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4379405201/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4505510697/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4505709072/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4499277279/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4456235490/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "naukri.com",
-      "url": "https://www.naukri.com/job-listings-ai-sdlc-engineer-srs-infoway-bengaluru-6-to-10-years-311226921172",
-      "statusCode": 0,
-      "reason": "Timeout (likely anti-bot)"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4497447861/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "linkedin.com",
       "url": "https://www.linkedin.com/jobs/view/4507329172/",
       "statusCode": 429,
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:32 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4498562968/",
+      "url": "https://www.linkedin.com/jobs/view/4507152068/",
       "statusCode": 429,
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:32 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4507130231/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4506037327/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4506770686/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4507544303/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4507837977/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4506041593/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4507324291/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4500488090/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4500268573/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4491769232/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4505361596/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4470114096/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4465922830/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4506554034/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4492185570/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4507154137/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4507109613/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4474851008/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4505324069/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4507156037/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4507981471/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4507585240/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4497434915/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "naukri.com",
+      "url": "https://www.naukri.com/job-listings-ai-sales-engineer-ysquare-technology-chennai-0-to-1-years-311226502948",
+      "statusCode": 0,
+      "reason": "Timeout (likely anti-bot)"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "naukri.com",
+      "url": "https://www.naukri.com/job-listings-ai-and-robotics-intern-ai-computer-vision-and-intelligent-automatio-socius-innovative-global-brains-thiruvananthapuram-0-to-1-years-311226006623",
+      "statusCode": 0,
+      "reason": "Timeout (likely anti-bot)"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "naukri.com",
+      "url": "https://www.naukri.com/job-listings-intern-software-engineering-8-embitel-bengaluru-0-to-1-years-311226504829",
+      "statusCode": 0,
+      "reason": "Timeout (likely anti-bot)"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "naukri.com",
+      "url": "https://www.naukri.com/job-listings-ai-ml-campus-intern-thoucentric-bengaluru-0-to-2-years-301226503749",
+      "statusCode": 0,
+      "reason": "Timeout (likely anti-bot)"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "naukri.com",
+      "url": "https://www.naukri.com/job-listings-ai-ml-intern-thoucentric-bengaluru-0-to-2-years-301226503750",
+      "statusCode": 0,
+      "reason": "Timeout (likely anti-bot)"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "naukri.com",
+      "url": "https://www.naukri.com/job-listings-ai-generalist-intern-aivid-techvsion-ahmedabad-0-to-5-years-301226503428",
+      "statusCode": 0,
+      "reason": "Timeout (likely anti-bot)"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "naukri.com",
+      "url": "https://www.naukri.com/job-listings-genai-engineer-intern-part-time-remote-quantum-strides-india-private-limited-chennai-0-to-1-years-301226501830",
+      "statusCode": 0,
+      "reason": "Timeout (likely anti-bot)"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "naukri.com",
+      "url": "https://www.naukri.com/job-listings-ai-chatbot-developer-intern-quantum-strides-india-private-limited-chennai-0-to-1-years-301226501820",
+      "statusCode": 0,
+      "reason": "Timeout (likely anti-bot)"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "naukri.com",
+      "url": "https://www.naukri.com/job-listings-trainee-cs-share-india-securities-noida-0-to-1-years-130826009800",
+      "statusCode": 0,
+      "reason": "Timeout (likely anti-bot)"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "naukri.com",
+      "url": "https://www.naukri.com/job-listings-trainee-market-research-ppo-included-nexdigm-skp-bengaluru-0-to-1-years-031226011363",
+      "statusCode": 0,
+      "reason": "Timeout (likely anti-bot)"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "naukri.com",
+      "url": "https://www.naukri.com/job-listings-fullstack-developer-intern-dinjan-enterprise-limited-ahmedabad-0-to-1-years-020127001895",
+      "statusCode": 0,
+      "reason": "Timeout (likely anti-bot)"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "naukri.com",
+      "url": "https://www.naukri.com/job-listings-intern-business-research-analyst-ly01-lemon-yellow-thane-0-to-2-years-311226505000",
+      "statusCode": 0,
+      "reason": "Timeout (likely anti-bot)"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "naukri.com",
+      "url": "https://www.naukri.com/job-listings-market-research-intern-epicminds-information-technology-bengaluru-0-to-1-years-301226013031",
+      "statusCode": 0,
+      "reason": "Timeout (likely anti-bot)"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "naukri.com",
+      "url": "https://www.naukri.com/job-listings-vibe-coders-ai-augmented-engineers-virinchi-limited-hyderabad-virinchi-technologies-hyderabad-2-to-5-years-261126030621",
+      "statusCode": 0,
+      "reason": "Timeout (likely anti-bot)"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "naukri.com",
+      "url": "https://www.naukri.com/job-listings-artificial-intelligence-engineer-ideal-talent-connect-surat-3-to-8-years-020127006203",
+      "statusCode": 0,
+      "reason": "Timeout (likely anti-bot)"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "naukri.com",
+      "url": "https://www.naukri.com/job-listings-data-scientist-agentic-ai-machine-learning-big-4-bangalore-contactx-resource-management-bengaluru-3-to-6-years-020127002733",
+      "statusCode": 0,
+      "reason": "Timeout (likely anti-bot)"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "thanksgiving-code.devpost.com",
+      "url": "https://thanksgiving-code.devpost.com/",
+      "statusCode": 403,
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "interloop-ai-hackathon.devpost.com",
+      "url": "https://interloop-ai-hackathon.devpost.com/",
+      "statusCode": 403,
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "scc-healthcare-hackathon.devpost.com",
+      "url": "https://scc-healthcare-hackathon.devpost.com/",
+      "statusCode": 403,
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "naukri.com",
+      "url": "https://www.naukri.com/job-listings-generative-ai-engineer-easemytrip-com-gurugram-1-to-4-years-120525010837",
+      "statusCode": 0,
+      "reason": "Timeout (likely anti-bot)"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "naukri.com",
+      "url": "https://www.naukri.com/job-listings-generative-ai-engineer-infosys-chennai-delhi-ncr-mumbai-all-areas-5-to-10-years-131226004819",
+      "statusCode": 0,
+      "reason": "Timeout (likely anti-bot)"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "naukri.com",
+      "url": "https://www.naukri.com/job-listings-genai-rag-engineer-infosys-pune-delhi-ncr-mumbai-all-areas-6-to-11-years-101226022976",
+      "statusCode": 0,
+      "reason": "Timeout (likely anti-bot)"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "naukri.com",
+      "url": "https://www.naukri.com/job-listings-artificial-intelligence-engineer-iopex-bengaluru-5-to-10-years-311226027579",
+      "statusCode": 0,
+      "reason": "Timeout (likely anti-bot)"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "naukri.com",
+      "url": "https://www.naukri.com/job-listings-artificial-intelligence-engineer-follex-technology-solutions-pune-8-to-12-years-311226027094",
+      "statusCode": 0,
+      "reason": "Timeout (likely anti-bot)"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "naukri.com",
+      "url": "https://www.naukri.com/job-listings-artificial-intelligence-engineer-tech-ehs-solution-surat-0-to-2-years-261026007592",
+      "statusCode": 0,
+      "reason": "Timeout (likely anti-bot)"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "naukri.com",
+      "url": "https://www.naukri.com/job-listings-freelancing-opportunity-ai-engineer-iitjobs-inc-mumbai-7-to-10-years-170626000283",
+      "statusCode": 0,
+      "reason": "Timeout (likely anti-bot)"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4505732941/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4507018260/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4499496635/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4505344905/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4507137114/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4504208545/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4507941600/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4505822859/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4505098459/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4505842214/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4506864623/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4505046463/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4505762388/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4506725283/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4506715540/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4506584794/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4506231059/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4505580553/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4506256038/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4466425159/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4492253304/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4473667402/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "naukri.com",
+      "url": "https://www.naukri.com/job-listings-gen-ai-engineer-srs-infoway-bengaluru-5-to-10-years-311226922029",
+      "statusCode": 0,
+      "reason": "Timeout (likely anti-bot)"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4455493097/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4505560763/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4475515424/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4505362409/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4474575962/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4505736257/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4473101196/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4379405201/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4505510697/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4505709072/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4499277279/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4456235490/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "naukri.com",
+      "url": "https://www.naukri.com/job-listings-mobile-application-developer-intern-next-learn-technologies-bengaluru-0-to-1-years-281226020733",
+      "statusCode": 0,
+      "reason": "Timeout (likely anti-bot)"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "naukri.com",
+      "url": "https://www.naukri.com/job-listings-ai-engineer-soothsayer-analytics-hyderabad-3-to-5-years-311226921740",
+      "statusCode": 0,
+      "reason": "Timeout (likely anti-bot)"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4497447861/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "linkedin.com",
       "url": "https://www.linkedin.com/jobs/view/4418929578/",
       "statusCode": 429,
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:32 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4498562968/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "linkedin.com",
       "url": "https://www.linkedin.com/jobs/view/4489554891/",
       "statusCode": 429,
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "naukri.com",
-      "url": "https://www.naukri.com/job-listings-intern-software-engineering-9-embitel-bengaluru-0-to-1-years-311226504830",
-      "statusCode": 0,
-      "reason": "Timeout (likely anti-bot)"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "naukri.com",
-      "url": "https://www.naukri.com/job-listings-artificial-intelligence-engineer-srs-infoway-bengaluru-6-to-10-years-311226921131",
-      "statusCode": 0,
-      "reason": "Timeout (likely anti-bot)"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
+      "timestamp": "2027-01-02 15:26 UTC",
       "site": "linkedin.com",
       "url": "https://www.linkedin.com/jobs/view/4490741387/",
       "statusCode": 429,
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:32 UTC",
+      "timestamp": "2027-01-02 15:26 UTC",
+      "site": "news.google.com",
+      "url": "https://news.google.com/rss/articles/CBMibkFVX3lxTFBUcUlVdzhqM09ZYTlYMGlObXhtTGxUa2Q2SEhlRGRaQXByQms1ZGZqaEVEcjMwTFhDb3VOaVlGaTZqbTNQc0NXUmlVaXd0TUxudjRmaUpJclNSeFJTcTV2LVdpdGhzblVtUGh0RHZ3",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:26 UTC",
       "site": "naukri.com",
-      "url": "https://www.naukri.com/job-listings-agentic-ai-engineer-srs-infoway-bengaluru-6-to-11-years-311226920447",
+      "url": "https://www.naukri.com/job-listings-ai-sdlc-engineer-srs-infoway-bengaluru-6-to-10-years-311226921172",
       "statusCode": 0,
       "reason": "Timeout (likely anti-bot)"
     },
     {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "naukri.com",
-      "url": "https://www.naukri.com/job-listings-python-developer-with-ai-srs-infoway-bengaluru-7-to-12-years-311226921012",
-      "statusCode": 0,
-      "reason": "Timeout (likely anti-bot)"
+      "timestamp": "2027-01-02 15:26 UTC",
+      "site": "news.google.com",
+      "url": "https://news.google.com/rss/articles/CBMic0FVX3lxTE9HUEdFYV9KR3hWS2JRRl9Ta0V6MVhVb0t3V1RiRzktRzZVQXVua0YxRDFmeXFnY0FFa0lJZVhMa1pwWHlheVgzaWJVNUMtamRiTUJ5b1lQV3dSRG5EZGhpM04zZzVjamJCZl9KOHh2ME5FZ0U",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:32 UTC",
+      "timestamp": "2027-01-02 15:26 UTC",
       "site": "linkedin.com",
       "url": "https://www.linkedin.com/jobs/view/4505262837/",
       "statusCode": 429,
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:32 UTC",
+      "timestamp": "2027-01-02 15:26 UTC",
+      "site": "naukri.com",
+      "url": "https://www.naukri.com/job-listings-intern-software-engineering-9-embitel-bengaluru-0-to-1-years-311226504830",
+      "statusCode": 0,
+      "reason": "Timeout (likely anti-bot)"
+    },
+    {
+      "timestamp": "2027-01-02 15:26 UTC",
+      "site": "naukri.com",
+      "url": "https://www.naukri.com/job-listings-artificial-intelligence-engineer-srs-infoway-bengaluru-6-to-10-years-311226921131",
+      "statusCode": 0,
+      "reason": "Timeout (likely anti-bot)"
+    },
+    {
+      "timestamp": "2027-01-02 15:26 UTC",
+      "site": "naukri.com",
+      "url": "https://www.naukri.com/job-listings-agentic-ai-engineer-srs-infoway-bengaluru-6-to-11-years-311226920447",
+      "statusCode": 0,
+      "reason": "Timeout (likely anti-bot)"
+    },
+    {
+      "timestamp": "2027-01-02 15:26 UTC",
       "site": "linkedin.com",
       "url": "https://www.linkedin.com/jobs/view/4464940259/",
       "statusCode": 429,
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:32 UTC",
+      "timestamp": "2027-01-02 15:26 UTC",
       "site": "naukri.com",
-      "url": "https://www.naukri.com/job-listings-generative-ai-developer-hcltech-hyderabad-chennai-bengaluru-5-to-10-years-311226019630",
+      "url": "https://www.naukri.com/job-listings-python-developer-with-ai-srs-infoway-bengaluru-7-to-12-years-311226921012",
       "statusCode": 0,
       "reason": "Timeout (likely anti-bot)"
     },
     {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "naukri.com",
-      "url": "https://www.naukri.com/job-listings-software-data-engineering-intern-velza-global-pune-0-to-1-years-281226006857",
-      "statusCode": 0,
-      "reason": "Timeout (likely anti-bot)"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "naukri.com",
-      "url": "https://www.naukri.com/job-listings-agentic-ai-engineer-moxieit-digital-private-limited-noida-bengaluru-delhi-ncr-4-to-9-years-311226910080",
-      "statusCode": 0,
-      "reason": "Timeout (likely anti-bot)"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "naukri.com",
-      "url": "https://www.naukri.com/job-listings-apprentice-functional-consultant-software-implementation-itdose-infosystems-noida-0-to-1-years-311226010250",
-      "statusCode": 0,
-      "reason": "Timeout (likely anti-bot)"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "naukri.com",
-      "url": "https://www.naukri.com/job-listings-ai-hr-internship-white-force-outsourcing-services-kolkata-0-to-1-years-100826003191",
-      "statusCode": 0,
-      "reason": "Timeout (likely anti-bot)"
-    },
-    {
-      "timestamp": "2027-01-02 06:33 UTC",
-      "site": "naukri.com",
-      "url": "https://www.naukri.com/job-listings-gen-ai-engineer-moxieit-digital-jaipur-4-to-9-years-301226925953",
-      "statusCode": 0,
-      "reason": "Timeout (likely anti-bot)"
-    },
-    {
-      "timestamp": "2027-01-02 06:33 UTC",
-      "site": "naukri.com",
-      "url": "https://www.naukri.com/job-listings-artificial-intelligence-developer-competenza-innovare-jaipur-3-to-6-years-301226012767",
-      "statusCode": 0,
-      "reason": "Timeout (likely anti-bot)"
-    },
-    {
-      "timestamp": "2027-01-02 06:33 UTC",
+      "timestamp": "2027-01-02 15:26 UTC",
       "site": "linkedin.com",
       "url": "https://www.linkedin.com/jobs/view/4505597279/",
       "statusCode": 429,
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:33 UTC",
+      "timestamp": "2027-01-02 15:26 UTC",
+      "site": "news.google.com",
+      "url": "https://news.google.com/rss/articles/CBMiYkFVX3lxTFBKRjJDUDVsbGhUc21hWkpVNm1rdEV3VmlDZF9nZ1o3UWpidEJPZ0ZlVVU0eFBNcUhieUVQTmtmSzczMnZDb3VRbkRZbmJwa01valhxRzBWZ1djU1EyQjVqVkZB",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:26 UTC",
       "site": "linkedin.com",
       "url": "https://www.linkedin.com/jobs/view/4506360177/",
       "statusCode": 429,
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:33 UTC",
+      "timestamp": "2027-01-02 15:26 UTC",
       "site": "naukri.com",
-      "url": "https://www.naukri.com/job-listings-technical-lead-generation-market-research-intern-jansoft-consulting-pvt-ltd-ahmedabad-0-to-1-years-281226503283",
+      "url": "https://www.naukri.com/job-listings-generative-ai-developer-hcltech-hyderabad-chennai-bengaluru-5-to-10-years-311226019630",
       "statusCode": 0,
       "reason": "Timeout (likely anti-bot)"
     },
     {
-      "timestamp": "2027-01-02 06:33 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4495424870/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
+      "timestamp": "2027-01-02 15:26 UTC",
+      "site": "naukri.com",
+      "url": "https://www.naukri.com/job-listings-software-data-engineering-intern-velza-global-pune-0-to-1-years-281226006857",
+      "statusCode": 0,
+      "reason": "Timeout (likely anti-bot)"
     },
     {
-      "timestamp": "2027-01-02 06:33 UTC",
+      "timestamp": "2027-01-02 15:26 UTC",
+      "site": "naukri.com",
+      "url": "https://www.naukri.com/job-listings-agentic-ai-engineer-moxieit-digital-private-limited-noida-bengaluru-delhi-ncr-4-to-9-years-311226910080",
+      "statusCode": 0,
+      "reason": "Timeout (likely anti-bot)"
+    },
+    {
+      "timestamp": "2027-01-02 15:26 UTC",
+      "site": "naukri.com",
+      "url": "https://www.naukri.com/job-listings-apprentice-functional-consultant-software-implementation-itdose-infosystems-noida-0-to-1-years-311226010250",
+      "statusCode": 0,
+      "reason": "Timeout (likely anti-bot)"
+    },
+    {
+      "timestamp": "2027-01-02 15:26 UTC",
+      "site": "naukri.com",
+      "url": "https://www.naukri.com/job-listings-ai-hr-internship-white-force-outsourcing-services-kolkata-0-to-1-years-100826003191",
+      "statusCode": 0,
+      "reason": "Timeout (likely anti-bot)"
+    },
+    {
+      "timestamp": "2027-01-02 15:26 UTC",
+      "site": "naukri.com",
+      "url": "https://www.naukri.com/job-listings-gen-ai-engineer-moxieit-digital-jaipur-4-to-9-years-301226925953",
+      "statusCode": 0,
+      "reason": "Timeout (likely anti-bot)"
+    },
+    {
+      "timestamp": "2027-01-02 15:26 UTC",
+      "site": "naukri.com",
+      "url": "https://www.naukri.com/job-listings-artificial-intelligence-developer-competenza-innovare-jaipur-3-to-6-years-301226012767",
+      "statusCode": 0,
+      "reason": "Timeout (likely anti-bot)"
+    },
+    {
+      "timestamp": "2027-01-02 15:26 UTC",
       "site": "linkedin.com",
       "url": "https://www.linkedin.com/jobs/view/4505242874/",
       "statusCode": 429,
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:33 UTC",
+      "timestamp": "2027-01-02 15:26 UTC",
       "site": "linkedin.com",
       "url": "https://www.linkedin.com/jobs/view/4497197975/",
       "statusCode": 429,
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:33 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4505286193/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:33 UTC",
+      "timestamp": "2027-01-02 15:26 UTC",
       "site": "linkedin.com",
       "url": "https://www.linkedin.com/jobs/view/4498222478/",
       "statusCode": 429,
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:33 UTC",
-      "site": "naukri.com",
-      "url": "https://www.naukri.com/job-listings-ai-agent-videosdk-surat-0-to-1-years-291226502949",
-      "statusCode": 0,
-      "reason": "Timeout (likely anti-bot)"
+      "timestamp": "2027-01-02 15:26 UTC",
+      "site": "linkedin.com",
+      "url": "https://www.linkedin.com/jobs/view/4495424870/",
+      "statusCode": 429,
+      "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:33 UTC",
-      "site": "naukri.com",
-      "url": "https://www.naukri.com/job-listings-lead-generation-intern-software-sales-zethic-bengaluru-0-to-1-years-291226502621",
-      "statusCode": 0,
-      "reason": "Timeout (likely anti-bot)"
-    },
-    {
-      "timestamp": "2027-01-02 06:33 UTC",
-      "site": "naukri.com",
-      "url": "https://www.naukri.com/job-listings-software-development-intern-zycus-infotech-pvt-ltd-mumbai-0-to-1-years-281226501754",
-      "statusCode": 0,
-      "reason": "Timeout (likely anti-bot)"
-    },
-    {
-      "timestamp": "2027-01-02 06:33 UTC",
+      "timestamp": "2027-01-02 15:26 UTC",
       "site": "linkedin.com",
       "url": "https://www.linkedin.com/jobs/view/4506350578/",
       "statusCode": 429,
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:33 UTC",
+      "timestamp": "2027-01-02 15:26 UTC",
+      "site": "naukri.com",
+      "url": "https://www.naukri.com/job-listings-technical-lead-generation-market-research-intern-jansoft-consulting-pvt-ltd-ahmedabad-0-to-1-years-281226503283",
+      "statusCode": 0,
+      "reason": "Timeout (likely anti-bot)"
+    },
+    {
+      "timestamp": "2027-01-02 15:26 UTC",
+      "site": "naukri.com",
+      "url": "https://www.naukri.com/job-listings-ai-agent-videosdk-surat-0-to-1-years-291226502949",
+      "statusCode": 0,
+      "reason": "Timeout (likely anti-bot)"
+    },
+    {
+      "timestamp": "2027-01-02 15:26 UTC",
+      "site": "naukri.com",
+      "url": "https://www.naukri.com/job-listings-lead-generation-intern-software-sales-zethic-bengaluru-0-to-1-years-291226502621",
+      "statusCode": 0,
+      "reason": "Timeout (likely anti-bot)"
+    },
+    {
+      "timestamp": "2027-01-02 15:26 UTC",
+      "site": "naukri.com",
+      "url": "https://www.naukri.com/job-listings-software-development-intern-zycus-infotech-pvt-ltd-mumbai-0-to-1-years-281226501754",
+      "statusCode": 0,
+      "reason": "Timeout (likely anti-bot)"
+    },
+    {
+      "timestamp": "2027-01-02 15:26 UTC",
       "site": "naukri.com",
       "url": "https://www.naukri.com/job-listings-ai-generative-ai-trainee-program-nucot-bengaluru-0-to-1-years-291226503044",
       "statusCode": 0,
       "reason": "Timeout (likely anti-bot)"
     },
     {
-      "timestamp": "2027-01-02 06:33 UTC",
+      "timestamp": "2027-01-02 15:26 UTC",
       "site": "naukri.com",
       "url": "https://www.naukri.com/job-listings-product-intern-ai-conversations-wysa-bengaluru-0-to-2-years-281226501514",
-      "statusCode": 0,
-      "reason": "Timeout (likely anti-bot)"
-    },
-    {
-      "timestamp": "2027-01-02 06:33 UTC",
-      "site": "naukri.com",
-      "url": "https://www.naukri.com/job-listings-java-developer-walking-tree-hyderabad-7-to-12-years-301226011928",
-      "statusCode": 0,
-      "reason": "Timeout (likely anti-bot)"
-    },
-    {
-      "timestamp": "2027-01-02 06:33 UTC",
-      "site": "naukri.com",
-      "url": "https://www.naukri.com/job-listings-java-developer-with-agentic-ai-infosys-infosys-navi-mumbai-pune-mumbai-all-areas-7-to-12-years-201126029029",
-      "statusCode": 0,
-      "reason": "Timeout (likely anti-bot)"
-    },
-    {
-      "timestamp": "2027-01-02 06:33 UTC",
-      "site": "naukri.com",
-      "url": "https://www.naukri.com/job-listings-ai-ml-developer-infosys-hyderabad-chennai-bengaluru-5-to-10-years-091126004558",
-      "statusCode": 0,
-      "reason": "Timeout (likely anti-bot)"
-    },
-    {
-      "timestamp": "2027-01-02 06:33 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4505804281/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:33 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4504719256/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:33 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4505014827/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:33 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4505003525/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:33 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4505563700/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:33 UTC",
-      "site": "linkedin.com",
-      "url": "https://www.linkedin.com/jobs/view/4506321525/",
-      "statusCode": 429,
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:33 UTC",
-      "site": "naukri.com",
-      "url": "https://www.naukri.com/job-listings-content-market-research-intern-surya-sangam-ghaziabad-0-to-1-years-291226502565",
-      "statusCode": 0,
-      "reason": "Timeout (likely anti-bot)"
-    },
-    {
-      "timestamp": "2027-01-02 06:33 UTC",
-      "site": "naukri.com",
-      "url": "https://www.naukri.com/job-listings-ai-engineer-novotree-minds-consulting-mumbai-bengaluru-5-to-8-years-301226009276",
-      "statusCode": 0,
-      "reason": "Timeout (likely anti-bot)"
-    },
-    {
-      "timestamp": "2027-01-02 06:33 UTC",
-      "site": "naukri.com",
-      "url": "https://www.naukri.com/job-listings-generative-ai-genai-engineer-signitives-it-solutions-hyderabad-5-to-10-years-301226011591",
       "statusCode": 0,
       "reason": "Timeout (likely anti-bot)"
     }
   ],
   "blockedEvents": [
     {
-      "timestamp": "2027-01-02 06:31 UTC",
+      "timestamp": "2027-01-02 15:24 UTC",
       "site": "mlh.io",
       "reason": "HTTP 404"
     },
     {
-      "timestamp": "2027-01-02 06:31 UTC",
-      "site": "mca.gov.in",
-      "reason": "429 Rate limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:31 UTC",
-      "site": "myinternships.in",
-      "reason": "429 Rate limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:31 UTC",
-      "site": "meity.gov.in",
-      "reason": "429 Rate limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:31 UTC",
-      "site": "cutshort.io",
-      "reason": "429 Rate limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:31 UTC",
-      "site": "hellointern.in",
-      "reason": "429 Rate limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:31 UTC",
-      "site": "news.google.com/rss",
-      "reason": "AI/ML Internships: 429 Rate limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:31 UTC",
-      "site": "news.google.com/rss",
-      "reason": "Entry-Level Jobs: 429 Rate limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:31 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:31 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:31 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:31 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:31 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:31 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:31 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:31 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:31 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:31 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:31 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:31 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:31 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:31 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:31 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:31 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:31 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:31 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:31 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:31 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:31 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:31 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:31 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:31 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:31 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:31 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:31 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:31 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:31 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:31 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:31 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:32 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "naukri.com",
       "reason": "Timeout (likely anti-bot)"
     },
     {
-      "timestamp": "2027-01-02 06:32 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "naukri.com",
       "reason": "Timeout (likely anti-bot)"
     },
     {
-      "timestamp": "2027-01-02 06:32 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "naukri.com",
       "reason": "Timeout (likely anti-bot)"
     },
     {
-      "timestamp": "2027-01-02 06:32 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "naukri.com",
       "reason": "Timeout (likely anti-bot)"
     },
     {
-      "timestamp": "2027-01-02 06:32 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "naukri.com",
       "reason": "Timeout (likely anti-bot)"
     },
     {
-      "timestamp": "2027-01-02 06:32 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "naukri.com",
       "reason": "Timeout (likely anti-bot)"
     },
     {
-      "timestamp": "2027-01-02 06:32 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "naukri.com",
       "reason": "Timeout (likely anti-bot)"
     },
     {
-      "timestamp": "2027-01-02 06:32 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "naukri.com",
       "reason": "Timeout (likely anti-bot)"
     },
     {
-      "timestamp": "2027-01-02 06:32 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "naukri.com",
       "reason": "Timeout (likely anti-bot)"
     },
     {
-      "timestamp": "2027-01-02 06:32 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "naukri.com",
       "reason": "Timeout (likely anti-bot)"
     },
     {
-      "timestamp": "2027-01-02 06:32 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "naukri.com",
       "reason": "Timeout (likely anti-bot)"
     },
     {
-      "timestamp": "2027-01-02 06:32 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "naukri.com",
       "reason": "Timeout (likely anti-bot)"
     },
     {
-      "timestamp": "2027-01-02 06:32 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "naukri.com",
       "reason": "Timeout (likely anti-bot)"
     },
     {
-      "timestamp": "2027-01-02 06:32 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "naukri.com",
       "reason": "Timeout (likely anti-bot)"
     },
     {
-      "timestamp": "2027-01-02 06:32 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "naukri.com",
       "reason": "Timeout (likely anti-bot)"
     },
     {
-      "timestamp": "2027-01-02 06:32 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "naukri.com",
       "reason": "Timeout (likely anti-bot)"
     },
     {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "interloop-ai-hackathon.devpost.com",
-      "reason": "HTTP 403 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "thanksgiving-code.devpost.com",
       "reason": "HTTP 403 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:32 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "interloop-ai-hackathon.devpost.com",
+      "reason": "HTTP 403 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "scc-healthcare-hackathon.devpost.com",
       "reason": "HTTP 403 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:32 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "naukri.com",
       "reason": "Timeout (likely anti-bot)"
     },
     {
-      "timestamp": "2027-01-02 06:32 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "naukri.com",
       "reason": "Timeout (likely anti-bot)"
     },
     {
-      "timestamp": "2027-01-02 06:32 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "naukri.com",
       "reason": "Timeout (likely anti-bot)"
     },
     {
-      "timestamp": "2027-01-02 06:32 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "naukri.com",
       "reason": "Timeout (likely anti-bot)"
     },
     {
-      "timestamp": "2027-01-02 06:32 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "naukri.com",
       "reason": "Timeout (likely anti-bot)"
     },
     {
-      "timestamp": "2027-01-02 06:32 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "naukri.com",
       "reason": "Timeout (likely anti-bot)"
     },
     {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "linkedin.com",
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "linkedin.com",
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "linkedin.com",
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "linkedin.com",
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "linkedin.com",
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "linkedin.com",
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "linkedin.com",
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "linkedin.com",
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "linkedin.com",
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "linkedin.com",
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "linkedin.com",
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "linkedin.com",
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "linkedin.com",
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "linkedin.com",
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "linkedin.com",
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "linkedin.com",
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "linkedin.com",
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "linkedin.com",
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "linkedin.com",
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "naukri.com",
       "reason": "Timeout (likely anti-bot)"
     },
     {
-      "timestamp": "2027-01-02 06:32 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:32 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "naukri.com",
       "reason": "Timeout (likely anti-bot)"
     },
     {
-      "timestamp": "2027-01-02 06:32 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:32 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:32 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:32 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:32 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:32 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:32 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:32 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:32 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:32 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:32 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
+      "site": "linkedin.com",
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "naukri.com",
       "reason": "Timeout (likely anti-bot)"
     },
     {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "linkedin.com",
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "linkedin.com",
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "linkedin.com",
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "linkedin.com",
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "linkedin.com",
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "naukri.com",
       "reason": "Timeout (likely anti-bot)"
     },
     {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "naukri.com",
-      "reason": "Timeout (likely anti-bot)"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "naukri.com",
-      "reason": "Timeout (likely anti-bot)"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "naukri.com",
-      "reason": "Timeout (likely anti-bot)"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:32 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "naukri.com",
-      "reason": "Timeout (likely anti-bot)"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "naukri.com",
-      "reason": "Timeout (likely anti-bot)"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "naukri.com",
-      "reason": "Timeout (likely anti-bot)"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "naukri.com",
-      "reason": "Timeout (likely anti-bot)"
-    },
-    {
-      "timestamp": "2027-01-02 06:32 UTC",
-      "site": "naukri.com",
-      "reason": "Timeout (likely anti-bot)"
-    },
-    {
-      "timestamp": "2027-01-02 06:33 UTC",
-      "site": "naukri.com",
-      "reason": "Timeout (likely anti-bot)"
-    },
-    {
-      "timestamp": "2027-01-02 06:33 UTC",
-      "site": "naukri.com",
-      "reason": "Timeout (likely anti-bot)"
-    },
-    {
-      "timestamp": "2027-01-02 06:33 UTC",
+      "timestamp": "2027-01-02 15:25 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:33 UTC",
+      "timestamp": "2027-01-02 15:26 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:33 UTC",
+      "timestamp": "2027-01-02 15:26 UTC",
+      "site": "news.google.com",
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:26 UTC",
       "site": "naukri.com",
       "reason": "Timeout (likely anti-bot)"
     },
     {
-      "timestamp": "2027-01-02 06:33 UTC",
+      "timestamp": "2027-01-02 15:26 UTC",
+      "site": "news.google.com",
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:26 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:33 UTC",
-      "site": "linkedin.com",
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:33 UTC",
-      "site": "linkedin.com",
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:33 UTC",
-      "site": "linkedin.com",
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:33 UTC",
-      "site": "linkedin.com",
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:33 UTC",
+      "timestamp": "2027-01-02 15:26 UTC",
       "site": "naukri.com",
       "reason": "Timeout (likely anti-bot)"
     },
     {
-      "timestamp": "2027-01-02 06:33 UTC",
+      "timestamp": "2027-01-02 15:26 UTC",
       "site": "naukri.com",
       "reason": "Timeout (likely anti-bot)"
     },
     {
-      "timestamp": "2027-01-02 06:33 UTC",
+      "timestamp": "2027-01-02 15:26 UTC",
       "site": "naukri.com",
       "reason": "Timeout (likely anti-bot)"
     },
     {
-      "timestamp": "2027-01-02 06:33 UTC",
+      "timestamp": "2027-01-02 15:26 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:33 UTC",
+      "timestamp": "2027-01-02 15:26 UTC",
       "site": "naukri.com",
       "reason": "Timeout (likely anti-bot)"
     },
     {
-      "timestamp": "2027-01-02 06:33 UTC",
-      "site": "naukri.com",
-      "reason": "Timeout (likely anti-bot)"
-    },
-    {
-      "timestamp": "2027-01-02 06:33 UTC",
-      "site": "naukri.com",
-      "reason": "Timeout (likely anti-bot)"
-    },
-    {
-      "timestamp": "2027-01-02 06:33 UTC",
-      "site": "naukri.com",
-      "reason": "Timeout (likely anti-bot)"
-    },
-    {
-      "timestamp": "2027-01-02 06:33 UTC",
-      "site": "naukri.com",
-      "reason": "Timeout (likely anti-bot)"
-    },
-    {
-      "timestamp": "2027-01-02 06:33 UTC",
+      "timestamp": "2027-01-02 15:26 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:33 UTC",
+      "timestamp": "2027-01-02 15:26 UTC",
+      "site": "news.google.com",
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:26 UTC",
       "site": "linkedin.com",
       "reason": "HTTP 429 anti-bot/rate-limit"
     },
     {
-      "timestamp": "2027-01-02 06:33 UTC",
-      "site": "linkedin.com",
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:33 UTC",
-      "site": "linkedin.com",
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:33 UTC",
-      "site": "linkedin.com",
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:33 UTC",
-      "site": "linkedin.com",
-      "reason": "HTTP 429 anti-bot/rate-limit"
-    },
-    {
-      "timestamp": "2027-01-02 06:33 UTC",
+      "timestamp": "2027-01-02 15:26 UTC",
       "site": "naukri.com",
       "reason": "Timeout (likely anti-bot)"
     },
     {
-      "timestamp": "2027-01-02 06:33 UTC",
+      "timestamp": "2027-01-02 15:26 UTC",
       "site": "naukri.com",
       "reason": "Timeout (likely anti-bot)"
     },
     {
-      "timestamp": "2027-01-02 06:33 UTC",
+      "timestamp": "2027-01-02 15:26 UTC",
+      "site": "naukri.com",
+      "reason": "Timeout (likely anti-bot)"
+    },
+    {
+      "timestamp": "2027-01-02 15:26 UTC",
+      "site": "naukri.com",
+      "reason": "Timeout (likely anti-bot)"
+    },
+    {
+      "timestamp": "2027-01-02 15:26 UTC",
+      "site": "naukri.com",
+      "reason": "Timeout (likely anti-bot)"
+    },
+    {
+      "timestamp": "2027-01-02 15:26 UTC",
+      "site": "naukri.com",
+      "reason": "Timeout (likely anti-bot)"
+    },
+    {
+      "timestamp": "2027-01-02 15:26 UTC",
+      "site": "naukri.com",
+      "reason": "Timeout (likely anti-bot)"
+    },
+    {
+      "timestamp": "2027-01-02 15:26 UTC",
+      "site": "linkedin.com",
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:26 UTC",
+      "site": "linkedin.com",
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:26 UTC",
+      "site": "linkedin.com",
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:26 UTC",
+      "site": "linkedin.com",
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:26 UTC",
+      "site": "linkedin.com",
+      "reason": "HTTP 429 anti-bot/rate-limit"
+    },
+    {
+      "timestamp": "2027-01-02 15:26 UTC",
+      "site": "naukri.com",
+      "reason": "Timeout (likely anti-bot)"
+    },
+    {
+      "timestamp": "2027-01-02 15:26 UTC",
+      "site": "naukri.com",
+      "reason": "Timeout (likely anti-bot)"
+    },
+    {
+      "timestamp": "2027-01-02 15:26 UTC",
+      "site": "naukri.com",
+      "reason": "Timeout (likely anti-bot)"
+    },
+    {
+      "timestamp": "2027-01-02 15:26 UTC",
+      "site": "naukri.com",
+      "reason": "Timeout (likely anti-bot)"
+    },
+    {
+      "timestamp": "2027-01-02 15:26 UTC",
+      "site": "naukri.com",
+      "reason": "Timeout (likely anti-bot)"
+    },
+    {
+      "timestamp": "2027-01-02 15:26 UTC",
       "site": "naukri.com",
       "reason": "Timeout (likely anti-bot)"
     }
   ],
-  "notes": "Scanned: 4033 | Newly added: 23 | Stored: 500 | Broken/404: 3 | Closed/Expired: 96 | Excluded: 487 | Deduplicated: 203 | Anti-bot (403/429/999): 134 | AI calls used: 0"
+  "notes": "Scanned: 4539 | Newly added: 32 | Stored: 500 | Broken/404: 0 | Closed/Expired: 132 | Excluded: 487 | Deduplicated: 213 | Anti-bot (403/429/999): 130 | AI calls used: 0"
 }
